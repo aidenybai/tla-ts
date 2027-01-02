@@ -62,14 +62,13 @@ PeerStatsOf(s, this) ==
             far == PeerFar(s, one)
             their == Slots(s, far)
             isOut == IF own.current = Absent THEN FALSE ELSE SdpSends(own.current)
-            isIn == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
             number == IntUnits(own.index)
             codecId == N("C") \o number
             base(source, hasCodec) == <<<<SV("ssrc"), IntV(source)>>, <<SV("kind"), Str(own.kind)>>, <<SV("transportId"), Str(wireId(At(wire)))>>>> \o (IF hasCodec THEN <<<<SV("codecId"), Str(codecId)>>>> ELSE <<>>)
             main == SelectSeq(own.codecs, PeerIsMain)
             codec == PeerCodecOf(own.kind, main[1])
             \* Opus has two channels in its clock, and VP8 has no format to tell.
-            codecs == IF main = <<>> \/ ~(isIn \/ isOut) THEN <<>> ELSE
+            codecs == IF main = <<>> THEN <<>> ELSE
                       <<One(codecId, N("codec"), one, <<<<SV("transportId"), Str(wireId(At(wire)))>>, <<SV("payloadType"), IntV(main[1].payload)>>, <<SV("mimeType"), codec["mimeType"]>>, <<SV("clockRate"), codec["clockRate"]>>>>
                             \o (IF "channels" \in DOMAIN codec THEN <<<<SV("channels"), codec["channels"]>>>> ELSE <<>>) \o (IF "sdpFmtpLine" \in DOMAIN codec THEN <<<<SV("sdpFmtpLine"), codec["sdpFmtpLine"]>>>> ELSE <<>>))>>
             track == IF sender.track = Null THEN Absent ELSE O(s, sender.track).slots
@@ -83,22 +82,27 @@ PeerStatsOf(s, this) ==
             Counted(name, count) == <<name, StatNumber(count)>>
             isHeard == ins > 0 /\ far # Null
             isTold == outs > 0
-            out == IF ~isOut THEN <<>> ELSE
-                   <<One(N("O") \o number, N("outbound-rtp"), one, base(sender.source, TRUE) \o <<Counted(SV("packetsSent"), outs), Counted(SV("bytesSent"), 100 * outs), Counted(SV("nackCount"), 0), <<SV("active"), Bool(PeerIsSent(s, own.sender))>>>>
+            layerId(prefix, i) == prefix \o number \o IF i = 1 THEN <<>> ELSE StatLabel(N("E"), i)
+            Sent(i) ==
+              LET encoding == sender.encodings[i] IN
+                   <<One(layerId(N("O"), i), N("outbound-rtp"), one, base(PeerSsrc(s, own.sender, i), TRUE) \o <<Counted(SV("packetsSent"), outs), Counted(SV("bytesSent"), 100 * outs), Counted(SV("nackCount"), 0), <<SV("active"), encoding["active"]>>>>
+                         \o (IF "rid" \in DOMAIN encoding THEN <<<<SV("rid"), encoding["rid"]>>>> ELSE <<>>)
                          \o (IF own.mid = Absent THEN <<>> ELSE <<<<SV("mid"), Str(own.mid)>>>>) \o (IF track = Absent THEN <<>> ELSE <<<<SV("mediaSourceId"), Str(N("S") \o number)>>>>)
                          \o (IF isVideo THEN <<Counted(SV("framesEncoded"), outs), Counted(SV("framesSent"), outs), Counted(SV("keyFramesEncoded"), IF outs > 0 THEN 1 ELSE 0)>> ELSE <<>>)
-                         \o (IF isTold THEN <<<<SV("remoteId"), Str(N("RI") \o number)>>>> ELSE <<>>))>>
-                   \o (IF ~isTold THEN <<>> ELSE <<One(N("RI") \o number, N("remote-inbound-rtp"), one, base(sender.source, TRUE) \o <<<<SV("localId"), Str(N("O") \o number)>>, <<SV("roundTripTime"), Num(StrToNum(N("0.002")))>>, Counted(SV("packetsReceived"), outs), Counted(SV("packetsLost"), 0), <<SV("jitter"), IntV(0)>>>>)>>)
-            in == IF ~isIn THEN <<>> ELSE
-                  <<One(N("I") \o number, N("inbound-rtp"), one, base(IF far = Null THEN 0 ELSE Slots(s, their.sender).source, TRUE)
+                         \o (IF isTold THEN <<<<SV("remoteId"), Str(layerId(N("RI"), i))>>>> ELSE <<>>))>>
+                   \o (IF ~isTold THEN <<>> ELSE <<One(layerId(N("RI"), i), N("remote-inbound-rtp"), one, base(PeerSsrc(s, own.sender, i), TRUE) \o <<<<SV("localId"), Str(layerId(N("O"), i))>>, <<SV("roundTripTime"), Num(StrToNum(N("0.002")))>>, Counted(SV("packetsReceived"), outs), Counted(SV("packetsLost"), 0), <<SV("jitter"), IntV(0)>>>>)>>)
+            out == IF ~isOut THEN <<>> ELSE ConcatMap([i \in DOMAIN sender.encodings |-> i], Sent)
+            layer == IF far = Null THEN 0 ELSE PeerSsrc(s, their.sender, PeerLayers(s, their.sender, own.mid)[1])
+            in == IF ins = 0 \/ ~PeerTakes(s, one) THEN <<>> ELSE
+                  <<One(N("I") \o number, N("inbound-rtp"), one, base(layer, TRUE)
                         \o <<<<SV("trackIdentifier"), Str(O(s, Slots(s, own.receiver).track).slots.id)>>, Counted(SV("packetsReceived"), ins), Counted(SV("bytesReceived"), 100 * ins), Counted(SV("packetsLost"), 0), Counted(SV("packetsDiscarded"), 0), Counted(SV("nackCount"), 0), <<SV("jitter"), IntV(0)>>,
-                             Counted(SV("jitterBufferEmittedCount"), ins), <<SV("jitterBufferDelay"), IntV(0)>>>>
+                             Counted(SV("jitterBufferEmittedCount"), ins), <<SV("jitterBufferDelay"), Num(NumDivide(Slots(s, own.receiver).waited, NumFromInt(1000)))>>>>
                         \o (IF own.mid = Absent THEN <<>> ELSE <<<<SV("mid"), Str(own.mid)>>>>)
                         \o (IF isVideo THEN <<Counted(SV("framesDecoded"), ins), Counted(SV("framesReceived"), ins), Counted(SV("framesDropped"), 0), Counted(SV("keyFramesDecoded"), IF ins > 0 THEN 1 ELSE 0)>>
                             ELSE <<<<SV("totalAudioEnergy"), IntV(0)>>, <<SV("totalSamplesDuration"), Num(NumDivide(NumFromInt(ins), NumFromInt(10)))>>, <<SV("audioLevel"), IntV(0)>>, Counted(SV("totalSamplesReceived"), 4800 * ins), Counted(SV("concealedSamples"), 0)>>)
                         \o (IF isHeard THEN <<<<SV("remoteId"), Str(N("RO") \o number)>>>> ELSE <<>>))>>
-                  \o (IF ~isHeard THEN <<>> ELSE <<One(N("RO") \o number, N("remote-outbound-rtp"), one, base(Slots(s, their.sender).source, TRUE) \o <<<<SV("localId"), Str(N("I") \o number)>>, <<SV("remoteTimestamp"), now>>, Counted(SV("packetsSent"), ins), Counted(SV("bytesSent"), 100 * ins)>>)>>)
-        IN media \o (IF wire = Null THEN <<>> ELSE codecs \o out \o in)
+                  \o (IF ~isHeard THEN <<>> ELSE <<One(N("RO") \o number, N("remote-outbound-rtp"), one, base(layer, TRUE) \o <<<<SV("localId"), Str(N("I") \o number)>>, <<SV("remoteTimestamp"), now>>, Counted(SV("packetsSent"), ins), Counted(SV("bytesSent"), 100 * ins)>>)>>)
+        IN media \o (IF wire = Null THEN <<>> ELSE IF out \o in = <<>> THEN <<>> ELSE codecs \o out \o in)
       whole == One(<<80>>, N("peer-connection"), Null, <<<<SV("dataChannelsOpened"), IntV(slots.opened)>>, <<SV("dataChannelsClosed"), IntV(slots.ended)>>>>)
   IN <<whole>> \o [i \in DOMAIN slots.said |-> Channel(slots.said[i])] \o ConcatMap([i \in DOMAIN wires |-> i], Wire) \o (IF wires = <<>> THEN <<>> ELSE <<Certificate(N("CL"), slots.certificate)>>) \o ConcatMap(slots.transceivers, Flow)
 \* Answers in a task, with all that there is or with what concerns a sender or a receiver.

@@ -208,7 +208,7 @@ ServerSlice(answer, from, to) ==
   IN [answer EXCEPT !.response.bytes = part, !.response.list = FetchPut(@, N("Content-Length"), IntUnits(Len(part)))]
 \* A link whose URL is of numeric references, so that the page's parser takes care of its encoding.
 ServerReferences(store, q) ==
-  LET text == StringToCodePoints(WebUtf8Decode(WebBase64Decode([i \in DOMAIN ServerFirst(q, N("value"), <<>>) |-> IF ServerFirst(q, N("value"), <<>>)[i] = 32 THEN 43 ELSE ServerFirst(q, N("value"), <<>>)[i]])), 0, <<>>)
+  LET text == StringToCodePoints(WebUtf8Decode(WebBase64Decode([i \in DOMAIN ServerFirst(q, N("value"), <<>>) |-> IF ServerFirst(q, N("value"), <<>>)[i] = 32 THEN 43 ELSE ServerFirst(q, N("value"), <<>>)[i]])))
       written == ConcatMap(text, LAMBDA point : N("&#x") \o WebHexText(point) \o <<59>>)
   IN ServerReply(store, 200, <<<<N("Content-Type"), N("text/html;charset=") \o ServerFirst(q, N("encoding"), <<>>)>>>>, N("<!doctype html><a href='https://doesnotmatter.invalid/?") \o written \o <<35>> \o written \o N("'>test</a>"))
 \* A file of the suite, with the changes that the query's pipe makes (header and status).

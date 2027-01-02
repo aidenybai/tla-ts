@@ -238,6 +238,7 @@ export const getPageDefinitions = (
       `code |-> ${codes.get(resource) ?? 0}`,
       `charset |-> ${getUnitsOf(resource.charset ?? "utf-8")}`,
       `text |-> ${isShown ? getUnitsOf(resource.source) : "Absent"}`,
+      `size |-> ${isText(resource) && !isShown ? new TextEncoder().encode(resource.source).length : "Absent"}`,
       `bytes |-> ${typeof resource.source === "string" ? "Absent" : `<<${resource.source.join(", ")}>>`}`,
     ];
     return `url = ${getUnitsOf(resource.url)} -> [${fields.join(", ")}]`;

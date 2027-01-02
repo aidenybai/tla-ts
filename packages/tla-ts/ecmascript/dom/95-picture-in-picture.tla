@@ -58,10 +58,13 @@ WebSlots_PictureInPictureWindow == {"width", "height"}
 
 \* Video frame callbacks, https://wicg.github.io/video-rvfc. A video's slot shots is [list, last, count]: the callbacks that wait, each
 \* [handle, callback], the frame that was last presented and how many were. The agent's shooting holds the videos with such callbacks.
-\* This host reads no frame rate, so it presents a new frame at each rendering update in which the playback position differs.
+\* This host reads no frame rate of a file, so it presents a new frame at each rendering update in which the playback position differs. A peer sends thirty frames a second.
 ShotsStart == [list |-> <<>>, last |-> Absent, count |-> 0]
 ShotsOf(s, video) == WebSlotOr(s, video, "shots", ShotsStart)
-ShotNow(s, video) == LET m == MediaOf(s, video) IN IF m.ready < 2 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [run |-> m.run, at |-> MediaPosition(s, m)]
+ShotNow(s, video) ==
+  LET m == MediaOf(s, video)
+      at == MediaPosition(s, m)
+  IN IF m.ready < 2 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [run |-> m.run, at |-> IF PeerIsSource(s, m) THEN NumDivide(MathFloor(NumMul(at, NumFromInt(30))), NumFromInt(30)) ELSE at]
 ShotIsDue(s, video) == ShotsOf(s, video).list # <<>> /\ WebPageOfNode(s, video) # 0 /\ (MediaIsPlaying(s, video) \/ ShotNow(s, video) \notin {Absent, ShotsOf(s, video).last})
 ShotsAreDue(s) == \E i \in DOMAIN WebState(s).shooting : ShotIsDue(s, WebState(s).shooting[i])
 \* A frame when a video with callbacks changes.

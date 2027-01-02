@@ -1,6 +1,6 @@
 \* Transceivers of peer connections with their senders and receivers (WebRTC §5). A transceiver's slots are peer, kind, direction, current (Absent before an answer), isStopping, isStopped, isAdded
 \* (whether addTrack made or took it), isGuest (whether a remote description made it), index, mid, jsep, codecs, preferred, sender, receiver, fired and wasSending. A sender's are transceiver, track,
-\* name (the track's id in descriptions), streams (ids), encodings, codecs, last (the parameters that getParameters gave, or Absent), source, isFixed and dtmf. A receiver's are transceiver, track, streams and target.
+\* name (the track's id in descriptions), streams (ids), encodings, codecs, last (the parameters that getParameters gave, or Absent), source, isFixed and dtmf. A receiver's are transceiver, track, streams, target and waited (the milliseconds that its frames spent in the jitter buffer, all together).
 PeerPlain(kind) == [active |-> True] @@ (IF kind = N("video") THEN [scaleResolutionDownBy |-> IntV(1)] ELSE <<>>)
 PeerAdd(s, this, kind, track, streams, encodings, direction) ==
   LET isSound == kind = N("audio")
@@ -10,7 +10,7 @@ PeerAdd(s, this, kind, track, streams, encodings, direction) ==
       number == WebNextId(name.s)
       sender == WebAlloc(number.s, "RTCRtpSender", [track |-> track, name |-> IF track = Null THEN name.v ELSE O(s, track).slots.id, streams |-> streams, encodings |-> encodings, codecs |-> <<>>, last |-> Absent,
                                                    source |-> 100000 + number.v, dtmf |-> Null])
-      receiver == WebAlloc(sender.s, "RTCRtpReceiver", [track |-> heard.v, streams |-> <<>>, target |-> Null])
+      receiver == WebAlloc(sender.s, "RTCRtpReceiver", [track |-> heard.v, streams |-> <<>>, target |-> Null, waited |-> PosZero])
       made == WebAlloc(receiver.s, "RTCRtpTransceiver",
                        [peer |-> this, kind |-> kind, direction |-> direction, current |-> Absent, isStopping |-> FALSE, isStopped |-> FALSE, isAdded |-> FALSE, isGuest |-> FALSE, index |-> 0, mid |-> Absent, jsep |-> Absent,
                         codecs |-> <<>>, preferred |-> <<>>, sender |-> sender.v, receiver |-> receiver.v, fired |-> Absent, wasSending |-> FALSE])
@@ -211,23 +211,36 @@ PeerFar(s, one) ==
       list == SelectSeq(Slots(s, Slots(s, other).peer).transceivers, LAMBDA far : PeerWireOf(s, far) = other /\ Slots(s, far).kind = own.kind)
       named == SelectSeq(list, LAMBDA far : Slots(s, far).mid = own.mid)
   IN IF other = Null THEN Null ELSE IF named # <<>> THEN named[1] ELSE IF list = <<>> THEN Null ELSE list[1]
+\* Whether a transceiver may get packets: since an answer said so, or early, since its own offer did (RFC 9429 §5.9).
+PeerTakes(s, one) ==
+  LET own == Slots(s, one)
+      pending == Slots(s, own.peer).pendingLocal
+      parsed == PeerParsed(s, pending)
+      isAgreed == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
+  IN IF isAgreed THEN TRUE ELSE IF pending = Null \/ own.index = 0 THEN FALSE ELSE IF own.index > Len(parsed.media) THEN FALSE ELSE SdpReceives(SdpDirection(parsed, parsed.media[own.index]))
 \* What the receiver gets from the sender at the other end, or Null.
 PeerSender(s, this) ==
   LET own == Slots(s, Slots(s, this).transceiver)
       wire == PeerWireOf(s, Slots(s, this).transceiver)
       far == PeerFar(s, Slots(s, this).transceiver)
       their == Slots(s, far)
-      isHeard == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
       isSent == IF their.current = Absent THEN FALSE ELSE SdpSends(their.current)
-  IN IF ~isHeard \/ far = Null THEN Null ELSE IF Slots(s, wire).state # N("connected") THEN Null
+  IN IF far = Null THEN Null ELSE IF ~PeerTakes(s, Slots(s, this).transceiver) THEN Null ELSE IF Slots(s, wire).state # N("connected") THEN Null
      ELSE IF ~isSent \/ their.isStopping THEN Null ELSE IF Slots(s, their.sender).track = Null THEN Null ELSE their.sender
-PeerIsSent(s, sender) == LET slots == Slots(s, sender) IN \E i \in DOMAIN slots.encodings : slots.encodings[i]["active"] = True
+\* The encodings of a sender that a section gets: that of the layer whose rid is the section's mid, as where each layer has a section of its own, or all.
+PeerLayers(s, sender, mid) ==
+  LET encodings == Slots(s, sender).encodings
+      named == SelectSeq([i \in DOMAIN encodings |-> i], LAMBDA i : IF "rid" \in DOMAIN encodings[i] THEN encodings[i]["rid"].value = mid ELSE FALSE)
+  IN IF named = <<>> THEN [i \in DOMAIN encodings |-> i] ELSE named
+PeerIsSent(s, sender, mid) == LET encodings == Slots(s, sender).encodings IN \E i \in Range(PeerLayers(s, sender, mid)) : encodings[i]["active"] = True
+\* The SSRC of one of a sender's encodings.
+PeerSsrc(s, sender, i) == Slots(s, sender).source + 1000000 * (i - 1)
 RTCRtpReceiver_getSynchronizationSources(s, this, a) ==
   LET sender == PeerSender(s, this)
       own == Slots(s, Slots(s, this).transceiver)
       now == WebClockNumber(s)
       rate == IF own.kind = N("audio") THEN 48 ELSE 90
-      made == WebOfDictionary(s, "RTCRtpSynchronizationSource", [timestamp |-> Num(now), source |-> IntV(Slots(s, sender).source), rtpTimestamp |-> Num(MathFloor(NumMul(now, NumFromInt(rate))))] @@ (IF rate = 48 THEN [audioLevel |-> IntV(0)] ELSE <<>>))
+      made == WebOfDictionary(s, "RTCRtpSynchronizationSource", [timestamp |-> Num(NumAdd(WebOriginNumber(s), now)), source |-> IntV(PeerSsrc(s, sender, PeerLayers(s, sender, own.mid)[1])), rtpTimestamp |-> Num(MathFloor(NumMul(now, NumFromInt(rate))))] @@ (IF rate = 48 THEN [audioLevel |-> IntV(0)] ELSE <<>>))
   IN IF sender = Null THEN CreateArrayFromList(s, <<>>) ELSE CreateArrayFromList(made.s, <<made.v>>)
 RTCRtpReceiver_getContributingSources(s, this, a) == CreateArrayFromList(s, <<>>)
 RTCTrackEvent_get_streams(s, this) ==
@@ -235,9 +248,10 @@ RTCTrackEvent_get_streams(s, this) ==
 
 \* The size of the frames that a sender makes of an image: its largest active encoding, within the frame size of an H.264 level (Table A-1 of H.264).
 PeerLevels == <<<<10, 99>>, <<20, 396>>, <<21, 792>>, <<30, 1620>>, <<31, 3600>>, <<32, 5120>>, <<41, 8192>>, <<42, 8704>>, <<50, 22080>>, <<52, 36864>>, <<62, 139264>>>>
-PeerSized(s, sender, image) ==
+PeerSized(s, sender, mid, image) ==
   LET slots == Slots(s, sender)
-      active == SelectSeq(slots.encodings, LAMBDA encoding : encoding["active"] = True)
+      layers == PeerLayers(s, sender, mid)
+      active == SelectSeq([i \in DOMAIN layers |-> slots.encodings[layers[i]]], LAMBDA encoding : encoding["active"] = True)
       least == WebFold(LAMBDA best, encoding : MathMin2(best, encoding["scaleResolutionDownBy"].value), active[1]["scaleResolutionDownBy"].value, active)
       Down(side) == IntegerMax(1, NumToInt(MathFloor(NumDivide(NumFromInt(side), least))))
       main == SelectSeq(slots.codecs, PeerIsMain)
@@ -248,25 +262,29 @@ PeerSized(s, sender, image) ==
       part == IF ~isLevelled \/ level = <<>> THEN 1 ELSE CHOOSE n \in 1..64 : Blocks(n) <= level[1][2] /\ \A k \in 1..(n - 1) : Blocks(k) > level[1][2]
   IN <<IntegerMax(1, Down(image.width) \div part), IntegerMax(1, Down(image.height) \div part)>>
 \* The frames of a sender's track, which come to the receiver's track while the transports are connected.
-PeerHearing(s, this) == SelectSeq(Slots(s, this).transceivers, LAMBDA one : LET own == Slots(s, one) IN IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current) /\ ~own.isStopping)
+PeerHearing(s, this) == SelectSeq(Slots(s, this).transceivers, LAMBDA one : ~Slots(s, one).isStopping /\ PeerTakes(s, one))
 PeerStream(s, this) ==
   LET slots == Slots(s, this) IN
   IF slots.isFlowing \/ slots.connection # N("connected") \/ PeerHearing(s, this) = <<>> THEN s ELSE PeerLater(SetSlots(s, this, [isFlowing |-> TRUE]), this, 1, [step |-> "flow"])
 PeerFlow(s, this) ==
   LET slots == Slots(s, this)
       Bring(t, one) ==
-        LET receiver == Slots(t, one).receiver
+        LET own == Slots(t, one)
+            receiver == own.receiver
             track == Slots(t, receiver).track
             source == O(t, track).slots.source
             sender == PeerSender(t, receiver)
             sent == O(t, Slots(t, sender).track).slots
             from == O(t, sent.source).slots
-            isMoving == IF sender = Null THEN FALSE ELSE sent.isLive /\ PeerIsSent(t, sender)
+            isMoving == IF sender = Null THEN FALSE ELSE sent.isLive /\ PeerIsSent(t, sender, own.mid)
             image == from.image
-            counted == SetSlots(t, source, [count |-> O(t, source).slots.count + 1])
-            shown == SetSlots(counted, source, [image |-> image, modes |-> <<PeerSized(t, sender, image) \o <<NumFromInt(30)>>>>])
-            brought == IF Slots(t, one).kind = N("audio") THEN counted ELSE IF image = Absent THEN t ELSE IF ~sent.isEnabled THEN counted ELSE FeedPlain(CaptureFitted(shown, source), source)
-        IN IF isMoving THEN CaptureMute(SetSlots(brought, source, [isMuted |-> FALSE]), track, FALSE) ELSE t
+            target == Slots(t, receiver).target
+            waited == IF target = Null THEN t ELSE SetSlots(t, receiver, [waited |-> NumAdd(Slots(t, receiver).waited, target.value)])
+            counted == SetSlots(waited, source, [count |-> O(t, source).slots.count + 1])
+            shown == SetSlots(counted, source, [image |-> image, modes |-> <<PeerSized(t, sender, own.mid, image) \o <<NumFromInt(30)>>>>])
+            brought == IF own.kind = N("audio") THEN counted ELSE IF image = Absent THEN t ELSE IF ~sent.isEnabled THEN counted ELSE FeedPlain(CaptureFitted(shown, source), source)
+            isEarly == IF own.current = Absent THEN TRUE ELSE ~SdpReceives(own.current)
+        IN IF ~isMoving THEN t ELSE IF isEarly THEN brought ELSE CaptureMute(SetSlots(brought, source, [isMuted |-> FALSE]), track, FALSE)
       s1 == SetSlots(s, this, [isFlowing |-> FALSE])
       s2 == WebFold(Bring, s1, PeerHearing(s, this))
       isOn == ~Slots(s2, this).isClosed /\ Slots(s2, this).connection = N("connected") /\ PeerHearing(s2, this) # <<>>

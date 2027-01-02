@@ -144,7 +144,11 @@ PeerHear(s, this, entry) ==
       remote == PeerOr(slots.pendingRemote, slots.currentRemote)
       parsed == PeerParsed(s, remote)
       old == PeerParsed(s, slots.currentRemote)
-      named == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : IF given["sdpMid"] = Null THEN FALSE ELSE SdpMid(parsed.media[i]) = given["sdpMid"].value)
+      \* A section without a mid has the one of its transceiver (RFC 9429 §3.5.2.1).
+      MidAt(i) == LET mid == SdpMid(parsed.media[i])
+                      of == PeerOwner(s, this, i)
+                  IN IF mid = Absent /\ of # Null THEN Slots(s, of).mid ELSE mid
+      named == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : IF given["sdpMid"] = Null THEN FALSE ELSE MidAt(i) = given["sdpMid"].value)
       index == IF given["sdpMid"] # Null THEN IF named = <<>> THEN 0 ELSE named[1] ELSE IF given["sdpMLineIndex"] = Null THEN -1 ELSE NumToInt(given["sdpMLineIndex"].value) + 1
       owner == IF index > 0 THEN PeerOwner(s, this, index) ELSE Null
       Names(one) == {SdpOf(one, one.media[i], N("ice-ufrag")) : i \in IF index > 0 THEN {index} \cap DOMAIN one.media ELSE DOMAIN one.media}

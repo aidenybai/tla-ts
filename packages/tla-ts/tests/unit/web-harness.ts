@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { check } from "../../src";
 import { natives } from "../../src/js-tla-native";
 import { foldNames } from "../../src/typescript/spec/library";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
+const SERVER_DIRECTORY = join(import.meta.dirname, "../conformance");
 const DEFINITION_RE = /^(?=(?:[A-Z]\w*(?:\([^=\n]*\))?|x \\o\w+ y) *==)/m;
 const HEAD_RE = /^(?:x )?(\\o\w+|[A-Z]\w*)(\((?:[^()]|\([^()]*\))*\))?/;
 const PARAMETER_RE = /\w+(\([^()]*\))?/g;
@@ -16,14 +17,18 @@ PositionFile(pos) == 0
 TraceFrames(t, skipping) == Null
 TraceTop(t) == <<>>
 WalkFrames(s, t, e, pos, r) == r
+ServerOrigin == N("http://web-platform.test:8000")
 `;
 
 const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
+const SERVER_PROGRAMS = readdirSync(SERVER_DIRECTORY)
+  .filter((name) => /^wpt-server.*\.tla$/.test(name))
+  .map((name) => readFileSync(join(SERVER_DIRECTORY, name), "utf8"));
 
 const DEFINITIONS = new Map(
   ["Worker.tla", "DOM.tla", "JS.tla", "ESNumber.tla", "ESBigNat.tla"]
     .map(readModule)
-    .concat(PROGRAM_WITHOUT_FILES)
+    .concat(PROGRAM_WITHOUT_FILES, SERVER_PROGRAMS)
     .flatMap((source) => source.split(DEFINITION_RE))
     .flatMap((text) => {
       const name = HEAD_RE.exec(text)?.[1];
