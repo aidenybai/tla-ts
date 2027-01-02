@@ -608,10 +608,11 @@ const PRODUCT_SPECS_ARITH: SymbolSpec[] = Array.from({ length: 9 }, (_, count) =
 const INT_LIT_0_SYM = tla("IntLit_0");
 const INT_LIT_1_SYM = tla("IntLit_1");
 const STR_LIT_DEPS = ["Mem", "StrSet"];
+// Deviation from tlapm: it also claims this for values outside Int, such as the real number 1/2.
 const NON_NEG_IS_POS_AXIOM = axiom(
   "NonNegIsPos",
   [],
-  `(forall ((x Idv)) (! (=> (and (${INT_LTEQ} ${INT_LIT_0_SYM} x) (distinct ${INT_LIT_0_SYM} x)) (${INT_LTEQ} ${INT_LIT_1_SYM} x)) :pattern ((${INT_LTEQ} ${INT_LIT_0_SYM} x))))`,
+  `(forall ((x Idv)) (! (=> (and (${MEM} x ${INT_SET}) (${INT_LTEQ} ${INT_LIT_0_SYM} x) (distinct ${INT_LIT_0_SYM} x)) (${INT_LTEQ} ${INT_LIT_1_SYM} x)) :pattern ((${INT_LTEQ} ${INT_LIT_0_SYM} x))))`,
 );
 
 const parseTrailingNonNegInt = (name: string, prefixLen: number): number => {
