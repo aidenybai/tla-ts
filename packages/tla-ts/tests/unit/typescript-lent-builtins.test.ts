@@ -177,3 +177,38 @@ describe("contracts on a caller's function", () => {
     },
   );
 });
+
+describe("contracts about the members of a built-in function", () => {
+  const getProgram = (body: string, claim: string) => `
+export const other = (step: (value: number) => void): void => { ${body} };
+export const run = (step: () => void): any => ${claim};
+TLA.contract(run, ({ exit }) => exit.ok && exit.value === true);`;
+
+  it.each([
+    "parseInt.length === 2",
+    "parseFloat.length === 1",
+    "encodeURIComponent.length === 1",
+    "Object.keys.length === 1",
+    "Reflect.apply.length === 3",
+    'Object.assign.name === "assign"',
+    'parseInt.bind(null).name === "bound parseInt"',
+    '!("extra" in Object.keys)',
+  ])("prove %s beside a function that a caller passes", (claim) => {
+    expect(isProved(getProgram("step(1);", claim))).toBe(true);
+  });
+
+  it.each([
+    ["Object.assign(parseInt, { extra: 1 });", '!("extra" in parseInt)'],
+    ["(parseInt as any).extra = 1;", '!("extra" in parseInt)'],
+    ['Object.defineProperty(parseInt, "length", { value: 5 });', "parseInt.length === 2"],
+    ["delete (parseInt as any).length;", "parseInt.length === 2"],
+    ['Object.defineProperty(Object.keys, "length", { value: 5 });', "Object.keys.length === 1"],
+  ])("don't prove what %s changes", (body, claim) => {
+    expect(isProved(getProgram(body, claim))).toBe(false);
+  });
+
+  it("prove them where the other function changes another built-in function", () => {
+    const program = getProgram("Object.assign(parseInt, { extra: 1 });", '!("extra" in Math.max)');
+    expect(isProved(program)).toBe(true);
+  });
+});

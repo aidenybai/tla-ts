@@ -29,6 +29,11 @@ import {
   type Stored,
 } from "./values";
 
+/** What a claim assumes of the numbers that a caller passes. */
+export const INTEGERS = "every number is an integer";
+
+const listUnionTypes = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
+
 interface Known {
   object: JsObject;
   type: ts.Type;
@@ -948,7 +953,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     });
   };
 
-  const openPrimitive = (members: readonly ts.Type[], path: string): Stored => {
+  const openPrimitive = (
+    members: readonly ts.Type[],
+    path: string,
+    assumeIntegers = heap.assumeIntegers,
+  ): Stored => {
     const type = members[0];
     const literals = members.flatMap((member) =>
       member.isStringLiteral() || member.isNumberLiteral() ? [member.value] : [],
@@ -960,7 +969,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if ((type.flags & ts.TypeFlags.BigIntLike) !== 0)
       throw heap.refuse(`a read of ${path}, a bigint`);
     const isNumber = isNumberType(type);
-    if (isNumber) options.addAssumption("every number is an integer");
+    if (isNumber) assumeIntegers();
     const domains = members.map((member) => getDomain(checker, member, heap.node));
     const isBoolean = isBooleanType(type);
     const domain = isBoolean && domains.length > 1 ? "BOOLEAN" : domains.join(" \\cup ");
@@ -992,7 +1001,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     ].find((inner) => isKind(checker.typeToString(inner)));
     return primitive === undefined
       ? heap.createFitting(path, isOtherValue)
-      : heap.resolve(openMember(primitive, path, undefined));
+      : heap.resolve(
+          openPrimitive(listUnionTypes(primitive), path, () => options.addAssumption(INTEGERS)),
+        );
   };
 
   const openMember = (type: ts.Type, path: string, choice: Choice | undefined): Stored => {
@@ -1006,7 +1017,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         : open(constraint, path);
     }
     if (isBooleanType(type) || isNumberType(type) || isStringType(type)) {
-      return openPrimitive(type.isUnion() ? type.types : [type], path);
+      return openPrimitive(listUnionTypes(type), path);
     }
     if (type.isIntersection()) {
       const primitive = type.types.find(
@@ -1074,6 +1085,15 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       options.isReachable(declaration) &&
       listTypes(object).every(
         (type) => !types.isApart(checker.getTypeAtLocation(declaration), type),
+      ),
+    isMaybeLinked: (left: JsObject, right: JsObject) =>
+      listTypes(left).every((type) =>
+        listTypes(right).every(
+          (other) =>
+            checker.isTypeAssignableTo(type, other) ||
+            checker.isTypeAssignableTo(other, type) ||
+            !types.isObjectApart(type, other),
+        ),
       ),
     isMaybeHost: (argument: JsObject, host: JsObject) =>
       listTypes(argument).every((type) => hostTypes.isOfType(host, type)),

@@ -263,6 +263,14 @@ export const PASSIVE_NAMES = new Set([
   "TypeError",
   "WeakMap",
   "WeakSet",
+  "decodeURI",
+  "decodeURIComponent",
+  "encodeURI",
+  "encodeURIComponent",
+  "isFinite",
+  "isNaN",
+  "parseFloat",
+  "parseInt",
 ]);
 
 const LIST_WRITERS = new Set([
@@ -587,8 +595,10 @@ const isPromisified = (value: ts.Node, checker: ts.TypeChecker) => {
   );
 };
 
+const NAMING_FIELDS = new Set(["length", "name"]);
+
 const isInherited = (key: string, host: object) =>
-  typeof host === "function" && key in Function.prototype && key !== "name";
+  typeof host === "function" && key in Function.prototype && !NAMING_FIELDS.has(key);
 
 const isHarmlessMember = (
   node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
@@ -977,8 +987,20 @@ export const isRunningObject = (node: ts.Identifier) => {
   );
 };
 
+const isReadingNaming = (node: ts.Node) => {
+  const read = getOutermostCast(node).parent;
+  return (
+    isMemberAccess(read) &&
+    NAMING_FIELDS.has(getKeyText(read) ?? "") &&
+    !isInTarget(getOutermostCast(read)) &&
+    !ts.isDeleteExpression(getOutermostCast(read).parent)
+  );
+};
+
 const isOnlyReading = (node: ts.Identifier) => {
-  if (isRunningObject(node)) return true;
+  const isReadingMember =
+    isMemberAccess(node.parent) && (isReadingNaming(node.parent) || isOnlyCompared(node.parent));
+  if (isReadingMember || isRunningObject(node)) return true;
   const key = isMemberAccess(node.parent) ? (getKeyText(node.parent) ?? "") : "";
   if (key === "getPrototypeOf" || key === "prototype" || key === "name") return true;
   if (!isCalled(node.parent)) return false;
@@ -1094,9 +1116,18 @@ export const createBuiltinUses = (
     }
   };
 
-  const isFromCaller = (node: ts.Node) => {
+  const isFromCaller = (node: ts.Node): boolean => {
     const declaration = getValueSymbol(checker, node)?.valueDeclaration;
-    if (declaration === undefined || !ts.isParameter(declaration)) return false;
+    if (declaration === undefined) return false;
+    if (!ts.isParameter(declaration)) {
+      const isEarlier =
+        declaration.getSourceFile() === node.getSourceFile() && declaration.end <= node.pos;
+      const source =
+        isEarlier && ts.isVariableDeclaration(declaration) && isConst(declaration)
+          ? declaration.initializer
+          : undefined;
+      return source !== undefined && isFromCaller(skipCasts(source));
+    }
     const name = getDeclaredName(declaration.parent);
     return (
       ts.isIdentifier(node) &&

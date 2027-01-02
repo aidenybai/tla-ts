@@ -373,6 +373,13 @@ TLA.contract(read, ({ args, exit }) => exit.ok && ${claim});
     expect(isProved(createBox("exit.value === args[0].value"))).toBe(false);
     expect(isProved(createBox("Object.is(exit.value, args[0].value)"))).toBe(true);
   });
+
+  it.each([
+    ["count: number, other: unknown", "count; return other === other;"],
+    ["other: unknown, count: number", "const isSame = other === other; count; return isSame;"],
+  ])("take it for no NaN where (%s) makes every number an integer", (parameters, body) => {
+    expect(isProved(createUse(parameters, body, "exit.value === true"))).toBe(true);
+  });
 });
 
 describe("contracts on two arguments of related classes", () => {
@@ -567,8 +574,10 @@ TLA.contract(put, ({ args, exit }) => ${claim});
   it.each(TYPES)("of type %s, give it back as it is", (type) => {
     const isSame = "exit.ok && Object.is(exit.value, args[0])";
     expect(isProved(createCheck(type, "return value;", isSame))).toBe(true);
-    const isEqual = "exit.ok && exit.value === args[0]";
-    expect(isProved(createCheck(type, "return value;", isEqual))).toBe(type === "object");
+    const program = createCheck(type, "return value;", "exit.ok && exit.value === args[0]");
+    expect(isProved(program)).toBe(true);
+    const withoutNumber = program.replace("{ n: number }", "{ n: string }");
+    expect(isProved(withoutNumber)).toBe(type === "object");
   });
 });
 

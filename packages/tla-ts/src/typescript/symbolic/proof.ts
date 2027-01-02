@@ -70,7 +70,7 @@ import {
 import { createCastSearch, createClassReach } from "./class-reach";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { findNumberDomain } from "./number-domains";
-import { createOpenedValues } from "./opened-values";
+import { createOpenedValues, INTEGERS } from "./opened-values";
 import { readModuleValues } from "./module-values";
 import {
   isConst,
@@ -667,6 +667,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const handedToCalls = new Map<string, (JsObject | Cell)[]>();
   const skippingCalls = new Set<string>();
   const restrictingCalls = new Set<string>();
+  const assumingIntegers = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -848,6 +849,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.isMaybeOfClass = values.isMaybeOfClass;
   heap.isOutOfReach = values.isOutOfReach;
   heap.isOfOtherClass = values.isOfOtherClass;
+  heap.isMaybeLinked = values.isMaybeLinked;
+  heap.assumeIntegers = () => addAssumption(INTEGERS);
   heap.isMaybeHost = values.isMaybeHost;
   heap.hasStartingLength = values.hasStartingLength;
   heap.requireListLength = values.requireListLength;
@@ -1571,6 +1574,18 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         heap.isAnyPairAsked = true;
         restrictingCalls.add(label);
         if (heap.isPairSkipped) throw new RunAgain();
+      };
+      let hasAskedNaN = false;
+      heap.assumeIntegers = () => {
+        addAssumption(INTEGERS);
+        if (assumingIntegers.has(label)) return;
+        assumingIntegers.add(label);
+        if (hasAskedNaN) throw new RunAgain();
+      };
+      heap.useIntegers = () => {
+        if (assumingIntegers.has(label)) addAssumption(INTEGERS);
+        else hasAskedNaN = true;
+        return assumingIntegers.has(label);
       };
       let hasCallerRead = false;
       heap.noteCallerRead = () => {
