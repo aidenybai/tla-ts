@@ -149,6 +149,23 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
     );
   });
 
+  it.each([
+    ["b < a", "failed"],
+    ["a < b", "proved"],
+  ])(
+    String.raw`keeps the order of a and b in the SMT symbol of {x \in {5} : %s}`,
+    async (condition, status) => {
+      const result = await prove({
+        cache: false,
+        source: String.raw`---- MODULE Swapped ----
+EXTENDS Integers, TLAPS
+THEOREM \A a, b \in Int : {x \in {5} : a < b} = {x \in {5} : ${condition}} BY Z3T(1)
+====`,
+      });
+      expect(result.obligations[0].status).toBe(status);
+    },
+  );
+
   it("proves what tlapm proves, with the prover tlapm used", async () => {
     const result = await proveFixture("HourClock_proof");
     expect(

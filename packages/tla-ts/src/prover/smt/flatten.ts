@@ -29,12 +29,19 @@ export const removeUnprimable = (text: string): string => {
   );
 };
 
-const getFlatKey = (text: string, depth: number) =>
-  /\((forall|exists|ite|let) /.test(text)
-    ? undefined
-    : text.replace(/[^\s()]+#(\d+)/g, (_match, found: string) =>
-        Number(found) < depth ? "#" : `#${Number(found) - depth}`,
-      );
+const VARIABLE = /[^\s()]+#(\d+)/g;
+
+// Deviation from tlapm: its key lets any bound variable of the context match any other, so {x \in S : a < b} and {x \in S : b < a} share a symbol, which proves false equalities.
+const getFlatKey = (text: string, depth: number) => {
+  if (/\((forall|exists|ite|let) /.test(text)) return undefined;
+  const free = [...text.matchAll(VARIABLE)]
+    .map((match) => Number(match[1]))
+    .filter((found) => found < depth);
+  const ranks = [...new Set(free)].toSorted((left, right) => left - right);
+  return text.replace(VARIABLE, (_match, found: string) =>
+    Number(found) < depth ? `#free${ranks.indexOf(Number(found))}` : `#${Number(found) - depth}`,
+  );
+};
 
 interface Site {
   depth: number;
