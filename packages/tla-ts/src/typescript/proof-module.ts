@@ -37,6 +37,17 @@ const HELPERS: readonly Definition[] = [
   { name: "TruncDiv", text: "TruncDiv(a, b) == IF a >= 0 THEN a \\div b ELSE -((-a) \\div b)" },
   { name: "FloorDiv", text: "FloorDiv(a, b) == IF b > 0 THEN a \\div b ELSE (-a) \\div (-b)" },
   { name: "CeilDiv", text: "CeilDiv(a, b) == -((-a) \\div b)" },
+  { name: "ToInt32", text: "ToInt32(a) == ((a + 2147483648) % 4294967296) - 2147483648" },
+  { name: "ToUint32", text: "ToUint32(a) == a % 4294967296" },
+  { name: "BitAnd", text: "BitAnd(a, unit, size) == unit * ((a \\div unit) % size)" },
+  {
+    name: "BitOr",
+    text: "BitOr(a, unit, size) == ToInt32(a) + unit * (size - 1) - BitAnd(a, unit, size)",
+  },
+  {
+    name: "BitXor",
+    text: "BitXor(a, unit, size) == ToInt32(a) + unit * (size - 1) - 2 * BitAnd(a, unit, size)",
+  },
 ];
 
 /** The names the proof module defines beside the program's own. */

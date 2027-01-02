@@ -6,11 +6,14 @@ import type { FoundClass } from "./opened-values";
 import { getBoundNames, getPassedParameters, hasModifier, skipCasts } from "../context";
 import {
   getArithmetic,
+  getBits,
   getRelation,
+  getRounded,
   getTruth,
   isFormulaNumber,
   negate,
   type ArithmeticOperator,
+  type BitOperator,
   type Relation,
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
@@ -129,6 +132,15 @@ const OPERATORS = new Map<ts.SyntaxKind, ArithmeticOperator>([
   [Kind.AsteriskToken, "*"],
   [Kind.SlashToken, "/"],
   [Kind.PercentToken, "%"],
+]);
+
+const BIT_OPERATORS = new Map<ts.SyntaxKind, BitOperator>([
+  [Kind.AmpersandToken, "&"],
+  [Kind.BarToken, "|"],
+  [Kind.CaretToken, "^"],
+  [Kind.LessThanLessThanToken, "<<"],
+  [Kind.GreaterThanGreaterThanToken, ">>"],
+  [Kind.GreaterThanGreaterThanGreaterThanToken, ">>>"],
 ]);
 
 const RELATIONS = new Map<ts.SyntaxKind, Relation>([
@@ -1153,7 +1165,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       mask < 2 ** 31 &&
       Number.isInteger(Math.log2(mask + 1)) &&
       !isUnknown(first) &&
-      !isUnknown(second)
+      !isUnknown(second) &&
+      !(first instanceof Quotient) &&
+      !(second instanceof Quotient)
     ) {
       const size = mask + 1;
       const remainder = getArithmetic("%", mask === first ? second : first, size, heap.node);
@@ -1164,12 +1178,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const isText = kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second));
       return heap.createUnknown(isText ? "string" : "number");
     }
-    if (
-      ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
-      (operator === undefined && relation === undefined)
-    ) {
+    if ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) {
       return applyConcrete(kind, first, second, "text that depends on the state");
     }
+    if (operator === undefined && relation === undefined) return applyBits(kind, first, second);
     const symbol = ts.tokenToString(kind);
     if (relation !== undefined) {
       const isFormula =
@@ -1200,6 +1212,26 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       }
     }
     return getArithmetic(operator, first, second, heap.node);
+  };
+
+  const readInteger = (value: JsValue): JsValue => {
+    if (!(value instanceof Symbolic || value instanceof Quotient)) return Number(value);
+    if (value instanceof Symbolic && value.type === "boolean")
+      return Number(heap.toConcrete(value));
+    heap.listValues(value);
+    return getRounded("trunc", value, heap.node);
+  };
+
+  const applyBits = (kind: ts.SyntaxKind, left: JsValue, right: JsValue): JsValue => {
+    const what = `${ts.tokenToString(kind)} of a number that depends on the state`;
+    const operator = BIT_OPERATORS.get(kind);
+    if (operator === undefined) return applyConcrete(kind, left, right, what);
+    const first = readInteger(left);
+    const second = readInteger(right);
+    if (isPrimitive(first) && isPrimitive(second)) return applyBinary(kind, first, second);
+    const bits = getBits(operator, first, second);
+    if (bits === undefined) throw heap.refuse(what);
+    return bits;
   };
 
   const applyBigInt = (kind: ts.SyntaxKind, left: bigint, right: bigint) => {
@@ -1473,7 +1505,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
     if (!isPrimitive(primitive)) {
-      if (operator === Kind.TildeToken) return ~Number(heap.toConcrete(primitive));
+      if (operator === Kind.TildeToken) {
+        return heap.isText(primitive) || isUnknown(primitive)
+          ? ~Number(heap.toConcrete(primitive))
+          : applyBits(Kind.CaretToken, primitive, -1);
+      }
       return operator === Kind.PlusToken
         ? realm.toNumber(primitive)
         : applyBinary(Kind.AsteriskToken, realm.toNumber(primitive), -1);
