@@ -255,6 +255,14 @@ return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
   Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
   ],
   [
+    "throws for an index or a length that is a BigInt or a symbol",
+    `const names = [];
+for (const run of [() => new ArrayBuffer(1n), () => [1].at(0n), () => [1, 2].slice(1n), () => "abc".slice(1n), () => "abc".repeat(1n), () => Array.from({ length: 1n }), () => new Uint8Array(2).subarray(1n), () => [1].at(Symbol()), () => [1].at("0")]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return names.join() === "TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,none";`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;

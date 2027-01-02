@@ -45,8 +45,14 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const toCount = (value: JsValue, missing: number) => {
     if (value === undefined) return missing;
-    const index = heap.toPrimitive(value, "number");
-    return Math.trunc(Number(heap.toConcrete(index, "an index that depends on the state"))) || 0;
+    const index = heap.toConcrete(
+      heap.toPrimitive(value, "number"),
+      "an index that depends on the state",
+    );
+    if (typeof index === "bigint" || typeof index === "symbol") {
+      throw heap.createError("TypeError", `Cannot convert a ${typeof index} to a number`);
+    }
+    return Math.trunc(Number(index)) || 0;
   };
 
   const getLength = (value: JsValue) => toCount(heap.get(value, "length"), 0);
