@@ -165,7 +165,49 @@ const CASES = [
   },
 ];
 
+const BOX =
+  "class Box {\n  static size: number = 1;\n  value = 1;\n  read() {\n    return this.value;\n  }\n}\nclass Small extends Box {\n  size = 2;\n}\n";
+
+const REPLACE_READ = "(Box.prototype as any).read = 1;\n";
+
+const MAKER =
+  "interface Maker {\n  new (): { size: number };\n  prototype: { size: number };\n}\nfunction Make() {}\n";
+
 const PASSES = [
+  {
+    name: "a class where the type names the class, one it extends or one of several types",
+    source: `${BOX}export const getBox = (): typeof Box => Box;\nexport const getSmall = (): typeof Box => Small;\nexport const getList = (): (typeof Box)[] => [Box, Small];\nexport const getEither = (): Box | typeof Box | 1 => Box;\n`,
+    expression:
+      "[model.getBox().name, model.getSmall().name, model.getList().length, model.getEither().name]",
+    node: '["Box","Small",2,"Box"]',
+  },
+  {
+    name: "a class where a mapped type lists the class's properties",
+    source: `${BOX}const same = <T extends typeof Box>(value: T): Readonly<T> => value;\nexport const getReadonly = (): Readonly<typeof Box> => Box;\nexport const getPicked = (): Pick<typeof Box, "prototype"> => Box;\nexport const getPartial = (): Partial<typeof Box> => Box;\nexport const getNone = (): Partial<typeof Box> => ({});\nexport const getSame = () => same(Box).name;\n`,
+    expression:
+      "[model.getReadonly().name, model.getPicked().name, model.getPartial().name, model.getNone(), model.getSame()]",
+    node: '["Box","Box","Box",{},"Box"]',
+  },
+  {
+    name: "a class that is abstract, extends a built-in class or has accessors and private members",
+    source:
+      "interface Drawable {\n  draw(): number;\n}\ninterface Shape extends Drawable {}\nabstract class Shape {\n  abstract getArea(): number;\n}\nclass Fault extends Error {\n  code = 1;\n}\nclass Counter {\n  #count = { size: 1 };\n  private step = 1;\n  get size(): number {\n    return this.#count.size * this.step;\n  }\n}\nexport const getShape = (): typeof Shape => Shape;\nexport const getFault = (): typeof Fault => Fault;\nexport const getCounter = (): typeof Counter => Counter;\n",
+    expression: "[model.getShape().name, model.getFault().name, model.getCounter().name]",
+    node: '["Shape","Fault","Counter"]',
+  },
+  {
+    name: "an object whose prototype is a primitive that a class without fields allows",
+    source:
+      'class Shape {\n  toString() {\n    return "";\n  }\n}\nexport const get = (): typeof Shape => ({ prototype: "a" }) as any;\n',
+    expression: "model.get().prototype",
+    node: '"a"',
+  },
+  {
+    name: "a function whose own prototype holds the type that an interface gives it",
+    source: `${MAKER}Make.prototype = { size: 1 };\nexport const get = (): Maker => Make as any;\n`,
+    expression: "model.get().prototype.size",
+    node: "1",
+  },
   {
     name: "a promise that never settles",
     source:
@@ -193,6 +235,75 @@ const PASSES = [
       'const load = (): Promise<number> | object => Promise.resolve("1");\nexport const read = async () => Number(await load());\n',
     expression: "await model.read()",
     node: "1",
+  },
+];
+
+const WRONG_CLASSES = [
+  {
+    name: "a class whose static field is outside its type",
+    source: `${BOX}(Box as any).size = "a";\nexport const get = (): typeof Box => Box;\n`,
+    expression: "model.get().size",
+    node: '"a"',
+    text: 'get returns a function whose size is "a", outside its return type typeof Box',
+  },
+  {
+    name: "a class whose method was replaced",
+    source: `${BOX}${REPLACE_READ}export const get = (): typeof Box => Box;\n`,
+    expression: "model.get().prototype.read",
+    node: "1",
+    text: "get returns a function whose prototype.read is 1, outside its return type typeof Box",
+  },
+  {
+    name: "a class whose inherited method was replaced",
+    source: `${BOX}${REPLACE_READ}export const get = (): typeof Small => Small;\n`,
+    expression: "model.get().prototype.read",
+    node: "1",
+    text: "get returns a function whose prototype.read is 1, outside its return type typeof Small",
+  },
+  {
+    name: "a class without a method that a declared class has",
+    source:
+      "declare class Shape {\n  size: number;\n  getArea(): number;\n}\nconst Made = class {\n  size = 1;\n};\nexport const get = (): typeof Shape => Made as any;\n",
+    expression: "typeof model.get().prototype.getArea",
+    node: '"undefined"',
+    text: "get returns a function whose prototype.getArea is undefined, outside its return type typeof Shape",
+  },
+  {
+    name: "an abstract class whose method from a built-in class was replaced",
+    source:
+      "abstract class Bag extends Set<number> {\n  level = 1;\n}\n(Bag.prototype as any).add = 1;\nexport const get = (): typeof Bag => Bag;\n",
+    expression: "model.get().prototype.add",
+    node: "1",
+    text: "get returns a function whose prototype.add is 1, outside its return type typeof Bag",
+  },
+  {
+    name: "a class without a method that an interface of the same name gives it",
+    source:
+      "interface Shape {\n  getArea(): number;\n}\nclass Shape {\n  size = 1;\n}\nexport const get = (): typeof Shape => Shape;\n",
+    expression: "typeof model.get().prototype.getArea",
+    node: '"undefined"',
+    text: "get returns a function whose prototype.getArea is undefined, outside its return type typeof Shape",
+  },
+  {
+    name: "a class whose method was replaced, where the type is mapped",
+    source: `${BOX}${REPLACE_READ}export const get = (): Partial<typeof Box> => Box;\n`,
+    expression: "model.get().prototype.read",
+    node: "1",
+    text: "get returns a function whose prototype.read is 1, outside its return type Partial<typeof Box>",
+  },
+  {
+    name: "a function whose own prototype is outside the type that an interface gives it",
+    source: `${MAKER}Make.prototype = { size: "a" };\nexport const get = (): Maker => Make as any;\n`,
+    expression: "model.get().prototype.size",
+    node: '"a"',
+    text: 'get returns a function whose prototype.size is "a", outside its return type Maker',
+  },
+  {
+    name: "an object whose prototype is outside a mapped type that gives it another type",
+    source: `${BOX}export const get = (): { [Key in keyof typeof Box]: string } =>\n  JSON.parse('{"prototype":1,"size":"a"}');\n`,
+    expression: "model.get().prototype",
+    node: "1",
+    text: 'get returns [size |-> "a", prototype |-> 1] whose prototype is 1, outside its return type { [Key in keyof typeof Box]: string }',
   },
 ];
 
@@ -350,6 +461,29 @@ describe("-checkTypes", () => {
     const checked = checkTypes(directory);
     expect([plain.status, checked.status]).toEqual([0, 0]);
     expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+  });
+
+  it.each(WRONG_CLASSES)("fails where a function returns $name", (entry) => {
+    const directory = writeModel(entry.source);
+    expect(runNode(directory, entry.expression)).toBe(entry.node);
+    const result = checkTypes(directory);
+    expect(result.stdout).toContain(entry.text.replaceAll('"', '\\"'));
+    expect(result.status).toBe(10);
+  });
+
+  it("passes a class of a declared module that sets a method on each instance", () => {
+    const directory = writeModel(
+      'import { Shape } from "./shape.js";\nexport const get = (): Readonly<typeof Shape> => Shape;\n',
+    );
+    writeFileSync(join(directory, "shape.js"), "export class Shape {\n  draw = () => 1;\n}\n");
+    writeFileSync(
+      join(directory, "shape.d.ts"),
+      "export declare class Shape {\n  draw(): number;\n}\n",
+    );
+    expect(runNode(directory, "typeof model.get().prototype.draw")).toBe('"undefined"');
+    const result = checkTypes(directory);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
   });
 
   describe("a promise that several steps return", () => {
