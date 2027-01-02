@@ -113,6 +113,7 @@ import {
   getValueFingerprint,
   getValueHash,
   PAGE_SIZE,
+  truncatePage,
   type LazyFunctionValue,
   type Value,
   updateFunction,
@@ -129,8 +130,7 @@ const describeValue = (value: Value): unknown => {
       flags: value.flags,
       hash: value.hash,
       fingerprint: value.fingerprint,
-      hashes: [...value.hashes],
-      fingerprints: [...value.fingerprints],
+      keys: [...value.keys],
       locations: value.locations,
       sources: value.sources.map(describeValue),
       records: value.records.map((record) =>
@@ -220,8 +220,7 @@ const createPage = () => {
     [undefined, undefined],
     records,
     [undefined, records[1]],
-    Int32Array.from([7, 8]),
-    Int32Array.from([9, 10]),
+    Int32Array.from([7, 9, 8, 10]),
     11,
     makeRecord,
     undefined,
@@ -289,8 +288,8 @@ const createLocatedPage = () => {
     [undefined, undefined],
     [source, plain],
     [undefined, plain],
-    Int32Array.from([0, 0]),
     Int32Array.from([
+      0,
       getMadeKey(
         createPlanLevels(),
         edges,
@@ -298,6 +297,7 @@ const createLocatedPage = () => {
         createSlotPlan(source, getValueHash(source), located),
         1,
       ),
+      0,
       getValueFingerprint(plain),
     ]),
     0,
@@ -350,6 +350,19 @@ describe("a worker's states", () => {
       read.states[0][0] instanceof CanonicalPage,
       typeof tuple === "object" && tuple.kind === "Function" && tuple.range[0] === tuple.range[1],
     ]).toEqual([true, parent.map(describeValue), true, true]);
+  });
+
+  it("read back a page that was made shorter with the records it still has", () => {
+    const page = createPage();
+    const shorter = truncatePage(page, 1);
+    const read = getRoundTrip([[shorter]]).states[0][0];
+    if (!(read instanceof CanonicalPage)) throw new TypeError("expected a page");
+    expect(read.keys).toHaveLength(page.keys.length);
+    expect(read.records).toHaveLength(1);
+    expect(describeValue(read)).toEqual(describeValue(shorter));
+    expect(getValueHash(read)).toBe(getValueHash(shorter));
+    expect(getValueFingerprint(read)).toBe(getValueFingerprint(shorter));
+    expect(valuesEqual(read, shorter)).toBe(true);
   });
 
   it("share the values that a successor keeps of its state with the reader's copy of the state", () => {

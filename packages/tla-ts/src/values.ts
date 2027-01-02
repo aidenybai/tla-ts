@@ -376,13 +376,15 @@ export class CanonicalPage implements FunctionValue {
   plans: (Int32Array | undefined)[];
   sources: Value[];
   records: (Value | undefined)[];
-  hashes: Int32Array;
-  fingerprints: Int32Array;
+  keys: Int32Array;
+  owner: Value[];
   makeRecord: (page: CanonicalPage, slot: number) => Value;
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
   findStored: ((record: Value) => Value) | undefined = undefined;
+  findStoredFrom: ((record: Value) => Value) | undefined = undefined;
+  unstoredSlots: Int32Array | undefined = undefined;
   hasRejection: boolean;
   hasClock: boolean;
   hasClassBits: boolean;
@@ -394,8 +396,7 @@ export class CanonicalPage implements FunctionValue {
     plans: (Int32Array | undefined)[],
     sources: Value[],
     records: (Value | undefined)[],
-    hashes: Int32Array,
-    fingerprints: Int32Array,
+    keys: Int32Array,
     hash: number,
     makeRecord: (page: CanonicalPage, slot: number) => Value,
     writtenSlots: Int32Array | undefined,
@@ -407,8 +408,8 @@ export class CanonicalPage implements FunctionValue {
     this.plans = plans;
     this.sources = sources;
     this.records = records;
-    this.hashes = hashes;
-    this.fingerprints = fingerprints;
+    this.keys = keys;
+    this.owner = sources;
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
@@ -438,6 +439,7 @@ const makePageRecord = (page: CanonicalPage, slot: number): Value => {
   const record =
     page.findStored === undefined || isNormalized || isMarked ? made : page.findStored(made);
   page.records[slot] = record;
+  if (page.unstoredSlots !== undefined) page.unstoredSlots[slot >> 5] |= 1 << (slot & 31);
   page.hasMaterializedRecords = true;
   if (isNormalized) normalizeDeeply(record);
   if (isMarked) markNormalized(record);
@@ -454,7 +456,7 @@ const getSlotHash = (page: CanonicalPage, slot: number) => {
   const record = page.records[slot];
   return record !== undefined && isWrittenSlot(page, slot)
     ? getReadyHash(record)
-    : page.hashes[slot];
+    : page.keys[2 * slot];
 };
 
 export const getPageHash = (page: CanonicalPage) => {
@@ -462,7 +464,9 @@ export const getPageHash = (page: CanonicalPage) => {
   for (let slot = 0; slot < page.records.length; slot++) {
     const record = page.records[slot];
     const slotHash =
-      record !== undefined && isWrittenSlot(page, slot) ? getValueHash(record) : page.hashes[slot];
+      record !== undefined && isWrittenSlot(page, slot)
+        ? getValueHash(record)
+        : page.keys[2 * slot];
     if (slotHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
     hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[slot] + slotHash) | 0)) | 0;
   }
@@ -471,6 +475,29 @@ export const getPageHash = (page: CanonicalPage) => {
 
 const isPageHashReady = (page: CanonicalPage) =>
   page.hash !== UNREADY_HASH && page.hash !== UNFINGERPRINTABLE_HASH;
+
+const getSlotContribution = (slot: number, slotHash: number) =>
+  finalizeHash((TUPLE_KEY_HASH_MULS[slot] + slotHash) | 0);
+
+export const getChangedPageHash = (page: CanonicalPage, from: CanonicalPage) => {
+  if (!isPageHashReady(from)) return getPageHash(page);
+  const count = page.records.length;
+  const fromCount = from.records.length;
+  let hash = from.hash;
+  for (let slot = count; slot < fromCount; slot++) {
+    hash = (hash - getSlotContribution(slot, from.keys[2 * slot])) | 0;
+  }
+  for (let slot = 0; slot < count; slot++) {
+    const slotHash = page.keys[2 * slot];
+    if (slot < fromCount) {
+      if (slotHash === from.keys[2 * slot]) continue;
+      hash = (hash - getSlotContribution(slot, from.keys[2 * slot])) | 0;
+    }
+    if (slotHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+    hash = (hash + getSlotContribution(slot, slotHash)) | 0;
+  }
+  return hash;
+};
 
 const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
   writePageRecords(page, [slot], [record]);
@@ -489,14 +516,14 @@ export const writePageRecords = (page: CanonicalPage, slots: number[], values: V
     page.plans,
     page.sources,
     records,
-    page.hashes,
-    page.fingerprints,
+    page.keys,
     UNREADY_HASH,
     page.makeRecord,
     writtenSlots,
   );
   written.flags = VALUE_PAGE;
   written.origin = page.origin ?? page;
+  written.owner = page.owner;
   return written;
 };
 
@@ -517,14 +544,14 @@ export const truncatePage = (page: CanonicalPage, count: number) => {
     page.plans,
     page.sources,
     page.records.slice(0, count),
-    page.hashes,
-    page.fingerprints,
+    page.keys,
     UNREADY_HASH,
     page.makeRecord,
     isWritten ? writtenSlots : undefined,
   );
   truncated.flags = VALUE_PAGE;
   truncated.origin = page.origin ?? page;
+  truncated.owner = page.owner;
   if (!isPageHashReady(page)) return truncated;
   let hash = page.hash;
   for (let slot = count; slot < page.records.length; slot++) {
@@ -914,20 +941,21 @@ const compareFunctions = (
         continue;
       }
       if (isEquality && !leftWrittenSlot && !rightWrittenSlot) {
-        const lh = leftPage.hashes[slot];
-        const rh = rightPage.hashes[slot];
+        const leftHash = leftPage.keys[2 * slot];
+        const rightHash = rightPage.keys[2 * slot];
         if (
-          lh !== 0 &&
-          rh !== 0 &&
-          lh !== UNFINGERPRINTABLE_HASH &&
-          rh !== UNFINGERPRINTABLE_HASH &&
-          lh !== rh
+          leftHash !== 0 &&
+          rightHash !== 0 &&
+          leftHash !== UNFINGERPRINTABLE_HASH &&
+          rightHash !== UNFINGERPRINTABLE_HASH &&
+          leftHash !== rightHash
         ) {
           return 1;
         }
-        const lf = leftPage.fingerprints[slot];
-        const rf = rightPage.fingerprints[slot];
-        if (lf !== 0 && rf !== 0 && lf !== rf) return 1;
+        const leftFingerprint = leftPage.keys[2 * slot + 1];
+        const rightFingerprint = rightPage.keys[2 * slot + 1];
+        if (leftFingerprint !== 0 && rightFingerprint !== 0 && leftFingerprint !== rightFingerprint)
+          return 1;
       }
       const leftValue = leftRec ?? makePageRecord(leftPage, slot);
       const rightValue = rightRec ?? makePageRecord(rightPage, slot);
@@ -2633,20 +2661,25 @@ export const isSameFingerprintValue = (left: Value, right: Value): boolean => {
           continue;
         }
         if (!leftWrittenSlot && !rightWrittenSlot) {
-          const lh = leftPage.hashes[slot];
-          const rh = rightPage.hashes[slot];
+          const leftHash = leftPage.keys[2 * slot];
+          const rightHash = rightPage.keys[2 * slot];
           if (
-            lh !== 0 &&
-            rh !== 0 &&
-            lh !== UNFINGERPRINTABLE_HASH &&
-            rh !== UNFINGERPRINTABLE_HASH &&
-            lh !== rh
+            leftHash !== 0 &&
+            rightHash !== 0 &&
+            leftHash !== UNFINGERPRINTABLE_HASH &&
+            rightHash !== UNFINGERPRINTABLE_HASH &&
+            leftHash !== rightHash
           ) {
             return false;
           }
-          const lf = leftPage.fingerprints[slot];
-          const rf = rightPage.fingerprints[slot];
-          if (lf !== 0 && rf !== 0 && lf !== rf) return false;
+          const leftFingerprint = leftPage.keys[2 * slot + 1];
+          const rightFingerprint = rightPage.keys[2 * slot + 1];
+          if (
+            leftFingerprint !== 0 &&
+            rightFingerprint !== 0 &&
+            leftFingerprint !== rightFingerprint
+          )
+            return false;
         }
         const leftValue = leftRec ?? makePageRecord(leftPage, slot);
         const rightValue = rightRec ?? makePageRecord(rightPage, slot);
@@ -3086,7 +3119,10 @@ export class KeptValues {
   pages: CanonicalPage[] = [];
 
   release() {
-    for (const page of this.pages) page.findStored = undefined;
+    for (const page of this.pages) {
+      page.findStored = undefined;
+      page.unstoredSlots = undefined;
+    }
     this.pages = [];
   }
 }
@@ -3129,11 +3165,23 @@ export const createCanonicalizer = (isViewed = false, kept = new KeptValues()) =
       kept.count += value.length * 2;
     } else if (value instanceof CanonicalPage) {
       const records = value.records;
+      const unstoredSlots =
+        value.findStoredFrom === findStoredRecord ? value.unstoredSlots : undefined;
       for (let index = 0; index < records.length; index++) {
+        if (unstoredSlots !== undefined) {
+          const unstored = unstoredSlots[index >> 5] >>> (index & 31);
+          if (unstored === 0) {
+            index |= 31;
+            continue;
+          }
+          if ((unstored & 1) === 0) continue;
+        }
         const record = records[index];
         if (record !== undefined) records[index] = canonicalize(record);
       }
       value.findStored = findStoredRecord;
+      value.findStoredFrom = undefined;
+      value.unstoredSlots = new Int32Array(PAGE_SIZE / 32);
       kept.pages.push(value);
       kept.count += records.length * 2;
     } else {
@@ -10393,9 +10441,9 @@ const getPageFingerprint = (page: CanonicalPage) => {
     const record = page.records[slot];
     const recordFingerprint =
       (record !== undefined && isWrittenSlot(page, slot)) ||
-      page.hashes[slot] === UNFINGERPRINTABLE_HASH
+      page.keys[2 * slot] === UNFINGERPRINTABLE_HASH
         ? getValueFingerprint(getPageRecord(page, slot))
-        : page.fingerprints[slot];
+        : page.keys[2 * slot + 1];
     fingerprint =
       (fingerprint +
         finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[slot] + recordFingerprint) | 0)) |
