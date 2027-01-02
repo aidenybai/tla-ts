@@ -3,17 +3,6 @@ import { getProgramProof } from "../../src/typescript/program-proof";
 
 const prove = (source: string) => getProgramProof({ source, fileName: "program.ts" });
 
-const STATE = `import { TLA } from "tla";
-let isFine = true;
-let count = 0;
-export const flip = () => { count = 1 - count; };
-`;
-
-const READ = `export function read(this: { size: number } | undefined) {
-  if (this !== undefined) isFine = false;
-}
-`;
-
 const SIZE = `import { TLA } from "tla";
 export function size(this: { size: number } | undefined) { return this === undefined ? 1 : 2; }
 `;
@@ -25,59 +14,131 @@ export class Tool {
 }
 `;
 
-describe("a proof of a program whose function declares this", () => {
+const BOX = `import { TLA } from "tla";
+export function read(this: { size: number }) { return this.size; }
+`;
+
+const PICK = `import { TLA } from "tla";
+export function pick(this: Date, step: 0 | 1) { return step; }
+`;
+
+const SIZED_PICK = PICK.replace("Date", "{ size: number }");
+
+const isSettled = (name: string) =>
+  new RegExp(`^${name} holds at the end of each of its \\d+ paths`);
+
+describe("a proof of a function that declares this", () => {
   it.each([
     [
-      "an exported boolean function",
-      `${STATE.replace(/^.*\n/, "")}${READ}export const isAlwaysFine = (): boolean => isFine;`,
-      "read",
-      "{ size: number; } | undefined",
-      "undefined",
-    ],
-    [
-      "an invariant",
-      `${STATE}${READ}TLA.invariant(() => isFine);`,
-      "read",
-      "{ size: number; } | undefined",
-      "undefined",
-    ],
-    [
-      "a contract",
-      `${SIZE}TLA.contract(size, ({ exit }) => exit.value === 1);`,
+      "a function that compares it",
+      `${SIZE}TLA.contract(size, ({ exit }) => exit.ok && exit.value > 0);`,
       "sizeContract",
-      "{ size: number; } | undefined",
-      "undefined",
     ],
     [
-      "a contract of a method",
-      `${TOOL}TLA.contract(Tool.prototype.read, ({ exit }) => exit.value === 1);`,
+      "a method that takes less than its class",
+      `${TOOL}TLA.contract(Tool.prototype.read, ({ exit }) => exit.ok && exit.value > 0);`,
       "Tool_readContract",
-      "Tool | undefined",
-      "Tool",
     ],
-  ])("stops for %s", async (_title, source, name, declared, passed) => {
-    await expect(prove(source)).rejects.toThrow(
-      `tla-ts can't prove ${name}, which declares this as ${declared}: the proof calls it only with this as ${passed}`,
-    );
+    [
+      "a function that reads a field of it",
+      `${BOX}TLA.contract(read, ({ exit }) => exit.ok && typeof exit.value === "number");`,
+      "readContract",
+    ],
+    [
+      "a contract that reads it",
+      `${BOX}TLA.contract(read, ({ this: box, exit }) => exit.ok && exit.value === box.size);`,
+      "readContract",
+    ],
+    [
+      "a function that never reads it",
+      `${PICK}TLA.contract(pick, ({ args, exit }) => exit.ok && exit.value === args[0]);`,
+      "pickContract",
+    ],
+  ])("settles a true contract of %s", async (_title, source, name) => {
+    const proof = await prove(source);
+    expect(proof.checks).toEqual([expect.stringMatching(isSettled(name))]);
+  });
+
+  it.each([
+    ["a function", `${SIZE}TLA.contract(size, ({ exit }) => exit.value === 1);`],
+    ["a method", `${TOOL}TLA.contract(Tool.prototype.read, ({ exit }) => exit.value === 1);`],
+    ["a function that throws without it", `${BOX}TLA.contract(read, ({ exit }) => !exit.ok);`],
+    [
+      "a contract that says it is absent",
+      `${SIZED_PICK}TLA.contract(pick, ({ this: self }) => self === undefined);`,
+    ],
+    [
+      "a contract that reads it from its whole context",
+      `${SIZED_PICK}TLA.contract(pick, (context) => context.this === undefined);`,
+    ],
+    [
+      "a contract that names it in quotes",
+      `${SIZED_PICK}TLA.contract(pick, ({ "this": self }) => self === undefined);`,
+    ],
+    [
+      "a contract that gathers it with the rest",
+      `${SIZED_PICK}TLA.contract(pick, ({ args, ...rest }) => args.length > 1 || rest["this"] === undefined);`,
+    ],
+    [
+      "a default that reads it",
+      `import { TLA } from "tla";
+export function size(this: { size: number } | undefined, step = this === undefined ? 1 : 2) { return step; }
+TLA.contract(size, ({ args, exit }) => args[0] !== undefined || exit.value === 1);`,
+    ],
+  ])("leaves a false contract of %s to the prover, which can't show it", async (...args) => {
+    expect((await prove(args[1])).checks).toEqual([]);
+  });
+
+  it("lets an action change the state for every this", async () => {
+    const proof = await prove(`import { TLA } from "tla";
+let count = 0;
+export function put(this: { size: number } | undefined) { count = this === undefined ? 0 : 1; }
+TLA.invariant(() => count < 1);`);
+    expect(proof.source).toContain("count' = IF self_is_undefined THEN 0 ELSE 1");
+  });
+
+  it("lets a method change the state for every this", async () => {
+    const proof = await prove(`import { TLA } from "tla";
+let count = 0;
+export class Tool { put(this: { size: number } | undefined) { count = this === undefined ? 1 : 0; } }
+export function next(step: 0 | 1) { return step + 1; }
+TLA.contract(next, ({ args, exit }) => exit.ok && exit.value === args[0] + 1);
+TLA.invariant(() => count < 1);`);
+    expect(proof.source).toContain("count' = IF self_is_undefined THEN 1 ELSE 0");
+  });
+
+  it("leaves a false loop invariant on this to the prover, which can't show it", async () => {
+    const proof = await prove(`import { TLA } from "tla";
+export function run(this: { size: number } | undefined) {
+  let isAbsent = true;
+  for (let step = 0; step < 2; step++) isAbsent = this === undefined;
+  return isAbsent;
+}
+TLA.loopInvariant(run, ({ locals }) => locals.isAbsent);`);
+    expect(proof.checks).toEqual([]);
   });
 
   it.each([
     [
-      "an action with this: void",
-      `${STATE}export function set(this: void, step: 0 | 1) { count = step; }
-TLA.invariant(() => count < 2);`,
+      "an exported function",
+      "export function read(this: Date | undefined) { if (this !== undefined) isFine = false; }",
+      "a read of self, whose type is Date",
     ],
     [
-      "a contract with this: void | undefined",
-      `import { TLA } from "tla";
-export function size(this: void | undefined, step: 0 | 1) { return step; }
-TLA.contract(size, ({ exit }) => exit.value < 2);`,
+      "a method of an exported class",
+      "export class Tool { read(this: Date | undefined) { if (this !== undefined) isFine = false; } }",
+      "can't prove the exported value Tool",
     ],
     [
-      "a contract of a method with its own class",
-      `${TOOL.replace("Tool | undefined", "Tool")}TLA.contract(Tool.prototype.read, ({ exit }) => exit.value === 1);`,
+      "a static method",
+      "export class Tool { static read(this: Date | undefined) { if (this !== undefined) isFine = false; } }",
+      "can't prove the exported value Tool",
     ],
-  ])("still proves %s", async (_title, source) => {
-    expect((await prove(source)).source).toContain("THEOREM");
+  ])("writes no proof of %s from the compiled spec, which passes no this", async (...args) => {
+    await expect(
+      prove(`let isFine = true;
+${args[1]}
+export const isAlwaysFine = (): boolean => isFine;`),
+    ).rejects.toThrow(args[2]);
   });
 });
