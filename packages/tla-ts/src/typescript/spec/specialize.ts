@@ -375,6 +375,7 @@ interface SpecializedProgram {
   definitions: CodeDefinition[];
   definitionFiles: number[];
   evals: CompiledEvals | undefined;
+  evalNames: ReadonlySet<string>;
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
@@ -8321,6 +8322,7 @@ export const specialize = (
         ? apply("RequireFile", ["s", numeral(fileIds[0]), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
   const evalTemplateStart = templates.length;
+  const evalStart = definitions.length;
   const evalEntries = evals.sources.map((source): EvalEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
@@ -8330,6 +8332,7 @@ export const specialize = (
       ...evalCode(source.sourceFile, source.key.isStrict),
     };
   });
+  const evalNames = new Set(definitions.slice(evalStart).map(getDefinitionName));
   const agentEntries = evals.agents.map((source): AgentEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
@@ -8540,6 +8543,7 @@ export const specialize = (
           hasTemplates: templates.length > evalTemplateStart,
         }
       : undefined,
+    evalNames,
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),

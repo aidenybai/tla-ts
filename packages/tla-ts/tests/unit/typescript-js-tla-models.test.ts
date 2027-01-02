@@ -2178,8 +2178,19 @@ console.log(JSON.stringify([value, seen]));`),
 
     it("merges the states that differ only in the state a paused statement list left behind", async () => {
       const source = getSource("const [_sent = yield n] = [];");
-      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 6, 11]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+    });
+
+    it("merges the states that differ only in the states a paused array left behind", async () => {
+      const source = getSource("const _held = [n, yield n], [_sent = yield n] = [];");
+      const path = join(directory, "held.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["start", "bump", "next", "next", "next"])).toEqual(
+        Array.from({ length: 6 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 10, 18]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 8, 15]);
     });
   });
 
@@ -2324,6 +2335,67 @@ export const isBit = () => ${bits};
       expect((await checkModel(getSource("n === 0"))).name).toBe("isBit");
     });
   });
+
+  it.each([
+    [
+      "an async function",
+      "async () => {",
+      "await new Promise((resolve) => {\n    held = resolve;\n  });",
+      "void pause();",
+    ],
+    [
+      "a generator",
+      "function* () {",
+      "yield;",
+      "const paused = pause();\n  paused.next();\n  held = paused;",
+    ],
+  ])(
+    "counts no state for the value of the statement before the pause of %s",
+    async (_name, head, wait, start) => {
+      const getSource = (statement: string) =>
+        `let held: unknown;\nlet isPaused = false;\nlet turn = 0;\nexport const flip = () => {\n  turn = 1 - turn;\n};\nconst pause = ${head}\n  ${statement}\n  ${wait}\n};\nexport const run = () => {\n  if (isPaused) return;\n  isPaused = true;\n  ${start}\n};\nexport const isBit = () => turn === 0 || turn === 1;\n`;
+      expectCounts(await checkModel(getSource("void turn;"), "spec.ts", "compared")).toEqual([
+        "success",
+        4,
+        7,
+      ]);
+      expectCounts(await checkModel(getSource("turn;"), "spec.ts", "compared")).toEqual([
+        "success",
+        4,
+        7,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "an async function",
+      "async () => {",
+      "await new Promise<number>((resolve) => {\n    settle = resolve;\n  })",
+      "void pause();",
+    ],
+    [
+      "a generator",
+      "function* (): Generator<undefined, void, number> {",
+      "yield",
+      "const paused = pause();\n  paused.next();\n  settle = (value) => paused.next(value);",
+    ],
+  ])(
+    "keeps a value that %s reads before its pause and needs after it",
+    async (_name, head, wait, start) => {
+      const getSource = (invariant: string) =>
+        `let settle: ((value: number) => void) | undefined;\nlet isPaused = false;\nlet turn = 0;\nlet sum = -1;\nexport const flip = () => {\n  turn = 1 - turn;\n};\nconst pause = ${head}\n  sum = turn + (${wait});\n};\nexport const run = () => {\n  if (isPaused) return;\n  isPaused = true;\n  ${start}\n};\nexport const finish = () => {\n  settle?.(0);\n};\nexport const isAllowed = () => ${invariant};\n`;
+      for (const [invariant, status] of [
+        ["sum < 2", "success"],
+        ["sum !== 0 || turn === 0", "invariant-violation"],
+        ["sum !== 1 || turn === 1", "invariant-violation"],
+      ]) {
+        const result = await checkModel(getSource(invariant), "spec.ts", "compared");
+        expect(result.status, result.message).toBe(status);
+      }
+      expect((await checkModel(getSource("sum < 2"), "spec.ts", "compared")).distinct).toBe(10);
+    },
+  );
 
   it("stops at a step whose timers poll for a change that only a later call makes", async () => {
     const result = await checkModel(`let isReady = false;

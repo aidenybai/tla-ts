@@ -85,6 +85,13 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
+const dropStatementValues = (expression: Expression): Expression => {
+  const inner = mapChildren(expression, dropStatementValues);
+  return inner.kind === "Apply" && inner.operator === "StatementResult"
+    ? { ...inner, args: [inner.args[0], identifier("Empty")] }
+    : inner;
+};
+
 const getLoopId = (value: Expression) =>
   value.kind === "Number"
     ? String(value.text ?? value.value)
@@ -315,6 +322,7 @@ const saveSuspendPrefixSnapshot = (key: string, snapshot: SuspendPrefixSnapshot)
 
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
+  evalNames: ReadonlySet<string>,
   resumable: ReadonlySet<string>,
   loopNames: readonly string[],
   suspendingCalls: ReadonlyMap<string, string>,
@@ -642,13 +650,15 @@ export const suspendDefinitions = (
         ? parseModule(`---- MODULE Suspended ----\n${definition.text ?? ""}\n====`).definitions[0]
         : materializeDefinition(getCodeStore(), definition.code));
     if (parsed.kind !== "Operator") return definition;
+    const body =
+      suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls);
     return {
       name: definition.name,
       arity: definition.arity,
       text: printDefinition({
         ...parsed,
         body: transform(
-          suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
+          evalNames.has(definition.name) ? body : dropStatementValues(body),
           parsed.params.map((param) => ({
             name: param.name,
             kind: PARAMETER_KINDS.get(param.name) ?? "state",

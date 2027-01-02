@@ -2852,6 +2852,40 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("gives eval the value of its last statement next to a using declaration", () => {
+    const getSource = (expected: string) => `
+      const long = Array.from({ length: 70 }, (_value, index) =>
+        index === 68 ? "{using a = null;}" : index === 69 ? "var last;" : index + ";",
+      ).join("");
+      const values = [
+        "4; {using a = null;}",
+        "{using a = null;}",
+        "4; {5; using a = null;}",
+        "for (const n of [1, 2]) { n * 3; {using a = null;} }",
+        "do { 7; {using a = null;} break; } while (true)",
+        "for (using a of [null, null]) 8;",
+        "9; try { 10; {using a = null;} } finally { 11; }",
+        long,
+      ].map((source) => String((0, eval)(source)));
+      const result = values.join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const runNode = (source: string) =>
+      spawnSync(process.execPath, ["-e", source], { encoding: "utf8" }).status;
+
+    it("agrees with Node", async () => {
+      const source = getSource("4,undefined,5,6,7,8,10,67");
+      expect(runNode(source)).toBe(0);
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const source = getSource("undefined,undefined,5,6,7,8,10,67");
+      expect(runNode(source)).toBe(1);
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+  });
+
   describe("awaits the disposal of an await using declaration's resources", () => {
     const getSource = (expected: string) => `
       const log: string[] = [];
