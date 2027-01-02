@@ -43,3 +43,31 @@ document.body.append(frame);
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://html.spec.whatwg.org/multipage/input.html#radio-button-group
+it("unchecks a radio group for a button that gets connected or another form", async () => {
+  expect(
+    await checkPage(`<body>
+<script>
+const markup = '<input type="radio" name="group" checked><input type="radio" name="group" checked>';
+const expectChecked = (name, buttons, expected) => {
+  const checked = Array.from(buttons, (button) => button.checked);
+  if (String(checked) !== expected) throw new Error(name + " has " + checked);
+};
+const box = document.createElement("div");
+box.innerHTML = markup;
+expectChecked("a box outside of the document", box.children, "true,true");
+const form = document.createElement("form");
+form.innerHTML = markup;
+expectChecked("a form outside of the document", form.children, "false,true");
+const outer = document.createElement("div");
+outer.innerHTML = '<form id="other"></form><form><input type="radio" name="group"><input type="radio" name="group" form="other"></form>';
+document.body.append(outer);
+const buttons = outer.querySelectorAll("input");
+for (const button of buttons) button.checked = true;
+expectChecked("two forms", buttons, "true,true");
+outer.remove();
+expectChecked("the form around both buttons", buttons, "false,true");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

@@ -320,6 +320,11 @@ WebControlsInserted(s, nodes) ==
       isNamed == \E i \in DOMAIN nodes : WebIs(s, nodes[i], "Element") /\ WebAttrAt(s, nodes[i], Null, N("id")) # 0
       all == WebInclusiveDescendants(placed, WebRoot(placed, nodes[1]))
   IN IF WebState(s).hasAssociated /\ isNamed THEN WebNoteEach(placed, SelectSeq(all, LAMBDA node : WebIs(placed, node, "Element") /\ WebAttrAt(placed, node, Null, N("form")) # 0)) ELSE placed
+\* A radio button that is inserted unchecks its group, but for the nodes inserted with it that come in after it.
+WebSettlePlaced(s, node, later, placed) ==
+  LET IsHere(other) == other \notin Range(later) \/ WebTopAmong(s, other, placed) = WebTopAmong(s, node, placed)
+  IN IF WebIsRadio(s, node) /\ WebFlag(s, node, "isChecked") THEN WebClearFlag(s, SelectSeq(WebRadioGroup(s, node), IsHere), "isChecked") ELSE s
+WebTopAmong(s, node, placed) == LET parent == WebLink(s, node, "parent") IN IF parent \in placed THEN WebTopAmong(s, parent, placed) ELSE node
 WebControlsPlaced(s, nodes, placed) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
@@ -327,13 +332,15 @@ WebControlsPlaced(s, nodes, placed) ==
                    LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, IF WebIsHtml(s, node, {N("legend")}) THEN WebInclusiveDescendants(s, WebLink(s, node, "parent")) ELSE <<node>>) ELSE s IN
                    IF WebIsHtml(s, node, {N("details")}) THEN WebDetailsYield(noted, node) ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
               [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
-              [] OTHER -> WebSettleRadio(s, node)
+              [] OTHER -> IF WebIsConnected(s, node) \/ WebFormOwner(s, node) # Null THEN WebSettlePlaced(s, node, Tail(nodes), placed) ELSE s
   IN WebControlsPlaced(s1, Tail(nodes), placed)
 WebControlsRemoved(s, node, parent) ==
   LET nodes == WebInclusiveDescendants(s, node)
       s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes, {}) ELSE s
       s2 == IF WebState(s1).hasAssociated THEN WebNoteEach(WebNoteEach(s1, nodes), WebInclusiveDescendants(s1, WebRoot(s1, parent))) ELSE s1
-  IN WebOptionsPlaced(s2, nodes, {}, FALSE)
+      \* A radio button whose form attribute counts no longer joins the group of the form around it.
+      Rejoined(acc, x) == IF WebIsRadio(acc, x) /\ WebAttrAt(acc, x, Null, N("form")) # 0 /\ WebFormOwner(acc, x) # Null THEN WebSettleRadio(acc, x) ELSE acc
+  IN WebOptionsPlaced(WebFold(Rejoined, s2, SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element"))), nodes, {}, FALSE)
 WebControlsMoved(s, node) ==
   LET nodes == WebInclusiveDescendants(s, node)
       Settle(acc, x) ==

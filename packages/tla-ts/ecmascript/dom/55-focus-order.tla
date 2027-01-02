@@ -21,6 +21,12 @@ FocusFlat(s, elements) ==
       IsArea(element) == ~WebDelegates(s, element) /\ ~IsMuted(element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
   IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF IsArea(element) THEN <<element>> ELSE <<>>) \o FocusInner(s, element))
 FocusOrder(s, doc) == FocusFlat(s, FocusWalk(s, WebChildren(s, doc)))
+\* Whether the Tab key stops at an element of the order. A group of radio buttons has one stop, its checked button or else, from outside, its first.
+FocusIsStop(s, order, start, element) ==
+  LET group == IF WebIsRadio(s, element) THEN <<element>> \o WebRadioGroup(s, element) ELSE <<element>>
+      areas == SelectSeq(order, LAMBDA one : one \in Range(group))
+      checked == SelectSeq(areas, LAMBDA one : WebFlag(s, one, "isChecked"))
+  IN Len(group) = 1 \/ (IF checked = <<>> THEN start \notin Range(group) /\ element = areas[1] ELSE element = checked[1])
 \* The first or the last area after a start, or that of the whole document where the start is Null. It is [id, area], whose area is Null where
 \* there is none, and goes into the frames that it meets.
 FocusSearch(s, id, start, isForward) ==
@@ -30,7 +36,7 @@ FocusSearch(s, id, start, isForward) ==
       all == WebIncludingDescendants(s, doc)
       from == WebIndexIn(all, start)
       Beyond(element) == LET here == WebIndexIn(all, element) IN IF isForward THEN here > from ELSE here < from
-      later == IF start = Null THEN order ELSE IF at # 0 THEN IF isForward THEN SubSeq(order, at + 1, Len(order)) ELSE SubSeq(order, 1, at - 1) ELSE SelectSeq(order, Beyond)
+      later == SelectSeq(IF start = Null THEN order ELSE IF at # 0 THEN IF isForward THEN SubSeq(order, at + 1, Len(order)) ELSE SubSeq(order, 1, at - 1) ELSE SelectSeq(order, Beyond), LAMBDA one : FocusIsStop(s, order, start, one))
       Nearer(acc, element) == IF acc = Null THEN element ELSE IF (WebIndexIn(all, element) < WebIndexIn(all, acc)) = isForward THEN element ELSE acc
       found == IF later = <<>> THEN Null ELSE IF start # Null /\ at = 0 THEN WebFold(Nearer, Null, later) ELSE later[IF isForward THEN 1 ELSE Len(later)]
       frame == IF found = Null THEN 0 ELSE WebFrameOf(s, found)
