@@ -1366,6 +1366,20 @@ export interface Search {
   findPostconditionViolation: (isAfterViolation?: boolean) => Postcondition | undefined;
 }
 
+const withInvariantHeadline = (error: unknown, name: string) =>
+  withHeadline(
+    setExitCode(error, EXIT_STATUS.safetyEvaluationFailure),
+    MESSAGE_CODE.invariantEvaluationFailed,
+    `Evaluating invariant ${name} failed.`,
+  );
+
+const withPropertyHeadline = (error: unknown, name: string) =>
+  withHeadline(
+    setExitCode(error, EXIT_STATUS.livenessViolation),
+    MESSAGE_CODE.actionPropertyEvaluationFailed,
+    `Evaluating action property ${name} failed.`,
+  );
+
 const toAliasRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
   const finite = toFiniteFunction(value);
@@ -2106,11 +2120,7 @@ export const createSearch = (
       return false;
     } catch (error) {
       if (!parent) throw error;
-      throw withHeadline(
-        setExitCode(error, EXIT_STATUS.safetyEvaluationFailure),
-        MESSAGE_CODE.invariantEvaluationFailed,
-        `Evaluating invariant ${invariant.name} failed.`,
-      );
+      throw withInvariantHeadline(error, invariant.name);
     }
   };
   const findViolatedInvariant = (state: Value[], parent?: InvariantParent) => {
@@ -2460,26 +2470,32 @@ export const createSearch = (
       // TLC checks the invariants of a successor it has not seen, even outside the model.
       const isUnseen = isInModel ? addFingerprint() : true;
       const invariant = isUnseen
-        ? invariants.find(
-            (predicate, index) =>
-              !holdsCheck(
+        ? invariants.find((predicate, index) => {
+            try {
+              return !holdsCheck(
                 coveredInvariants[index],
                 predicate.expression,
                 getContext(tracing, next, undefined, predicate.scope),
-              ),
-          )
+              );
+            } catch (error) {
+              throw withInvariantHeadline(error, predicate.name);
+            }
+          })
         : undefined;
       if (invariant && !isGoingOnAfter({ status: "invariant-violation", name: invariant.name })) {
         return false;
       }
-      const property = properties.actionProperties.find(
-        (candidate, index) =>
-          !holdsCheck(
+      const property = properties.actionProperties.find((candidate, index) => {
+        try {
+          return !holdsCheck(
             coveredActionProperties[index],
             candidate.expression,
             getContext(tracing, state, next, candidate.scope),
-          ),
-      );
+          );
+        } catch (error) {
+          throw withPropertyHeadline(error, candidate.name);
+        }
+      });
       return !property || isGoingOnAfter({ status: "liveness-violation", name: property.name });
     },
     satisfiesConstraints,
@@ -2510,11 +2526,7 @@ export const createSearch = (
           )
             return property;
         } catch (error) {
-          throw withHeadline(
-            setExitCode(error, EXIT_STATUS.livenessViolation),
-            MESSAGE_CODE.actionPropertyEvaluationFailed,
-            `Evaluating action property ${property.name} failed.`,
-          );
+          throw withPropertyHeadline(error, property.name);
         }
       }
       return undefined;

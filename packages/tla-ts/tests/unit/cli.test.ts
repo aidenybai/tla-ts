@@ -1549,6 +1549,24 @@ describe("the CLI reports results like TLC", () => {
     );
   });
 
+  it.each([
+    ["Invariant", 255],
+    ["Constraint", 255],
+    ["Property", 255],
+    ["Next", 255],
+    ["Incomplete", 75],
+  ])(
+    "reports the failure that the replay of a failed invariant meets next in ContinueInvariantFailureThen%s with -continue, once where TLC reports it twice",
+    (next, status) => {
+      const name = `ContinueInvariantFailureThen${next}`;
+      const result = runCli("tlc-continue", name, ["-continue"]);
+      expect(result.status).toBe(status);
+      expect(getSteadyLines(result.stdout)).toEqual(
+        readFileSync(join(cli.fixtures, "tlc-continue", `${name}.out`), "utf8").split("\n"),
+      );
+    },
+  );
+
   it("rejects a spec whose file name differs from its module name like TLC", () => {
     const result = runCli("cli-module-name", "Renamed");
     const reason =

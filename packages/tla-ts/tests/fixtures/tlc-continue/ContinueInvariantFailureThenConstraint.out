@@ -1,0 +1,35 @@
+Starting... (_)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at _.
+Error: Evaluating invariant Inv failed.
+Attempted to select field "f" from a non-record value 1
+line 10, col 17 to line 10, col 19 of module ContinueInvariantFailureThenConstraint
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Next line 8, col 9 to line 8, col 43 of module ContinueInvariantFailureThenConstraint>
+/\ x = 1
+/\ y = 0
+
+Error: Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Next line 8, col 9 to line 8, col 43 of module ContinueInvariantFailureThenConstraint>
+/\ x = 3
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 12, column 10 to line 12, column 32 in ContinueInvariantFailureThenConstraint
+1. Line 12, column 19 to line 12, column 32 in ContinueInvariantFailureThenConstraint
+2. Line 12, column 19 to line 12, column 28 in ContinueInvariantFailureThenConstraint
+
+
+2 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in _ at (_)

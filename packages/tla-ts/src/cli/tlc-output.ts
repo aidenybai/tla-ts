@@ -95,6 +95,10 @@ const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefin
       printViolation(line.status, line.violation, printer);
       continue;
     }
+    if (line.kind === "failure") {
+      printFailure(line.failure, printer);
+      continue;
+    }
     const headline = getInitialViolationHeadline(line.status, line.name);
     printer.print(headline.code, MESSAGE_LEVEL.error, `${headline.text}\n${line.text}`);
   }

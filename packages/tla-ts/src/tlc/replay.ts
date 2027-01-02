@@ -1598,7 +1598,7 @@ export const getReplayedSuccessors = (
   const successors: Value[][] = [];
   let listedCount = 0;
   let count = 0;
-  let isIncomplete = false;
+  let incomplete: State | undefined;
   const countSuccessor = () => {
     if (listedCount === getSetBound()) {
       onFull(successors);
@@ -1615,17 +1615,17 @@ export const getReplayedSuccessors = (
     environment,
     (next) => {
       countSuccessor();
-      if (!isIncomplete) successors.push(next);
+      if (!incomplete) successors.push(next);
     },
-    () => {
+    (partial) => {
       countSuccessor();
-      isIncomplete = true;
+      incomplete ??= [...partial];
       return true;
     },
   );
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += count;
-  return { successors, count, isIncomplete };
+  return { successors, count, incomplete };
 };
 
 export const walkSuccessors = (
