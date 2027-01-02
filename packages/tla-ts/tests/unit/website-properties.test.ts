@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
 import { getBugTrace } from "../../../website/scripts/bug-trace";
-import { ARCHIVED_NPM_BUGS, NPM_BUGS } from "../../../website/scripts/npm-bugs";
+import { ARCHIVED_NPM_BUGS, NPM_BUGS, OPEN_NPM_BUGS } from "../../../website/scripts/npm-bugs";
+import { WITHDRAWN_SLUGS } from "../../../website/scripts/withdrawn-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getInlineParts } from "../../../website/src/lib/inline-parts";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
@@ -65,6 +66,20 @@ const search = gen
 it("gives npm studies and featured bugs distinct URLs", () => {
   const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("lists each source file that has a report that isn't withdrawn", () => {
+  const listed = new Set([...OPEN_NPM_BUGS.values()].map((group) => group[0][0]));
+  expect([...listed].filter((slug) => WITHDRAWN_SLUGS.has(slug))).toEqual([]);
+  expect(listed).toContain("lru-cache-info-start-clock");
+  const getFile = (slug: string) => `${NPM_BUGS.get(slug)?.project}:${NPM_BUGS.get(slug)?.file}`;
+  const files = new Set([...listed].map(getFile));
+  expect(
+    [...NPM_BUGS].filter(
+      (entry) =>
+        !entry[1].isFixed && !WITHDRAWN_SLUGS.has(entry[0]) && !files.has(getFile(entry[0])),
+    ),
+  ).toEqual([]);
 });
 
 it("keeps the Sorani release report readable outside the active catalog", () => {

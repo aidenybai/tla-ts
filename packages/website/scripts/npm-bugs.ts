@@ -10,6 +10,7 @@ import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
 import { PROJECT_NAMES } from "./project-names";
 import { WITHDRAWN_SLUGS } from "./withdrawn-bugs";
+import { BUG_CATEGORIES } from "./bug-categories";
 import { ARCHIVED_SLUGS, FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
@@ -227,4 +228,12 @@ bun run --cwd packages/conformance check:${command} --revision ${slug}
 
 export const ARCHIVED_NPM_BUGS = new Map(
   [...NPM_BUGS].filter((entry) => ARCHIVED_SLUGS.has(entry[0]) && !WITHDRAWN_SLUGS.has(entry[0])),
+);
+
+export const OPEN_NPM_BUGS = Map.groupBy(
+  [...NPM_BUGS].filter((entry) => !entry[1].isFixed && !WITHDRAWN_SLUGS.has(entry[0])),
+  (entry) =>
+    entry[1].proof || BUG_CATEGORIES.has(entry[0])
+      ? entry[0]
+      : `${entry[1].project}:${entry[1].file}`,
 );
