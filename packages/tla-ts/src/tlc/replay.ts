@@ -1745,7 +1745,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
         return;
       case "BoxAction":
         collect(expression.action, scope, visited);
-        ranges.push(expression.subscript);
+        ranges.push(getSubstitutedOccurrence(expression.subscript) ?? expression.subscript);
         return;
       case "Identifier":
       case "Apply": {

@@ -3171,6 +3171,64 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    [
+      "a variable",
+      "[s' = s]_s",
+      "I == INSTANCE B WITH s <- x",
+      "x' = x /\\ I!A",
+      [
+        "line 15, col 9 to line 15, col 14 of module M: 1",
+        "line 15, col 19 to line 15, col 21 of module M: 1",
+        "|line 13, col 27 to line 13, col 27 of module M: 2",
+        "|line 6, col 6 to line 6, col 15 of module M: 1",
+        "||line 6, col 7 to line 6, col 12 of module M: 1",
+        "||line 6, col 15 to line 6, col 15 of module M: 0",
+      ],
+    ],
+    [
+      "a variable in an inner step",
+      "[[s' = s]_<<s>>]_s",
+      "I == INSTANCE B WITH s <- x",
+      "x' = x /\\ I!A",
+      [
+        "line 15, col 9 to line 15, col 14 of module M: 1",
+        "line 15, col 19 to line 15, col 21 of module M: 1",
+        "|line 13, col 27 to line 13, col 27 of module M: 2",
+        "|line 6, col 6 to line 6, col 23 of module M: 1",
+        "||line 6, col 7 to line 6, col 20 of module M: 1",
+        "|||line 6, col 8 to line 6, col 13 of module M: 1",
+        "|||line 6, col 16 to line 6, col 20 of module M: 0",
+        "||line 6, col 23 to line 6, col 23 of module M: 0",
+      ],
+    ],
+    [
+      "an expression through two instances",
+      "[s' = s]_s",
+      "I == INSTANCE Q WITH s <- x + 0",
+      "x' = x /\\ I!In",
+      [
+        "line 15, col 9 to line 15, col 14 of module M: 1",
+        "line 15, col 19 to line 15, col 22 of module M: 1",
+        "|line 13, col 27 to line 13, col 31 of module M: 2",
+        "|line 11, col 7 to line 11, col 9 of module M: 1",
+        "||line 10, col 1 to line 10, col 15 of module M: 2",
+        "||line 6, col 6 to line 6, col 15 of module M: 1",
+        "|||line 6, col 7 to line 6, col 12 of module M: 1",
+        "|||line 6, col 15 to line 6, col 15 of module M: 0",
+      ],
+    ],
+  ])(
+    "lists the subscript of a box action that an instance replaces with %s where the module writes it, as TLC's collectPrimedLocs does",
+    async (_title, action, instance, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nA == ${action}\n====\n---- MODULE Q ----\nVARIABLE s\nK == INSTANCE B\nIn == K!A\n====\n${instance}\nInit == x = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[1]).toEqual(expected);
+    },
+  );
+
+  it.each([
     ["CONSTRAINT", 3, 1],
     ["ACTION_CONSTRAINT", 4, 2],
   ])(
