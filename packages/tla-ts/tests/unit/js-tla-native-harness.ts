@@ -152,7 +152,52 @@ const KEY_INDEX_CALLS = [
   "KeyIndex(<<Empty, Empty>>, IntV(3))",
 ];
 
+const getBucketOf = (keys: string) => `[k \\in {${keys}} |-> 1]`;
+const getNumberKeys = (numbers: number[]) =>
+  getBucketOf(numbers.map((number) => `Str(${getUnits(String(number))})`).join(", "));
+const getNumbers = (first: number, last: number) =>
+  Array.from({ length: last - first + 1 }, (_value, index) => first + index);
+
+const BUCKET_CALLS = [
+  `BucketIndexKeys(${getNumberKeys([])}, 0)`,
+  `BucketIndexKeys(${getNumberKeys(getNumbers(0, 99))}, 0)`,
+  `BucketIndexKeys(${getNumberKeys([10, 9, 0, 99, 7])}, 0)`,
+  `BucketIndexKeys(${getNumberKeys(getNumbers(100, 199))}, 1)`,
+  `BucketIndexKeys(${getNumberKeys([110, 100, 109, 199])}, 1)`,
+  `BucketIndexKeys(${[10, 9, 99, 7, 0].map((number) => getNumberKeys([number])).join(" @@ ")}, 0)`,
+  `BucketIndexKeys(${getNumberKeys(getNumbers(4_294_967_200, 4_294_967_295))}, 42949672)`,
+  `BucketIndexKeys(${getNumberKeys([5, 105, 1005])}, 1)`,
+  `BucketIndexKeys(${getNumberKeys([5, 105, 1005])}, 0)`,
+  ...["01", "-0", "", "a", "1.0"].map(
+    (text) => `BucketIndexKeys(${getBucketOf(`Str(${getUnits(text)}), Str(<<50>>)`)}, 0)`,
+  ),
+  `BucketIndexKeys(${getBucketOf("Sym(1), Str(<<50>>)")}, 0)`,
+  `BucketIndexKeys(${getBucketOf(`Str(${getUnits("a")}), Str(${getUnits("-105")})`)}, NamedBucket)`,
+  `BucketIndexKeys(${getBucketOf('[host |-> "random"] @@ Str(<<49>>), Str(<<50>>)')}, 0)`,
+  `OwnKeysOf(WithDataProps(MakeObject(Null, "ordinary", <<>>), [j \\in 1..14 |-> <<${[
+    "b",
+    "12",
+    "107",
+    "5",
+    "101",
+    "8",
+    "250",
+    "4294967295",
+    "4294967294",
+    "01",
+    "7",
+    "100",
+    "99",
+    "-0",
+  ]
+    .map((text) => `<<Str(${getUnits(text)}), True>>`)
+    .join(", ")}>>[j]]))`,
+];
+
 export const getChecks = () => [
+  ...BUCKET_CALLS.map(
+    (call) => `${call} = Plain!${call} /\\ ToString(${call}) = ToString(Plain!${call})`,
+  ),
   ...KEY_INDEX_CALLS.map(
     (call) => `${call} = Plain!${call} /\\ ToString(${call}) = ToString(Plain!${call})`,
   ),
