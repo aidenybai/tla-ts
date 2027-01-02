@@ -690,6 +690,15 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("draws records whose field set an operator builds from a state's value, as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nMaps(D) == [1..2 -> D]\nInit == x = 0 /\\ y = 0\nNext == \\E r \\in [f : Maps({x, (x + 1) % 2})] : x' = r.f[1] /\\ y' = r.f[2]\n====`,
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [17, 4, 2], message: undefined });
+  });
+
   it("reports TLC's error comparing a nested function on an interval with one on model values", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyClash"))).toEqual({
       isTierDeclined: true,
