@@ -7321,14 +7321,18 @@ const checkReferenceLayout = (
   }
 };
 
-interface SourceOptions {
+/** What a program needed while it ran, such as code it builds from text, which its next compilation includes. */
+export interface LearnedKeys {
+  learned?: readonly LearnedSource[];
+  learnedHost?: readonly Value[];
+}
+
+interface SourceOptions extends LearnedKeys {
   isModule?: boolean;
   model?: JsTlaSteps;
   system?: ProgramSystem;
   /** Releases the TypeScript project after the last pass that loads imports. */
   releaseParsedFiles?: () => void;
-  learned?: readonly LearnedSource[];
-  learnedHost?: readonly Value[];
   /** Whether the run can compile again with the variables that a program reads by names it computes. */
   isEnvironmentLearned?: boolean;
 }
@@ -7339,6 +7343,24 @@ const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
   return kind === "intl" || kind === "locale" || kind === "env" || kind === "envNames";
 };
+
+export const addLearnedKeys = (
+  known: LearnedKeys,
+  keys: readonly (Value | undefined)[],
+): LearnedKeys => ({
+  learned: [
+    ...(known.learned ?? []),
+    ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
+  ],
+  learnedHost: [
+    ...(known.learnedHost ?? []),
+    ...new Map(
+      keys.flatMap((key): [string, Value][] =>
+        key !== undefined && isHostKey(key) ? [[formatValue(key), key]] : [],
+      ),
+    ).values(),
+  ],
+});
 
 const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "env" | "envNames") =>
   keys.flatMap((key) => {
@@ -7813,18 +7835,7 @@ export const compileToJsTla = (
           model,
           system,
           isEnvironmentLearned: options.isEnvironmentLearned,
-          learned: [
-            ...learned,
-            ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
-          ],
-          learnedHost: [
-            ...(options.learnedHost ?? []),
-            ...new Map(
-              keys.flatMap((key): [string, Value][] =>
-                key !== undefined && isHostKey(key) ? [[formatValue(key), key]] : [],
-              ),
-            ).values(),
-          ],
+          ...addLearnedKeys(options, keys),
         }),
       answerHost:
         runtime.realm.getLocale === undefined || isHostLearned
@@ -9253,18 +9264,7 @@ export const compileToJsTla = (
         model,
         system,
         isEnvironmentLearned: options.isEnvironmentLearned,
-        learned: [
-          ...learned,
-          ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
-        ],
-        learnedHost: [
-          ...(options.learnedHost ?? []),
-          ...new Map(
-            keys.flatMap((key): [string, Value][] =>
-              key !== undefined && isHostKey(key) ? [[formatValue(key), key]] : [],
-            ),
-          ).values(),
-        ],
+        ...addLearnedKeys(options, keys),
       }),
     answerHost:
       runtime.realm.getLocale === undefined || isHostLearned
