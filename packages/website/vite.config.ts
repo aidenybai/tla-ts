@@ -38,13 +38,7 @@ import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
-import {
-  drawBugMap,
-  drawMark,
-  drawMaze,
-  drawStateGraph,
-  getPlaces,
-} from "./scripts/card-art";
+import { drawBugMap, drawMark, drawMaze, drawStateGraph, getPlaces } from "./scripts/card-art";
 import { renderArt, renderCard, type SocialCard } from "./scripts/social-card";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
@@ -1004,10 +998,8 @@ const loadPrerender = async () => {
   }
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([
-  ["/blog", ["schola-italic.woff2"]],
-]);
+const PRELOADED_FONTS = ["whole-earth-modern.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["whole-earth-modern-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 

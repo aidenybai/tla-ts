@@ -1,0 +1,9 @@
+Whole Earth Modern, regular and italic (WEMLMRoman8, version 1.200).
+
+Downloaded on 2027-01-02 from the Whole Earth Index, https://wholeearth.info/:
+  https://wholeearth.info/fonts/WEMLMRoman8-Regular.woff2
+  https://wholeearth.info/fonts/WEMLMRoman8-Italic.woff2
+
+Aiden Bai obtained permission to use the font on tla-ts.com.
+The font files state no license. The font appears to be a modified MLModern Roman 8, which
+Daniel Benjamin Miller based on Latin Modern.
