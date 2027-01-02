@@ -8,12 +8,14 @@ import {
 } from "./lazy-body";
 import {
   hasSameSetAsPrevious,
+  getOpDefBody,
   isRecursiveConstruction,
   type AssumeProve,
   type Bound,
   type BoundPattern,
   type Definition,
   type Expression,
+  type FunctionConstructionExpression,
   type Fact,
   type Instance,
   type LetExpression,
@@ -501,6 +503,8 @@ const CARTESIAN_PROD_LEVELS = createSignature("$CartesianProd", 0, [2], [1]);
 export const SUBSET_OF_LEVELS = createSignature("$SubsetOf", 0, [2], [1]);
 export const SET_OF_ALL_LEVELS = createSignature("$SetOfAll", 0, [2], [1]);
 export const FCN_CONSTRUCTOR_LEVELS = createSignature("$FcnConstructor", 0, [3], [1]);
+const NON_RECURSIVE_FCN_SPEC_LEVELS = createSignature("$NonRecursiveFcnSpec", 0, [3], [1]);
+const RECURSIVE_FCN_SPEC_LEVELS = createSignature("$RecursiveFcnSpec", 0, [3], [1]);
 const RCD_CONSTRUCTOR_LEVELS = createSignature("$RcdConstructor", 0, [3], [1]);
 const SET_OF_RCDS_LEVELS = createSignature("$SetOfRcds", 0, [2], [1]);
 export const EXCEPT_LEVELS = createSignature("$Except", 0, [2], [1]);
@@ -512,6 +516,13 @@ const SQUARE_ACT_LEVELS = createSignature("$SquareAct", 2, [2, 1], [0, 0]);
 const ANGLE_ACT_LEVELS = createSignature("$AngleAct", 2, [2, 1], [0, 0]);
 const WF_LEVELS = createSignature("$WF", 3, [1, 2], [0, 0]);
 const SF_LEVELS = createSignature("$SF", 3, [1, 2], [0, 0]);
+
+const getFunctionLevels = (expression: FunctionConstructionExpression) =>
+  expression.definition === undefined
+    ? FCN_CONSTRUCTOR_LEVELS
+    : expression.definition.isSelfReferential
+      ? RECURSIVE_FCN_SPEC_LEVELS
+      : NON_RECURSIVE_FCN_SPEC_LEVELS;
 
 export const getSignatureLevels = (name: string) =>
   CORE_SIGNATURES.get(name) ?? STANDARD_LEVELS.get(name);
@@ -552,16 +563,6 @@ const getMissingOriginalError = (expression: Expression) =>
   new TlaSyntaxError(
     `Cannot find the instanced original of a selection at line ${expression.location.line}, column ${expression.location.column}`,
   );
-
-const getDefinitionBody = (definition: Definition): Expression =>
-  definition.kind === "Function"
-    ? {
-        kind: "FunctionConstruction",
-        bounds: definition.bounds,
-        body: definition.body,
-        location: definition.location,
-      }
-    : definition.body;
 
 const toOperatorLevels = (name: string, formals: OperatorParam[], data: LevelData) => {
   const removeFormals = (params: ReadonlySet<string>) => {
@@ -1872,7 +1873,12 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       case "SetMap":
         return applyBuiltin(SET_OF_ALL_LEVELS, [expression.expression], scope, expression.bounds);
       case "FunctionConstruction":
-        return applyBuiltin(FCN_CONSTRUCTOR_LEVELS, [expression.body], scope, expression.bounds);
+        return applyBuiltin(
+          getFunctionLevels(expression),
+          [expression.body],
+          scope,
+          expression.bounds,
+        );
       case "Record":
         return applyBuiltin(
           RCD_CONSTRUCTOR_LEVELS,
@@ -2359,7 +2365,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   ) => {
     const copy = letCopies.get(definition) ?? context.instances.getCopy(definition);
     return findOriginal(
-      getDefinitionBody(definition),
+      getOpDefBody(definition),
       target,
       bindFormals(scope, getFormals(definition)),
       copy ? { definition, copy, params: [] } : instanced,
@@ -2893,7 +2899,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           analyzeOperator(
             definition.name,
             getFormals(definition),
-            getDefinitionBody(definition),
+            getOpDefBody(definition),
             scope,
             definition,
           );
@@ -2960,7 +2966,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       !letCopies.has(definition) &&
       !context.instances.getCopy(definition) &&
       isClosed(
-        getDefinitionBody(definition),
+        getOpDefBody(definition),
         getFormals(definition).map((formal) => formal.name),
         member.scope,
       )
