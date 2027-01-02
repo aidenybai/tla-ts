@@ -40,7 +40,8 @@ import {
 } from "../prover/tlapm/cache";
 import { formatTlcDate } from "../tlc/messages";
 import { TLAPM_COMMAND, USAGE, type ParsedArgs } from "./options";
-import { getInputPaths, isProgramPath } from "./shared";
+import { streamWorkerOutput } from "./held-output";
+import { getInputPaths, isProgramPath, reportErrors } from "./shared";
 import { formatTlapmConfig } from "./tlapm-config";
 
 interface TlapmArgument {
@@ -679,7 +680,7 @@ const DEBUG_FLAGS = new Set([
   "smarter_types",
 ]);
 
-export const runTlapm = async (args: string[]) => {
+const runTlapm = async (args: string[]) => {
   const parsed = TLAPM_COMMAND.parse(args);
   const isProcessing = !parsed.has("-N") && !parsed.has("--summary");
   const debugFlags = new Set<string>();
@@ -938,4 +939,9 @@ export const runTlapm = async (args: string[]) => {
     Object.values(STRICT_EXIT_STATUS).find((status) => statuses.includes(status)) ??
     EXIT_STATUS.success
   );
+};
+
+export const runCli = async () => {
+  streamWorkerOutput();
+  process.exitCode = await reportErrors(() => runTlapm(process.argv.slice(3)));
 };

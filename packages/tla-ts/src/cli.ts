@@ -156,13 +156,9 @@ void import("./cli/shared").then(async (shared) => {
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
   return Promise.all([
-    import("./cli/run"),
+    args[0] === "tlapm" ? import("./cli/tlapm") : import("./cli/run"),
     isProof
-      ? Promise.all([
-          import("./cli/tlapm"),
-          import("./typescript/program-proof"),
-          import("./typescript/symbolic/proof"),
-        ])
+      ? Promise.all([import("./typescript/program-proof"), import("./typescript/symbolic/proof")])
       : isProgram && import("./js-tla-native"),
   ]).then(async (modules) => {
     setFlagsFromString("--lazy");
