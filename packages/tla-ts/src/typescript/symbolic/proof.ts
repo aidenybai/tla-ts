@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../../compile";
 import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
+import { getAnyFunction } from "../context";
 import { createNames } from "../names";
 import { getModuleName, getUnmetMessage, type AssumingLaw, type ProofSpec } from "../proof";
 import {
@@ -52,7 +53,12 @@ import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
-import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
+import {
+  isHoldingFunction,
+  listClassMembers,
+  requireThis,
+  type ClassMember,
+} from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
@@ -390,6 +396,15 @@ const getTupleNames = (type: ts.Type) => {
   );
 };
 
+const requireContractThis = (checker: ts.TypeChecker, name: string, node: ts.Node) => {
+  const call = getAnyFunction(node)?.body;
+  if (call === undefined || !ts.isCallExpression(call)) return;
+  const selfType = checker.getTypeAtLocation(call.arguments[1]);
+  for (const signature of checker.getTypeAtLocation(call.arguments[0]).getCallSignatures()) {
+    requireThis(checker, signature, name, selfType);
+  }
+};
+
 const readFunctions = (
   entry: ts.SourceFile,
   checker: ts.TypeChecker,
@@ -468,6 +483,8 @@ const readFunctions = (
       );
     }
     const free = FREE_KINDS.find((kind) => tags.has(kind));
+    requireThis(checker, signatures[0], held.path, checker.getUndefinedType());
+    if (free === "contract") requireContractThis(checker, held.path, node);
     if (free !== undefined) {
       return [
         {

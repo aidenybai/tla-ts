@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaPassedThisError, TlaTypeScriptError } from "../../errors";
 import { isAssignment, isUpdate } from "../../contracts/subject";
-import { isTypeReference } from "../context";
+import { getThisParameter, isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
 
@@ -102,6 +102,29 @@ export const isHoldingFunction = (checker: ts.TypeChecker, symbol: ts.Symbol) =>
   );
 };
 
+/** Refuses a function that a caller may run with a this that the proof doesn't pass. */
+export const requireThis = (
+  checker: ts.TypeChecker,
+  signature: ts.Signature,
+  name: string,
+  passed: ts.Type,
+) => {
+  const declaration: ts.SignatureDeclaration | undefined = signature.getDeclaration();
+  const parameter = declaration === undefined ? undefined : getThisParameter(declaration);
+  if (parameter === undefined) return;
+  const type = checker.getTypeAtLocation(parameter);
+  const isPassed = (member: ts.Type) =>
+    (member.flags & ts.TypeFlags.Any) === 0 &&
+    ((member.flags & ts.TypeFlags.Void) !== 0 || checker.isTypeAssignableTo(member, passed));
+  if ((type.isUnion() ? type.types : [type]).every(isPassed)) return;
+  throw new TlaPassedThisError(
+    name,
+    checker.typeToString(type),
+    checker.typeToString(passed),
+    parameter,
+  );
+};
+
 export const listClassMembers = (options: ClassMembersOptions): ClassMember[] => {
   const checker = options.checker;
   const heap = options.heap;
@@ -113,13 +136,19 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
   const instanceType = checker.getDeclaredTypeOfSymbol(options.symbol);
   const classType = checker.getTypeOfSymbolAtLocation(options.symbol, declaration);
 
-  const readSignature = (signatures: readonly ts.Signature[], name: string, node: ts.Node) => {
+  const readSignature = (
+    signatures: readonly ts.Signature[],
+    name: string,
+    node: ts.Node,
+    self: ts.Type,
+  ) => {
     if (signatures.length !== 1) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove ${name}, which has several signatures`,
         node,
       );
     }
+    requireThis(checker, signatures[0], name, self);
     for (const parameter of signatures[0].getParameters()) {
       const declared = parameter.valueDeclaration;
       if (
@@ -188,7 +217,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
             name,
             node,
             isOnInstance: self !== undefined,
-            opened: [...opened, ...readSignature(signatures, name, node)],
+            opened: [...opened, ...readSignature(signatures, name, node, type)],
             run: (args) =>
               heap.call(
                 heap.get(getOwner(args), property.name),
@@ -219,7 +248,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
             name: "constructor",
             node: declaration,
             isOnInstance: false,
-            opened: readSignature(signatures, "constructor", declaration),
+            opened: readSignature(signatures, "constructor", declaration, classType),
             run: (args: readonly JsValue[]) => heap.construct(value, args),
           },
         ]

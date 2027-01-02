@@ -5,6 +5,7 @@ import {
   TlaEvaluationError,
   TlaExportedLawError,
   TlaLinkError,
+  TlaPassedThisError,
   TlaTypeScriptError,
   TlaUnsettledCheckError,
 } from "../errors";
@@ -90,7 +91,9 @@ const findProof = async (written: CompileOptions): Promise<ProgramProof> => {
   const symbolic = translate(compileSymbolicProofSpec, program);
   if (!(symbolic instanceof TlaTypeScriptError))
     return { ...symbolic, modules: new Map(), isCompiled: false };
-  if (symbolic instanceof TlaUnsettledCheckError) throw symbolic;
+  if (symbolic instanceof TlaUnsettledCheckError || symbolic instanceof TlaPassedThisError) {
+    throw symbolic;
+  }
   const hasLaw = isLowered || translation instanceof TlaExportedLawError;
   const proof = hasLaw ? undefined : await proveCompiled(program);
   if (proof === undefined) throw hasLaw ? symbolic : translation;

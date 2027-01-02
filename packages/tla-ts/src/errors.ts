@@ -685,6 +685,16 @@ export class TlaUnsettledCheckError extends TlaTypeScriptError {
   }
 }
 
+export class TlaPassedThisError extends TlaTypeScriptError {
+  constructor(name: string, declared: string, passed: string, node: ts.Node) {
+    super(
+      `tla-ts can't prove ${name}, which declares this as ${declared}: the proof calls it only with this as ${passed}`,
+      node,
+    );
+    this.name = "TlaTypeScriptError";
+  }
+}
+
 export class TlaComparisonError extends TlaTypeScriptError {
   constructor(message: string, node?: ts.Node) {
     super(message, node);
