@@ -794,11 +794,13 @@ const rejectMixedKeys = (type: Type) => {
 };
 
 const isSameForm = (left: Type, right: Type): boolean => {
-  const leftType = resolveType(left);
-  const rightType = resolveType(right);
-  return leftType.kind === "Set" && rightType.kind === "Set"
-    ? isSameForm(leftType.element, rightType.element)
-    : leftType === rightType;
+  let leftType = resolveType(left);
+  let rightType = resolveType(right);
+  while (leftType.kind === "Set" && rightType.kind === "Set") {
+    leftType = resolveType(leftType.element);
+    rightType = resolveType(rightType.element);
+  }
+  return leftType === rightType;
 };
 
 const hasPrintedForm = (type: Type, forms: Type[], visited = new Set<Type>()): boolean => {
