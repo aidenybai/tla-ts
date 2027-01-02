@@ -48,6 +48,8 @@ export const PROOF_NAMES: ReadonlySet<string> = new Set([
   "ExampleNat",
   "ExampleSTRING",
   "ExampleSeq",
+  "StringSequences",
+  "StringJoins",
   ...HELPERS.map((helper) => helper.name),
 ]);
 
@@ -73,6 +75,7 @@ export interface ModuleParts {
   invariants: readonly Operator[];
   theorems?: readonly Theorem[];
   isEachInvariantProved: boolean;
+  hasStringSequences?: boolean;
 }
 
 const getCalledNames = (text: string): readonly string[] => text.match(/\w+(?=\()/g) ?? [];
@@ -89,6 +92,22 @@ const formatList = (name: string, bullet: string, items: readonly string[]) =>
   items.length === 1
     ? `${name} == ${items[0]}`
     : `${name} == ${items.map((item) => `${bullet} ${item}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
+
+const formatStringSequences = (texts: readonly string[]) => {
+  const literals = new Set(texts.flatMap((text) => text.match(/"(?:[^"\\]|\\.)*"/g) ?? []));
+  literals.delete('""');
+  return formatList("AXIOM StringSequences", "/\\", [
+    '\\A text \\in STRING : Len(text) \\in Nat /\\ (Len(text) = 0 <=> text = "")',
+    ...[...literals].map(
+      (literal) => `Len(${literal}) = ${literal.replaceAll(/\\./g, "-").length - 2}`,
+    ),
+  ]);
+};
+
+const STRING_JOINS =
+  "AXIOM StringJoins == \\A left, right \\in STRING : left \\o right \\in STRING /\\ Len(left \\o right) = Len(left) + Len(right)";
+
+const hasJoin = (texts: readonly string[]) => texts.some((text) => text.includes("\\o"));
 
 const formatBounds = (operator: Operator) =>
   operator.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", ");
@@ -164,6 +183,15 @@ export const formatProofModule = (parts: ModuleParts) => {
   );
   const variableNames = parts.variables.map((variable) => variable.name);
   const formatDefs = (...names: string[]) => `DEF ${[...names, ...definitionNames].join(", ")}`;
+  const sharedTexts = [...definitions, ...parts.invariantDefinitions].map(
+    (definition) => definition.text,
+  );
+  const initTexts = parts.variables.map((variable) => variable.init);
+  const moduleTexts = [...sharedTexts, ...actions.map((action) => action.text), ...initTexts];
+  const getFacts = (texts: readonly string[]) =>
+    parts.hasStringSequences === true
+      ? ["StringSequences", ...(hasJoin([...sharedTexts, ...texts]) ? ["StringJoins"] : [])]
+      : [];
   const invariantTexts = parts.invariants.map((invariant) =>
     invariant.parameters.length === 0
       ? invariant.name
@@ -171,28 +199,37 @@ export const formatProofModule = (parts: ModuleParts) => {
   );
   const goals = ["TypeOK", ...invariantTexts];
   const goalSteps = goals.map((_goal, index) => `<3>${index + 1}`);
-  const proveGoals = (step: string, facts: string) =>
+  const proveGoals = (step: string, facts: readonly string[], defs: string) =>
     parts.isEachInvariantProved
       ? [
           ...goals.map(
             (goal, index) =>
-              `    ${goalSteps[index]}. (${goal})'\n      BY ${[step, ...goalSteps.slice(0, index)].join(", ")} ${facts}`,
+              `    ${goalSteps[index]}. (${goal})'\n      BY ${[step, ...goalSteps.slice(0, index), ...facts].join(", ")} ${defs}`,
           ),
           `    <3>. QED BY ${goalSteps.join(", ")} DEF Inv`,
         ].join("\n")
-      : `    BY ${step} ${facts}`;
+      : `    BY ${[step, ...facts].join(", ")} ${defs}`;
   const steps = [
     ...actions.map((action, index) => {
       const assumed =
         action.parameters.length === 0
           ? action.name
           : `NEW ${action.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", NEW ")}, ${formatCall(action)}`;
-      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n${proveGoals(`<2>${index + 1}`, formatDefs("Inv", "TypeOK", action.name, "vars"))}`;
+      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n${proveGoals(`<2>${index + 1}`, getFacts([action.text]), formatDefs("Inv", "TypeOK", action.name, "vars"))}`;
     }),
     `  <2>${actions.length + 1}. CASE UNCHANGED vars\n    BY <2>${actions.length + 1} ${formatDefs("Inv", "TypeOK", "vars")}`,
   ];
   const sections = [
     `---- MODULE ${parts.name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
+    ...(parts.hasStringSequences === true
+      ? [
+          formatStringSequences([
+            ...moduleTexts,
+            ...parts.variables.map((variable) => variable.domain),
+          ]),
+          ...(hasJoin(moduleTexts) ? [STRING_JOINS] : []),
+        ]
+      : []),
     `VARIABLE${variableNames.length === 1 ? "" : "S"} ${variableNames.join(", ")}`,
     `vars == <<${variableNames.join(", ")}>>`,
     ...definitions.map((definition) => definition.text),
@@ -223,7 +260,7 @@ export const formatProofModule = (parts: ModuleParts) => {
     formatList("Inv", "/\\", goals),
     [
       "THEOREM Invariance == Spec => []Inv",
-      `<1>1. Init => Inv\n  BY ${formatDefs("Init", "Inv", "TypeOK")}`,
+      `<1>1. Init => Inv\n  BY ${`${getFacts(initTexts).join(", ")} ${formatDefs("Init", "Inv", "TypeOK")}`.trimStart()}`,
       "<1>2. Inv /\\ [Next]_vars => Inv'",
       "  <2> SUFFICES ASSUME Inv, [Next]_vars PROVE Inv' OBVIOUS",
       ...steps,
