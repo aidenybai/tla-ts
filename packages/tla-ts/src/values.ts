@@ -5713,26 +5713,13 @@ const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   return false;
 };
 
-// TLC can't compare a record with a tuple of the same size, so sorted elements between two records of one size hold no tuple.
-const isRecordRun = (first: Value | undefined, last: Value | undefined) =>
-  typeof first === "object" &&
-  typeof last === "object" &&
-  first.kind === "Function" &&
-  last.kind === "Function" &&
-  first.functionClass === "record" &&
-  last.functionClass === "record" &&
-  first.range.length === last.range.length;
-
-const mixesTuplesAndFunctions = (elements: Value[]) => {
-  if (isRecordRun(elements[0], elements[elements.length - 1])) return false;
-  let hasTuple = false;
-  let hasFunction = false;
-  for (let index = 0; index < elements.length; index++) {
+const mixesFunctionClasses = (elements: Value[]) => {
+  const first = elements[0];
+  if (typeof first !== "object" || first.kind !== "Function") return false;
+  for (let index = 1; index < elements.length; index++) {
     const element = elements[index];
     if (typeof element !== "object" || element.kind !== "Function") return false;
-    if (element.functionClass === "tuple") hasTuple = true;
-    else hasFunction = true;
-    if (hasTuple && hasFunction) return true;
+    if (element.functionClass !== first.functionClass) return true;
   }
   return false;
 };
@@ -5741,7 +5728,7 @@ const showsSort = (value: Value, isConverted: boolean): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return mixesTuplesAndFunctions(value.elements) || hasSortedPart(value.elements, isConverted);
+      return mixesFunctionClasses(value.elements) || hasSortedPart(value.elements, isConverted);
     case "MixedSet":
       return true;
     case "FilteredSet":
@@ -7688,7 +7675,7 @@ export const canMixElements = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return mixesTuplesAndFunctions(value.elements) || hasLazyPart(value);
+      return mixesFunctionClasses(value.elements) || hasLazyPart(value);
     case "MixedSet":
     case "SetOperation":
     case "Union":
