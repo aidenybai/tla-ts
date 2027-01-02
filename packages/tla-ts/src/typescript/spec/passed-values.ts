@@ -68,8 +68,9 @@ const isInFunction = (declaration: ts.Node) =>
   ts.findAncestor(declaration.parent, ts.isFunctionLike) !== undefined;
 
 const getHolder = (node: ts.Expression): ts.Expression => {
-  const value = skipCasts(node);
-  return ts.isPropertyAccessExpression(value) ? getHolder(value.expression) : value;
+  let value = skipCasts(node);
+  while (ts.isPropertyAccessExpression(value)) value = skipCasts(value.expression);
+  return value;
 };
 
 export const createPassedLookups = (

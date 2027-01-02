@@ -1,4 +1,5 @@
-import { CODE_KINDS, type CodeNode, type CodeStore, getCodeStore } from "./code-store";
+import { CODE_KINDS } from "../../lazy-body";
+import { type CodeNode, type CodeStore, getCodeStore } from "./code-store";
 import { type CodeDefinition, getLeastCodeLength, type LengthFloor } from "./code-tree";
 import { HOOKS } from "./library";
 

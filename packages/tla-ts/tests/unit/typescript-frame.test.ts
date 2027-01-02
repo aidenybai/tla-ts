@@ -434,7 +434,9 @@ describe("choose the arguments of an exported class's constructor", () => {
     const instances = getClassInstances(
       ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
     );
-    return frameModel(`${source}${getInstanceText(instances, true)}`, path, { instances });
+    return frameModel(`${source}${getInstanceText(instances, { isTyped: true })}`, path, {
+      instances,
+    });
   };
 
   it.each([
