@@ -372,7 +372,10 @@ PerformanceResourceTiming_get_workerCacheLookupStart(s, this) == PerfServedAt(s,
 PerformanceResourceTiming_get_workerMatchedSourceType(s, this) == PerfServedBy(s, this, "matched")
 PerformanceResourceTiming_get_workerFinalSourceType(s, this) == PerfServedBy(s, this, "final")
 \* The size of a transfer is the body's and 300 octets for the headers (§3.4).
-PerfSize(s, this) == LET size == PerfMore(s, this).size IN IF size >= 0 THEN size ELSE Len(WebAnswerFile(WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)).bytes)
+PerfSize(s, this) ==
+  LET size == PerfMore(s, this).size
+      resource == WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)
+  IN IF size >= 0 THEN size ELSE IF resource.size # Absent THEN resource.size ELSE Len(WebAnswerFile(resource).bytes)
 PerfCoded(s, this) == WebFieldOr(PerfMore(s, this), "coded", Absent)
 PerfEncodedSize(s, this) == LET coded == PerfCoded(s, this) IN IF coded = Absent THEN PerfSize(s, this) ELSE coded.size
 PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(CASE ~PerfMore(s, this).isShared \/ PerfCache(s, this) = "local" -> 0 [] PerfCache(s, this) = "validated" -> 300 [] OTHER -> PerfEncodedSize(s, this) + 300))

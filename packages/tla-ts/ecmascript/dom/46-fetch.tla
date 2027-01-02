@@ -31,7 +31,7 @@ WebDataResource(units) ==
       decoded == IF coded = Absent THEN bytes ELSE WebBase64Decode(bytes)
       mime == IF coded = Absent THEN type ELSE coded
   IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
-     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
+     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, size |-> Absent, code |-> 0]
 
 \* Header lists (Fetch §2.2.2), each a list of <<name, value>>.
 FetchGet(list, name) ==
