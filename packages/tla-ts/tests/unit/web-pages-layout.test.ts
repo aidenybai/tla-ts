@@ -57,3 +57,15 @@ if (box.width !== 100 || box.right !== innerWidth) throw new Error("the root isn
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://github.com/w3c/csswg-drafts/issues/12731
+it("finds the scroll parent outside of the shadow trees that an element is assigned to", async () => {
+  expect(
+    await checkPage(`<div id="scroller" style="overflow: auto; height: 50px"><div id="host"><p id="child">text</p></div></div>
+<script>
+host.attachShadow({ mode: "open" }).innerHTML = '<div style="overflow: auto; position: relative"><slot></slot></div>';
+const got = [child.scrollParent() === scroller, child.offsetParent === document.body, document.body.scrollParent() === document.scrollingElement, document.documentElement.scrollParent()];
+if (String(got) !== "true,true,true,") throw new Error(String(got));
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

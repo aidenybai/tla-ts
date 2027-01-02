@@ -214,6 +214,8 @@ export const readWebIdl = (directory: string) => {
           /partial interface Document \{\s+(Element\? elementFromPoint\([^)]*\);\s+sequence<Element> elementsFromPoint\([^)]*\);)/,
           "partial interface mixin DocumentOrShadowRoot { $1 }; partial interface Document {",
         )
+        // https://github.com/w3c/csswg-drafts/issues/12731#issuecomment-3885728833
+        .replace("readonly attribute Element? scrollParent;", () => "Element? scrollParent();")
         // https://github.com/w3c/csswg-drafts/pull/12362
         .replace(
           "CaretPosition? caretPositionFromPoint(",
