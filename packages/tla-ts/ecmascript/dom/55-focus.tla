@@ -155,7 +155,7 @@ WebFocusSelects(s, area) ==
       texts == SelectSeq(WebDescendants(s, area), LAMBDA node : WebIs(s, node, "Text"))
       selection == WebSelection(s)
       point == IF ~isHost THEN <<O(s, area).slots.parent, IntV(WebIndex(s, area))>> ELSE IF texts = <<>> THEN <<area, IntV(0)>> ELSE <<texts[1], IntV(0)>>
-  IN IF WebPage(s).focused # area \/ (~isHost /\ ~EditIsText(s, area)) \/ (isHost /\ isWithin) \/ WebRoot(s, area) # doc THEN s ELSE Selection_collapse(selection.s, Val(selection), point).s
+  IN IF WebPage(s).focused # area \/ (~isHost /\ ~EditIsText(s, area)) \/ (isHost /\ isWithin) \/ WebRoot(s, area) # doc THEN s ELSE SetUser(Selection_collapse(selection.s, Val(selection), point).s, [isSelecting |-> FALSE])
 HTMLOrSVGOrMathMLElement_blur(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebBlurOn(t, this))
 WebBlurOn(s, this) ==
   LET from == WebPage(s).focused

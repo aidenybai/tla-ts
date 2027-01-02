@@ -598,5 +598,93 @@
     "model": "20 pixels, ffffff at the corner",
     "browser": "a2a2a2",
     "reason": "The browser's native look of a button rounds its corners, which CSS leaves to the browser (https://drafts.csswg.org/css-ui-4/#appearance-switching)."
+  },
+  {
+    "page": "css/css-backgrounds/background-size/background-size-near-zero-png.html",
+    "kind": "pixels",
+    "at": "9,9 to 107,107",
+    "model": "9604 pixels, 8000 at the corner",
+    "browser": "ffffff",
+    "reason": "Only a background size that resolves to zero hides the image (https://drafts.csswg.org/css-backgrounds-3/#background-size). This version of Chromium doesn't draw tiles of 0.2px."
+  },
+  {
+    "page": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html",
+    "kind": "rect",
+    "at": "html:0",
+    "model": "0 0 800 430",
+    "browser": "0 0 800 420",
+    "reason": "The baselines of a glyph come from its font's baseline table (https://drafts.csswg.org/css-inline-3/#baseline-tables), whose alphabetic and central baselines are 0.05em higher here. Chromium doesn't read the table."
+  },
+  {
+    "page": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html",
+    "kind": "rect",
+    "at": "html:0>body:1",
+    "model": "8 8 784 414",
+    "browser": "8 8 784 404",
+    "reason": "The baselines of a glyph come from its font's baseline table (https://drafts.csswg.org/css-inline-3/#baseline-tables), whose alphabetic and central baselines are 0.05em higher here. Chromium doesn't read the table."
+  },
+  {
+    "page": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html",
+    "kind": "rect",
+    "at": "html:0>body:1>span:0>span:0",
+    "model": "63 208 100 100",
+    "browser": "58 208 100 100",
+    "reason": "The baselines of a glyph come from its font's baseline table (https://drafts.csswg.org/css-inline-3/#baseline-tables), whose alphabetic and central baselines are 0.05em higher here. Chromium doesn't read the table."
+  },
+  {
+    "page": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html",
+    "kind": "rect",
+    "at": "html:0>body:1>span:0>img:1",
+    "model": "86 308 64 64",
+    "browser": "76 308 64 64",
+    "reason": "The baselines of a glyph come from its font's baseline table (https://drafts.csswg.org/css-inline-3/#baseline-tables), whose alphabetic and central baselines are 0.05em higher here. Chromium doesn't read the table."
+  },
+  {
+    "page": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html",
+    "kind": "style",
+    "at": "html:0 height",
+    "model": "430px",
+    "browser": "420px",
+    "reason": "The baselines of a glyph come from its font's baseline table (https://drafts.csswg.org/css-inline-3/#baseline-tables), whose alphabetic and central baselines are 0.05em higher here. Chromium doesn't read the table."
+  },
+  {
+    "page": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html",
+    "kind": "pixels",
+    "at": "35,80 to 198,372",
+    "model": "1662 pixels, ffffff at the corner",
+    "browser": "ffffff",
+    "reason": "The baselines of a glyph come from its font's baseline table (https://drafts.csswg.org/css-inline-3/#baseline-tables), whose alphabetic and central baselines are 0.05em higher here. Chromium doesn't read the table."
+  },
+  {
+    "page": "css/css-lists/counter-reset-reversed-multiple.html",
+    "kind": "pixels",
+    "at": "33,8 to 48,42",
+    "model": "509 pixels, ffffff at the corner",
+    "browser": "000000",
+    "reason": "The counters of the reversed() function count down from the number of items (https://drafts.csswg.org/css-lists-3/#counter-reset). This version of Chromium doesn't support it and shows -1,-2."
+  },
+  {
+    "page": "css/css-lists/outside-marker-taller-than-content.html",
+    "kind": "rect",
+    "at": "html:0>body:1>ul:2>li:0>span:0",
+    "model": "60 84 0 0",
+    "browser": "60 116 0 10",
+    "reason": "A line without text has no height (https://drafts.csswg.org/css-inline-3/#phantom-line-box). Chromium puts the empty span on the line of the marker."
+  },
+  {
+    "page": "css/css-lists/outside-marker-taller-than-content.html",
+    "kind": "pixels",
+    "at": "11,0 to 52,123",
+    "model": "230 pixels, 8000 at the corner",
+    "browser": "ffffff",
+    "reason": "A marker image is followed by a space, which is 10px wide in Ahem (https://drafts.csswg.org/css-lists-3/#content-property). Chromium leaves 7px instead."
+  },
+  {
+    "page": "css/css-lists/outside-marker-with-hr-content.html",
+    "kind": "pixels",
+    "at": "49,49 to 792,51",
+    "model": "1486 pixels, 2c2c2c at the corner",
+    "browser": "9a9a9a",
+    "reason": "The inset border of an hr element has the element's color, gray (https://html.spec.whatwg.org/multipage/rendering.html#the-hr-element-2). Chromium takes a lighter gray for an inset border of currentcolor."
   }
 ]

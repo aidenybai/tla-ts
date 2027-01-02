@@ -20963,5 +20963,125 @@
     "test": "css/css-ui/accent-color-currentcolor-color-accentcolor.html",
     "subtest": "accent-color: currentColor and color: AccentColor results in AccentColor being the parent's color",
     "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-masking/clip-path/clip-path-reference-box-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference shows only the first line of an inline box that wraps. With box-decoration-break: slice, the reference box is that of the unbroken box, so the polygon holds both lines. See https://drafts.csswg.org/css-masking-1/#the-clip-path and https://drafts.csswg.org/css-break-4/#valdef-box-decoration-break-slice"
+  },
+  {
+    "test": "css/css-counter-styles/ready-made/counter-urdu.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference has a space after the suffix. The published style is suffix: '\\06D4 ', where the space only ends the escape (https://w3c.github.io/predefined-counter-styles/#urdu, https://drafts.csswg.org/css-syntax-3/#consume-escaped-code-point)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-019.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-020.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-021.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/webkit-line-clamp-035.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/webkit-line-clamp-054.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference shows the block that follows the clamp point. The -webkit-legacy value behaves identically to collapse, which hides everything after that point (https://drafts.csswg.org/css-overflow-4/#valdef-continue--webkit-legacy)."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-setLocalDescription-answer.html",
+    "subtest": "Calling setLocalDescription(answer) from stable state should reject with InvalidStateError",
+    "reason": "setLocalDescription refuses an answer whose SDP is not that of the last created one with an InvalidModificationError, before https://w3c.github.io/webrtc-pc/#set-description looks at the signaling state."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-setLocalDescription-answer.html",
+    "subtest": "Calling setLocalDescription(answer) from have-local-offer state should reject with InvalidStateError",
+    "reason": "setLocalDescription refuses an answer whose SDP is not that of the last created one with an InvalidModificationError, before https://w3c.github.io/webrtc-pc/#set-description looks at the signaling state."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-setLocalDescription-pranswer.html",
+    "subtest": "setLocalDescription(pranswer) from stable state should reject with InvalidStateError",
+    "reason": "setLocalDescription refuses an answer whose SDP is not that of the last created one with an InvalidModificationError, before https://w3c.github.io/webrtc-pc/#set-description looks at the signaling state."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "addTrack: transceiver is not stopped",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "setRemoteDescription(offer): transceiver.stopped is false",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "addTransceiver('audio'): transceiver.stopped is false",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "Closing the PC stops the transceivers",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "client-hints/accept-ch-stickiness/cross-origin-syncxhr-redirect.https.html",
+    "subtest": "cross-origin sync XHR redirect got client hints according to expectations.",
+    "reason": "The page fetches a resource of its own origin whose Clear-Site-Data header is \"*\", and https://w3c.github.io/webappsec-clear-site-data/#abstract-opdef-reload-browsing-contexts then reloads the page, which starts its test again without end."
+  },
+  {
+    "test": "webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js",
+    "subtest": "Error.prototype.stack setter ignores Error.prototype itself",
+    "reason": "The setter calls SetterThatIgnoresPrototypeProperties, which throws a TypeError where the this value is the home object. The test calls the setter on Error.prototype and expects no exception. https://tc39.es/ecma262/#sec-SetterThatIgnoresPrototypeProperties"
+  },
+  {
+    "test": "selection/textcontrols/selectionchange-on-shadow-dom.html",
+    "subtest": "selectionchange event fired on a shadow dom bubble to the document",
+    "reason": "A text control's selectionchange event bubbles but isn't composed, so that it stays in the control's shadow tree. The test expects it at the document. https://www.w3.org/TR/selection-api/#firing-selectionchange-event"
+  },
+  {
+    "test": "selection/fire-selectionchange-event-on-document-if-textcontrol-element-is-in-shadow-tree.html",
+    "subtest": "selectionchange event fired on the document in case TextControl element is in Shadow Tree",
+    "reason": "The selectionchange event of a text control fires at the control, in a shadow tree too. The test expects it at the document instead. https://www.w3.org/TR/selection-api/#selectionchange-event"
+  },
+  {
+    "test": "webgl/idlharness.any.js",
+    "subtest": "WebGLRenderingContext includes WebGLRenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.js",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextBase: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.js",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.worker.html",
+    "subtest": "WebGLRenderingContext includes WebGLRenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.worker.html",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextBase: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.worker.html",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
   }
 ]

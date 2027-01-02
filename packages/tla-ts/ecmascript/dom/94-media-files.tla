@@ -97,49 +97,49 @@ ReelBoxes(bytes, at, end, acc) ==
           IF Len(list) = 0 \/ to < from - 1 THEN acc ELSE ReelBoxes(bytes, to + 1, end, list)
 ReelIsMp4Codec(name, format) ==
   IF name = N("vide") THEN format \in {N("avc1"), N("avc3"), N("vp08"), N("vp09"), N("av01")} ELSE IF name = N("soun") THEN format \in {N("mp4a"), N("Opus"), N("fLaC")} ELSE FALSE
+ReelInner(bytes, box) == IF box = Absent THEN <<>> ELSE ReelBoxes(bytes, box.from, box.to, <<>>)
+ReelAll(list, type) == SelectSeq(list, LAMBDA one : one.type = type)
+ReelPick(list, type) == LET found == ReelAll(list, type) IN IF found = <<>> THEN Absent ELSE found[1]
+\* The time scale and the duration of a movie's or a track's header.
+ReelTimed(bytes, box) == IF bytes[box.from] = 1 THEN <<ReelNum(bytes, box.from + 20, 4), ReelNum(bytes, box.from + 24, 8)>> ELSE <<ReelNum(bytes, box.from + 12, 4), ReelNum(bytes, box.from + 16, 4)>>
+ReelMp4Track(bytes, box) ==
+  LET trak == ReelInner(bytes, box)
+      mdia == ReelInner(bytes, ReelPick(trak, N("mdia")))
+      tkhd == ReelPick(trak, N("tkhd"))
+      mdhd == ReelPick(mdia, N("mdhd"))
+      hdlr == ReelPick(mdia, N("hdlr"))
+      stsd == ReelPick(ReelInner(bytes, ReelPick(ReelInner(bytes, ReelPick(mdia, N("minf"))), N("stbl"))), N("stsd"))
+      wide == IF bytes[tkhd.from] = 1 THEN 12 ELSE 0
+      code == LET at == mdhd.from + (IF bytes[mdhd.from] = 1 THEN 32 ELSE 20) IN bytes[at] * 256 + bytes[at + 1]
+      tag == <<96 + ((code \div 1024) % 32), 96 + ((code \div 32) % 32), 96 + (code % 32)>>
+  IN [type |-> SubSeq(bytes, hdlr.from + 8, hdlr.from + 11), format |-> SubSeq(bytes, stsd.from + 12, stsd.from + 15), scale |-> ReelTimed(bytes, mdhd)[1],
+      number |-> ImageBig(bytes, tkhd.from + 12 + (IF wide = 0 THEN 0 ELSE 8), 4), width |-> ImageBig(bytes, tkhd.from + 76 + wide, 2), height |-> ImageBig(bytes, tkhd.from + 80 + wide, 2),
+      language |-> IF tag = N("und") \/ code = 0 THEN <<>> ELSE tag]
 ReelMp4(bytes) ==
-  LET Kids(box) == IF box = Absent THEN <<>> ELSE ReelBoxes(bytes, box.from, box.to, <<>>)
-      Find(list, type) == LET found == SelectSeq(list, LAMBDA one : one.type = type) IN IF found = <<>> THEN Absent ELSE found[1]
-      All(list, type) == SelectSeq(list, LAMBDA one : one.type = type)
-      root == ReelBoxes(bytes, 1, Len(bytes), <<>>)
-      moov == Kids(Find(root, N("moov")))
-      \* The time scale and the duration of a movie's or a track's header.
-      Timed(box) == IF bytes[box.from] = 1 THEN <<ReelNum(bytes, box.from + 20, 4), ReelNum(bytes, box.from + 24, 8)>> ELSE <<ReelNum(bytes, box.from + 12, 4), ReelNum(bytes, box.from + 16, 4)>>
-      Told(box) ==
-        LET trak == Kids(box)
-            mdia == Kids(Find(trak, N("mdia")))
-            tkhd == Find(trak, N("tkhd"))
-            mdhd == Find(mdia, N("mdhd"))
-            hdlr == Find(mdia, N("hdlr"))
-            stsd == Find(Kids(Find(Kids(Find(mdia, N("minf"))), N("stbl"))), N("stsd"))
-            wide == IF bytes[tkhd.from] = 1 THEN 12 ELSE 0
-            code == LET at == mdhd.from + (IF bytes[mdhd.from] = 1 THEN 32 ELSE 20) IN bytes[at] * 256 + bytes[at + 1]
-            tag == <<96 + ((code \div 1024) % 32), 96 + ((code \div 32) % 32), 96 + (code % 32)>>
-        IN [type |-> SubSeq(bytes, hdlr.from + 8, hdlr.from + 11), format |-> SubSeq(bytes, stsd.from + 12, stsd.from + 15), scale |-> Timed(mdhd)[1],
-            number |-> ImageBig(bytes, tkhd.from + 12 + (IF wide = 0 THEN 0 ELSE 8), 4), width |-> ImageBig(bytes, tkhd.from + 76 + wide, 2), height |-> ImageBig(bytes, tkhd.from + 80 + wide, 2),
-            language |-> IF tag = N("und") \/ code = 0 THEN <<>> ELSE tag]
-      traks == All(moov, N("trak"))
-      told == [i \in DOMAIN traks |-> Told(traks[i])] \o <<>>
+  LET root == ReelBoxes(bytes, 1, Len(bytes), <<>>)
+      moov == ReelInner(bytes, ReelPick(root, N("moov")))
+      traks == ReelAll(moov, N("trak"))
+      told == [i \in DOMAIN traks |-> ReelMp4Track(bytes, traks[i])] \o <<>>
       Of(type) == SelectSeq(told, LAMBDA track : track.type = type /\ ReelIsMp4Codec(type, track.format))
       Each(list, kind) == [i \in DOMAIN list |-> [id |-> IntUnits(list[i].number), kind |-> IF i = 1 THEN N("main") ELSE <<>>, label |-> <<>>, language |-> list[i].language]] \o <<>>
-      mvex == Kids(Find(moov, N("mvex")))
-      mehd == Find(mvex, N("mehd"))
-      header == Timed(Find(moov, N("mvhd")))
+      mvex == ReelInner(bytes, ReelPick(moov, N("mvex")))
+      mehd == ReelPick(mvex, N("mehd"))
+      header == ReelTimed(bytes, ReelPick(moov, N("mvhd")))
       given == IF mehd = Absent THEN header[2] ELSE IF bytes[mehd.from] = 1 THEN ReelNum(bytes, mehd.from + 4, 8) ELSE ReelNum(bytes, mehd.from + 4, 4)
-      Default(number) == LET own == SelectSeq(All(mvex, N("trex")), LAMBDA box : ImageBig(bytes, box.from + 4, 4) = number) IN IF own = <<>> THEN PosZero ELSE ReelNum(bytes, own[1].from + 12, 4)
+      Default(number) == LET own == SelectSeq(ReelAll(mvex, N("trex")), LAMBDA box : ImageBig(bytes, box.from + 4, 4) = number) IN IF own = <<>> THEN PosZero ELSE ReelNum(bytes, own[1].from + 12, 4)
       Scale(number) == LET own == SelectSeq(told, LAMBDA track : track.number = number) IN IF own = <<>> THEN OneNum ELSE own[1].scale
       \* When a track's fragment ends, in seconds.
       Ends(box) ==
-        LET traf == Kids(box)
-            tfhd == Find(traf, N("tfhd"))
-            tfdt == Find(traf, N("tfdt"))
+        LET traf == ReelInner(bytes, box)
+            tfhd == ReelPick(traf, N("tfhd"))
+            tfdt == ReelPick(traf, N("tfdt"))
             flags == bytes[tfhd.from + 3]
             number == ImageBig(bytes, tfhd.from + 4, 4)
             place == tfhd.from + 8 + (IF flags % 2 = 1 THEN 8 ELSE 0) + (IF (flags \div 2) % 2 = 1 THEN 4 ELSE 0)
             default == IF (flags \div 8) % 2 = 1 THEN ReelNum(bytes, place, 4) ELSE Default(number)
             begun == IF tfdt = Absent THEN PosZero ELSE ReelNum(bytes, tfdt.from + 4, IF bytes[tfdt.from] = 1 THEN 8 ELSE 4)
-        IN NumDivide(WebFold(LAMBDA total, run : NumAdd(total, ReelRun(bytes, run, default)), begun, All(traf, N("trun"))), Scale(number))
-      fragments == ConcatMap(ConcatMap(All(root, N("moof")), Kids), LAMBDA box : IF box.type = N("traf") THEN <<Ends(box)>> ELSE <<>>)
+        IN NumDivide(WebFold(LAMBDA total, run : NumAdd(total, ReelRun(bytes, run, default)), begun, ReelAll(traf, N("trun"))), Scale(number))
+      fragments == ConcatMap(ConcatMap(ReelAll(root, N("moof")), LAMBDA box : ReelInner(bytes, box)), LAMBDA box : IF box.type = N("traf") THEN <<Ends(box)>> ELSE <<>>)
       video == Of(N("vide"))
   IN IF moov = <<>> THEN Absent
      ELSE ReelFile(IF given # PosZero THEN NumDivide(given, header[1]) ELSE ReelMost(fragments), Each(Of(N("soun")), "audio"), Each(video, "video"),

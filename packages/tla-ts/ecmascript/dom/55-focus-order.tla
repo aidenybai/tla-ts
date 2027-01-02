@@ -1,26 +1,90 @@
-\* Sequential focus navigation (HTML §6.6.3 and §6.6.4). A scope is what an owner's tabindexes order: a document, a shadow tree, a slot, or
-\* the popovers that an element showed.
+\* Sequential focus navigation (HTML §6.6.3 and §6.6.4). A scope is what an owner's tabindexes order: a document, a shadow tree, a slot in any tree, the
+\* popovers that an element showed, or a box in a reading flow.
 FocusShownBy(s, element) == SelectSeq(WebTopLayer(s, O(s, element).slots.doc), LAMBDA one : WebIsShowing(s, one) /\ WebSlotOr(s, one, "trigger", Null) = element)
 FocusIsOwned(s, node) == WebState(s).hasOverlays /\ WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node) /\ WebSlotOr(s, node, "trigger", Null) # Null
-FocusIsSlot(s, node) == WebIsSlot(s, node) /\ WebIsShadowRoot(s, WebRoot(s, node))
-FocusWalk(s, nodes) ==
-  ConcatMap(nodes, LAMBDA node : IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(s, node) THEN <<>> ELSE <<node>> \o (IF WebShadowOf(s, node) # Null \/ FocusIsSlot(s, node) THEN <<>> ELSE FocusWalk(s, WebChildren(s, node))))
-FocusInner(s, node) ==
-  LET held == IF ~FocusIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
-      shown == IF WebState(s).hasOverlays THEN FocusShownBy(s, node) ELSE <<>>
-      Whole(one) == <<one>> \o (IF WebShadowOf(s, one) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, one)))
-  IN (IF WebShadowOf(s, node) # Null THEN FocusFlat(s, FocusWalk(s, WebChildren(s, WebShadowOf(s, node)))) ELSE FocusFlat(s, FocusWalk(s, held)))
-     \o ConcatMap(shown, LAMBDA one : FocusFlat(s, Whole(one)))
+\* The containers that have a reading flow in a page's layout, each with the boxes that it orders, in turn (CSS Display 4, the reading-flow property).
+FocusMap(s, doc) ==
+  LET got == ViewOf(s, doc)
+      Word(frag) == IF frag.k # "box" THEN N("normal") ELSE IF LayoutIsPseudo(frag.node) THEN N("normal") ELSE IF ~WebIs(s, frag.node, "Element") THEN N("normal")
+                    ELSE IF CssIsDeclared(got.cx, LayoutTarget(frag.node), N("reading-flow")) THEN CssComputed(got.s, got.cx, LayoutTarget(frag.node), N("reading-flow")) ELSE N("normal")
+      Add(acc, frag) ==
+        LET word == Word(frag)
+            held == IF word = N("normal") THEN Absent ELSE FocusBoxes(word, frag, LayoutValues(got, frag.node))
+        IN IF frag.node \in DOMAIN acc \/ held = Absent THEN acc ELSE (frag.node :> held) @@ acc
+  IN [s |-> got.s, cx |-> got.cx, start |-> Null, flows |-> IF got.cx = Absent THEN <<>> ELSE WebFold(Add, <<>>, got.frags)]
+\* The boxes of a container in the order of a value, or Absent where the value doesn't apply to it.
+FocusBoxes(word, frag, v) ==
+  LET display == v[N("display")]
+      isLanes == display \in {N("grid-lanes"), N("inline-grid-lanes")}
+      isGrid == "grid" \in DOMAIN frag
+      isFlex == "flexed" \in DOMAIN frag
+      Turned(list, isBack) == IF isBack THEN Reverse(list) ELSE list
+      Line(line) == Turned(line, v[N("flex-direction")] \in {N("row-reverse"), N("column-reverse")})
+      axis == LanesAxis([v |-> v])
+      By(first) ==
+        LET firsts == frag.grid.firsts
+            Key(i) == <<firsts[i][first], firsts[i][3 - first], i>>
+            order == SortSeq(GridUpTo(Len(firsts)), LAMBDA one, other : FocusIsBefore(Key(one), Key(other)))
+        IN [i \in DOMAIN order |-> frag.grid.items[order[i]]] \o <<>>
+  IN CASE word = N("source-order") -> IF isGrid \/ isFlex \/ display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("inline-block"), N("inline flow-root list-item")} THEN <<>> ELSE Absent
+       [] word = N("flex-flow") -> IF isFlex THEN GridJoined(frag.flexed) ELSE Absent
+       [] word = N("flex-visual") -> IF isFlex THEN ConcatMap(Turned(frag.flexed, v[N("flex-wrap")] = N("wrap-reverse")), Line) ELSE Absent
+       [] word = N("grid-order") -> IF isGrid /\ ~isLanes THEN frag.grid.items ELSE Absent
+       [] word = N("grid-rows") -> IF isGrid /\ ~isLanes THEN By(2) ELSE Absent
+       [] word = N("grid-columns") -> IF isGrid /\ ~isLanes THEN By(1) ELSE Absent
+       [] word = N("grid-lanes-order") -> IF isLanes THEN frag.grid.items ELSE Absent
+       [] word = N("grid-lanes-track") -> IF isLanes THEN By(axis) ELSE Absent
+       [] word = N("grid-lanes-flow") -> IF isLanes THEN By(3 - axis) ELSE Absent
+\* Whether a list of whole numbers sorts before another one as long.
+FocusIsBefore(one, other) == \E i \in DOMAIN one : one[i] < other[i] /\ \A k \in 1..(i - 1) : one[k] = other[k]
+\* What a container's reading flow visits: each box with what is in it as a scope of its own, where a positive tabindex of the box tells
+\* nothing. Boxes out of flow come last, and an element without a box goes with the first one in it.
+FocusRead(f, holder) == ConcatMap(FocusSorted(f, f.flows[holder], FocusKids(f, holder)), LAMBDA node : FocusVisit(f, f.flows[holder], node))
+FocusIsBare(f, node) == IF LayoutTarget(node) \in DOMAIN f.cx.known THEN f.cx.known[LayoutTarget(node)].used[N("display")] = N("contents") ELSE FALSE
+\* The elements that are children of another in the flat tree, where a slot without a box stands for its own.
+FocusKids(f, node) ==
+  ConcatMap(LayoutKids(f.s, node), LAMBDA kid : IF ~WebIs(f.s, kid, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, kid) THEN <<>> ELSE IF WebIsSlot(f.s, kid) /\ FocusIsBare(f, kid) THEN FocusKids(f, kid) ELSE <<kid>>)
+FocusKey(f, boxes, node) ==
+  LET at == WebIndexIn(boxes, node)
+      keys == ConcatMap(FocusKids(f, node), LAMBDA kid : <<FocusKey(f, boxes, kid)>>)
+  IN IF ~FocusIsBare(f, node) THEN <<LayoutWhole(CssComputed(f.s, f.cx, LayoutTarget(node), N("reading-order"))), IF at = 0 THEN Len(boxes) + 1 ELSE at>>
+     ELSE IF keys = <<>> THEN <<0, Len(boxes) + 1>> ELSE WebFold(LAMBDA least, key : IF FocusIsBefore(key, least) THEN key ELSE least, keys[1], keys)
+FocusSorted(f, boxes, kids) ==
+  LET keys == [i \in DOMAIN kids |-> Append(FocusKey(f, boxes, kids[i]), i)] \o <<>>
+      order == SortSeq(GridUpTo(Len(kids)), LAMBDA one, other : FocusIsBefore(keys[one], keys[other]))
+  IN [i \in DOMAIN order |-> kids[order[i]]] \o <<>>
+FocusVisit(f, boxes, node) ==
+  LET isShut == WebShadowOf(f.s, node) # Null /\ NumLess(WebTabIndex(f.s, node), PosZero)
+  IN IF FocusIsBare(f, node) /\ ~isShut THEN (IF FocusIsArea(f.s, node) THEN <<node>> ELSE <<>>) \o ConcatMap(FocusSorted(f, boxes, FocusKids(f, node)), LAMBDA kid : FocusVisit(f, boxes, kid)) \o FocusShown(f, node)
+     ELSE FocusFlat(f, <<node>>) \o (IF FocusIsScope(f, node) THEN <<>> ELSE FocusFlat(f, FocusWalk(f, WebChildren(f.s, node))))
+FocusIsScope(f, node) == WebShadowOf(f.s, node) # Null \/ WebIsSlot(f.s, node) \/ node \in DOMAIN f.flows
+FocusWalk(f, nodes) ==
+  ConcatMap(nodes, LAMBDA node : IF ~WebIs(f.s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, node) THEN <<>> ELSE <<node>> \o (IF FocusIsScope(f, node) THEN <<>> ELSE FocusWalk(f, WebChildren(f.s, node))))
+FocusShown(f, node) ==
+  LET Whole(one) == <<one>> \o (IF WebShadowOf(f.s, one) # Null \/ one \in DOMAIN f.flows THEN <<>> ELSE FocusWalk(f, WebChildren(f.s, one)))
+  IN IF WebState(f.s).hasOverlays THEN ConcatMap(FocusShownBy(f.s, node), LAMBDA one : FocusFlat(f, Whole(one))) ELSE <<>>
+FocusInner(f, node) ==
+  LET s == f.s
+      held == IF ~WebIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
+  IN (IF node \in DOMAIN f.flows THEN FocusRead(f, node) ELSE FocusFlat(f, FocusWalk(f, IF WebShadowOf(s, node) # Null THEN WebChildren(s, WebShadowOf(s, node)) ELSE held))) \o FocusShown(f, node)
 \* Whether a details element has the summary that HTML makes for one without its own, whose focus is then its host's (§15.5.5).
 FocusIsSummed(s, element) == IF WebIsHtml(s, element, {N("details")}) THEN WebIsRendered(s, element) /\ ~(\E kid \in Range(WebChildren(s, element)) : WebIsHtml(s, kid, {N("summary")})) ELSE FALSE
-FocusFlat(s, elements) ==
-  LET index == [i \in DOMAIN elements |-> NumToInt(WebTabIndex(s, elements[i]))] \o <<>>
+\* Whether an element takes the focus in turn. A slot without a box takes none, as in every browser.
+FocusIsArea(s, element) ==
+  LET isMuted == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
+  IN ~NumLess(WebTabIndex(s, element), PosZero) /\ ~WebDelegates(s, element) /\ ~isMuted /\ (~WebIsSlot(s, element) \/ WebIsRendered(s, element)) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
+FocusFlat(f, elements) ==
+  LET s == f.s
+      Rank(element) == LET own == NumToInt(WebTabIndex(s, element)) IN IF own < 0 /\ element \in DOMAIN f.flows /\ WebShadowOf(s, element) = Null THEN 0 ELSE own
+      index == [i \in DOMAIN elements |-> Rank(elements[i])] \o <<>>
       above == SortNumbers({index[i] : i \in {k \in DOMAIN index : index[k] > 0}})
       Of(n) == ConcatMap([i \in DOMAIN elements |-> i] \o <<>>, LAMBDA i : IF index[i] = n THEN <<elements[i]>> ELSE <<>>)
-      IsMuted(element) == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
-      IsArea(element) == ~WebDelegates(s, element) /\ ~IsMuted(element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
-  IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF IsArea(element) THEN <<element>> ELSE <<>>) \o FocusInner(s, element))
-FocusOrder(s, doc) == FocusFlat(s, FocusWalk(s, WebChildren(s, doc)))
+  IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF element = f.start \/ FocusIsArea(s, element) THEN <<element>> ELSE <<>>) \o FocusInner(f, element))
+\* The areas of a document in turn. A container with a reading flow has a place among them as the start, even if it takes no focus.
+FocusOrder(s, doc, start) ==
+  LET map == FocusMap(s, doc)
+      f == [map EXCEPT !.start = IF start \in DOMAIN map.flows THEN start ELSE Null]
+  IN FocusFlat(f, FocusWalk(f, WebChildren(s, doc)))
 \* Whether the Tab key stops at an element of the order. A group of radio buttons has one stop, its checked button or else, from outside, its first.
 FocusIsStop(s, order, start, element) ==
   LET group == IF WebIsRadio(s, element) THEN <<element>> \o WebRadioGroup(s, element) ELSE <<element>>
@@ -31,7 +95,7 @@ FocusIsStop(s, order, start, element) ==
 \* there is none, and goes into the frames that it meets.
 FocusSearch(s, id, start, isForward) ==
   LET doc == WebPageAt(s, id).document
-      order == FocusOrder(s, doc)
+      order == FocusOrder(s, doc, start)
       at == WebIndexIn(order, start)
       all == WebIncludingDescendants(s, doc)
       from == WebIndexIn(all, start)

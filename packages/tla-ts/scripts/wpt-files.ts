@@ -15,9 +15,11 @@ import { decodePicture } from "./wpt-pictures";
 import type { Picture, ReadPicture } from "./wpt-turns";
 
 export const getOrigin = (id: string) =>
-  /\.https\.|\.any\.serviceworker/.test(id)
-    ? "https://web-platform.test:8443"
-    : "http://web-platform.test:8000";
+  /\.h2\./.test(id)
+    ? "https://web-platform.test:9000"
+    : /\.https\.|\.any\.serviceworker/.test(id)
+      ? "https://web-platform.test:8443"
+      : "http://web-platform.test:8000";
 const getGlobalScript = (isWindow: boolean) => `
 self.GLOBAL = {
   isWindow: function() { return ${isWindow}; },
@@ -583,6 +585,7 @@ const SERVER_TEXT = [
   "wpt-server-preloads.tla",
   "wpt-server-fetch.tla",
   "wpt-server-html.tla",
+  "wpt-server-headers.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
@@ -599,6 +602,10 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\((?:[^()]|\([^()]*\))*\))? ==)/m).f
         },
       ];
 });
+
+const isImportedByWorker = (resource: PageResource, markup: string) =>
+  resource.url.endsWith("/common/security-features/resources/common.sub.js") &&
+  /"(?:shared)?worker-module\b/.test(markup);
 
 export const getPage = (
   address: string,
@@ -619,7 +626,9 @@ export const getPage = (
     charset: markup === undefined ? getPageCharset(file) : "utf-8",
     resources: [
       ...learned,
-      ...getResources(id, source),
+      ...getResources(id, source).map((resource) =>
+        isImportedByWorker(resource, source) ? { ...resource, isModule: true } : resource,
+      ),
       ...(headers === undefined
         ? []
         : isDocument(file)
@@ -672,6 +681,29 @@ const getListing = (path: string) => {
 ${[...above, ...items].join("\n")}
 </ul>
 `;
+};
+
+export const getListedSources = (page: Page) => [
+  ...new Set(
+    [
+      page.source,
+      ...page.resources.flatMap((resource) =>
+        resource.type === "text/javascript" ? [resource.source] : [],
+      ),
+    ].flatMap((source) =>
+      [...source.toString().matchAll(/^ *"([^"\n]+)",$/gm)].map((match) => match[1]),
+    ),
+  ),
+];
+
+export const getFolderResources = (missing: PageResource, page: Page): PageResource[] => {
+  const folder = dirname(decodeURIComponent(new URL(missing.url).pathname.slice(1)));
+  const isListed = page.source.toString().includes(`${basename(folder)}/"`);
+  return isListed && existsSync(getFilePath(folder))
+    ? readdirSync(getFilePath(folder))
+        .flatMap((name) => readResource(`${folder}/${name}`, new URL(page.url).origin))
+        .filter((resource) => resource.url !== missing.url)
+    : [];
 };
 
 export const getMissingResource = (reason: string, id: string): PageResource | undefined => {

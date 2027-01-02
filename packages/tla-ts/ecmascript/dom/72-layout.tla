@@ -642,7 +642,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       ported == LayoutPorted(g, box, content, bounds, reach, spare, edges)
       marker == IF ~hasMark THEN <<>> ELSE LayoutPorted(g, box, LayoutShift(marked.frags, IF box.v[N("direction")] = N("rtl") THEN px + pw + edges.border[2] ELSE x - marked.w, IF inner.first = Absent THEN top + drop ELSE inner.first - LayoutOr(marked.base, marked.h)), bounds, reach, spare, edges).frags
       own == IF box.node = Null THEN <<>> ELSE <<(IF "stands" \in DOMAIN box THEN [stands |-> box.stands] ELSE <<>>) @@ [LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
-               !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF "decor" \notin DOMAIN filled THEN <<>> ELSE IF filled.decor.gaps = <<>> THEN <<>> ELSE [decor |-> GapsShifted(filled.decor, 0 - x, 0 - y)]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
+               !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF "flexed" \notin DOMAIN filled THEN <<>> ELSE [flexed |-> filled.flexed]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF "decor" \notin DOMAIN filled THEN <<>> ELSE IF filled.decor.gaps = <<>> THEN <<>> ELSE [decor |-> GapsShifted(filled.decor, 0 - x, 0 - y)]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
       isBaseless == LayoutIsBaseless(box)
@@ -827,8 +827,10 @@ LayoutWide(g, box, name, base, extra, free) ==
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
+      \* A percentage of a width that isn't known yet is of zero in a minimum (https://drafts.csswg.org/css-sizing-3/#cyclic-percentage-contribution).
+      whole == IF base = Absent /\ name = N("min-width") THEN IF FetchFind(word, <<37>>, 1) # 0 THEN 0 ELSE base ELSE base
   IN CASE isLed -> Made(AspectWide(box, N("height"), base, extra))
-       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, base, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
+       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, whole, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
@@ -926,7 +928,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       Bounded(size) == LayoutClampTo(v, size, N("width"), IF asked # Absent /\ isScaled THEN Across(LayoutClampTall(v, asked, natural.h, base, tall)) ELSE natural.w, room, wide)
       \* The automatic minimum of a control whose height gives its width.
       isFloored == ratio # Absent /\ w = Absent /\ h # Absent /\ "isField" \in DOMAIN kid /\ v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(v, 1)
-      usedWide == Bounded(LayoutMax(IF isFloored THEN natural.w ELSE 0, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w)))
+      usedWide == Bounded(LayoutMax(IF isFloored THEN natural.w ELSE 0, IF isFilling THEN Wide(LayoutMax(0, WebFieldOr(kid, "room", room) - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w)))
       high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled /\ ~((w = Absent \/ N("-natural") \in DOMAIN v) /\ ratio = Absent /\ ~isFilling /\ usedWide = natural.w) THEN Down(usedWide) ELSE IF FieldIsFree(g, kid.node) THEN FieldTall(g, kid, usedWide) ELSE natural.h, base, tall)
       usedTall == LayoutClampTall(v, high, IF isScaled /\ w # Absent THEN Down(usedWide) ELSE natural.h, base, tall)
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
@@ -1229,7 +1231,8 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
       \* The lines of a box that crosses its container's take what's left of the height.
       deep == CASE ~ModeIsCrossed(box) -> tall [] c # Absent \/ d # Absent -> tall - Zero(c) - Zero(d) [] one.rect = Absent -> tall - (one.y - top) [] OTHER -> Within(2, tall, one.y - top)
       inner == [g EXCEPT !.across = LayoutMax(deep, 0)]
-      size == LayoutShrunk(inner, box, edges, reach, wide)
+      \* A picture without a size of its own fills what its insets leave (https://drafts.csswg.org/css-position-3/#abspos-auto-size).
+      size == LayoutShrunk(inner, IF box.display = N("embedded") /\ ~ModeIsTurned(box) THEN [room |-> reach] @@ box ELSE box, edges, reach, wide)
       \* The end of an axis that the holder can scroll to without limit.
       Endless(axis) == IF isTop \/ box.v[N("position")] # N("absolute") \/ ~LayoutScrollsOn(holder.v, axis) THEN "none" ELSE IF axis = 1 /\ holder.v[N("direction")] = N("rtl") THEN "low" ELSE "high"
       Start(axis, first, last, base, used, before, after, static) ==
@@ -1834,8 +1837,9 @@ LayoutSized(s, doc, sizes, found) ==
             boxed == (IF LayoutValues(g, node)[N("display")] = N("none") THEN <<>> ELSE LayoutBoxesOf(inner, back, LayoutValues(g, back), mode, <<>>)) \o LayoutBoxes(inner, node, Absent)
         IN WebFold(LAMBDA acc, one : acc \o Rooted(one, IF one.v[N("-anchored")] THEN LayoutStood(inner, acc, box, <<0, 0, port[1], port[2]>>, <<0 - LayoutLimit, 0 - LayoutLimit, LayoutLimit, LayoutLimit>>, LayoutFlush) ELSE acc), before, boxed)
       corner == ModeRect(way, 0, 0, port[1], port[2])
-      \* A root that is positioned itself is placed in the initial containing block.
-      begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE LayoutRooted(inner, placed.frags, LayoutMoved(box, placed, port[1], port[2]).frags)
+      \* A root that is positioned itself is placed in the initial containing block, where one that floats goes to a side.
+      afloat == LayoutAlone(inner, boxes[1], port[1], port[2])
+      begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE IF box.flow = "float" THEN LayoutShift(afloat.frags, IF LayoutSideOf(box) = "right" THEN port[1] - afloat.w ELSE 0, 0) ELSE LayoutRooted(inner, placed.frags, LayoutMoved(box, placed, port[1], port[2]).frags)
       morphs == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE IF [node |-> root, pseudo |-> N("::view-transition")] \notin DOMAIN cx.known THEN <<>> ELSE MorphBoxes(inner, root, N("::view-transition"), mode)
       frags == LayoutShift(ModeFrags(way, WebFold(LAMBDA acc, one : acc \o Rooted(one, acc), WebFold(Topped, begun, tops), morphs)), 0 - corner[1], 0 - corner[2])
       first == frags[1]

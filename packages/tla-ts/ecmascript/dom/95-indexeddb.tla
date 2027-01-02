@@ -446,7 +446,7 @@ IDBRequest_get_readyState(s, this) == Ok(s, IF Slots(s, this).isDone THEN SV("do
 \* Places an operation, on a request that a cursor uses again or a new one.
 IdbPlaceRequest(s, tx, operation, request) ==
   IdbKick(SetSlots(s, tx, [queue |-> Append(Slots(s, tx).queue, [request |-> request] @@ operation)]), tx)
-IdbSubmit(s, source, tx, operation) == LET request == IdbNewRequest(s, "IDBRequest", source, tx) IN Ok(IdbPlaceRequest(request.s, tx, operation, request.v), request.v)
+IdbSubmit(s, source, tx, operation) == LET request == WebInHome(s, source, LAMBDA t : IdbNewRequest(t, "IDBRequest", source, tx)) IN Ok(IdbPlaceRequest(request.s, tx, operation, request.v), request.v)
 
 \* Connections (§4.4).
 IDBDatabase_get_name(s, this) == Ok(s, Str(Slots(s, this).key[2]))

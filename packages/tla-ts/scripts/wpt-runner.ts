@@ -6,8 +6,8 @@ import { parentPort, Worker } from "node:worker_threads";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import type { JsTlaSpec } from "../src/typescript/spec/compile";
-import { getLearnedSource } from "../src/typescript/spec/eval-code";
-import type { PageResource } from "../src/typescript/spec/page";
+import { type EvalKey, getLearnedSource } from "../src/typescript/spec/eval-code";
+import type { Page, PageResource } from "../src/typescript/spec/page";
 import { getScriptSteps } from "../src/typescript/spec/prepare";
 import { createWebRuntime } from "../src/typescript/spec/web-program";
 import {
@@ -17,7 +17,13 @@ import {
   stringToUnits,
   type Value,
 } from "../src/values";
-import { getPage, getMissingResource, getTestedObjects } from "./wpt-files";
+import {
+  getFolderResources,
+  getListedSources,
+  getMissingResource,
+  getPage,
+  getTestedObjects,
+} from "./wpt-files";
 import { type Subtest, getBatch, getBatched, getOwnMarkup } from "./wpt-reftests";
 import {
   getObservedId,
@@ -142,25 +148,54 @@ const getSiblingHandlers = (key: Value | undefined): Value[] => {
   );
 };
 
-const getObjectKey = (source: string) =>
+const getEvalKey = (key: EvalKey) =>
   createRecord([
     ["goal", "eval"],
-    ["source", stringToUnits(source)],
-    ["strict", true],
-    ["newTarget", true],
-    ["superProperty", false],
-    ["superCall", false],
-    ["privateNames", createSet([])],
+    ["source", stringToUnits(key.source)],
+    ["strict", key.isStrict],
+    ["newTarget", key.isInFunction],
+    ["superProperty", key.hasSuperProperty],
+    ["superCall", key.hasSuperCall],
+    ["privateNames", createSet(key.privateNames.map(stringToUnits))],
   ]);
+
+const getObjectKey = (source: string) =>
+  getEvalKey({
+    source,
+    isStrict: true,
+    isInFunction: true,
+    hasSuperProperty: false,
+    hasSuperCall: false,
+    privateNames: [],
+  });
+
+const getListedSiblings = (key: Value | undefined, listed: readonly string[]): Value[] => {
+  if (key === undefined || getSequenceElements(key) !== undefined) return [];
+  const learned = getLearnedSource(key);
+  return learned.kind === "eval" && listed.includes(learned.key.source)
+    ? listed
+        .filter((source) => source !== learned.key.source)
+        .map((source) => getEvalKey({ ...learned.key, source }))
+    : [];
+};
 
 const createRunner = () => {
   const runtime = createWebRuntime(ECMASCRIPT_DIRECTORY);
-  const addSources = (spec: JsTlaSpec, sources: (Value | undefined)[]): JsTlaSpec => ({
+  const addSources = (
+    spec: JsTlaSpec,
+    sources: (Value | undefined)[],
+    listed: readonly string[],
+  ): JsTlaSpec => ({
     ...spec,
     learnKeys: (keys) => {
-      const added = [...keys, ...keys.flatMap(getNextStamped), ...keys.flatMap(getSiblingHandlers)];
+      const added = [
+        ...keys,
+        ...keys.flatMap(getNextStamped),
+        ...keys.flatMap(getSiblingHandlers),
+        ...keys.flatMap((key) => getListedSiblings(key, listed)),
+      ];
       sources.push(...added);
-      return addSources(spec.learnKeys(added), sources);
+      return addSources(spec.learnKeys(added), sources, listed);
     },
   });
   const run = async (
@@ -173,7 +208,11 @@ const createRunner = () => {
       const spec = runtime.compilePage(page, REPORT_STEPS, "");
       const prints: string[] = [];
       const result = await check({
-        ...addSources(sources.length === 0 ? spec : spec.learnKeys(sources), sources),
+        ...addSources(
+          sources.length === 0 ? spec : spec.learnKeys(sources),
+          sources,
+          getListedSources(page),
+        ),
         onPrint: (text) => {
           prints.push(text);
         },
@@ -181,7 +220,7 @@ const createRunner = () => {
       const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
       if (printed === undefined || !printed.includes('type |-> "string"')) {
         const reason = `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`;
-        return await retry(id, learned, sources, reason);
+        return await retry(id, page, learned, sources, reason);
       }
       const report = JSON.parse(getPrintedText(printed));
       const observed = getObservedUrls(id);
@@ -197,6 +236,7 @@ const createRunner = () => {
   };
   const retry = async (
     id: string,
+    page: Page,
     learned: readonly PageResource[],
     sources: (Value | undefined)[],
     reason: string,
@@ -204,7 +244,7 @@ const createRunner = () => {
     const missing = getMissingResource(reason, id);
     return missing === undefined || learned.some((resource) => resource.url === missing.url)
       ? { kind: "stopped", id, reason }
-      : run(id, [...learned, missing], sources);
+      : run(id, [...learned, missing, ...getFolderResources(missing, page)], sources);
   };
   return (id: string) => {
     const isWritten = (getObservedMarkup(id) ?? getOwnMarkup(id)) !== undefined;

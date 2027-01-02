@@ -84,7 +84,7 @@ UserKeyUp(s, id, units) ==
 
 \* The element whose access key a key is (HTML §6.7), and what the key does: it focuses the element and clicks what isn't a text control.
 KeyAccessed(s, doc, name) ==
-  LET found == SelectSeq(WebDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
+  LET found == SelectSeq(WebIncludingDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
   IN IF found = <<>> THEN Null ELSE found[1]
 RowToggled(s, option) == SetSlots(s, option, [isSelected |-> ~WebFlag(s, option, "isSelected"), isSelectedDirty |-> TRUE])
 \* A press on a row of a list box picks it, and the page is told at the release. HTML leaves the gestures to the host.

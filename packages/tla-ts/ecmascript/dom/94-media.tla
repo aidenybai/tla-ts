@@ -1,12 +1,12 @@
 \* Media elements (HTML §4.8.11). What an audio or a video element holds is in its slot media: network, ready, the current source, error,
 \* paused, run (the number of its resource selection), file (a media file's data, or Absent), the start position, position (where playback
 \* was at the time since, which is Absent while nothing plays), played, tracks and texts (its audio, video and added text tracks), before
-\* (the node before the pointer of its source children), candidate, inband (the text tracks of its file), delays (the page whose load event waits for it, or 0), isHeld (whether a lazy poster waits for the viewport), fresh (its newly introduced cues).
+\* (the node before the pointer of its source children), candidate, inband (the text tracks of its file), feed (the MediaSource that it plays, or Null), limit (where the frames that it holds end), delays (the page whose load event waits for it, or 0), isHeld (whether a lazy poster waits for the viewport), fresh (its newly introduced cues).
 MediaStart ==
   [network |-> 0, ready |-> 0, source |-> <<>>, error |-> Null, isPaused |-> TRUE, run |-> 0, file |-> Absent, start |-> PosZero, position |-> PosZero, since |-> Absent, seek |-> 0,
    isSeeking |-> FALSE, rate |-> OneNum, defaultRate |-> OneNum, isPitched |-> TRUE, volume |-> OneNum, muted |-> Absent, canAutoplay |-> TRUE, hasPoster |-> TRUE, hasData |-> FALSE,
    promises |-> <<>>, provider |-> Null, before |-> Null, candidate |-> Null, isWaiting |-> FALSE, resume |-> Absent, played |-> <<>>, tick |-> 0, told |-> 0,
-   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE, isStream |-> FALSE]
+   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE, isStream |-> FALSE, feed |-> Null, limit |-> PosInf]
 MediaNames == {N("video"), N("audio")}
 MediaIs(s, node) == WebIsHtml(s, node, MediaNames)
 MediaOf(s, element) == WebSlotOr(s, element, "media", MediaStart)
@@ -39,12 +39,14 @@ MediaBound(m, time) == IF NumLess(time, PosZero) THEN PosZero ELSE IF NumLess(Me
 \* A stream plays at one speed, whatever the element says of others.
 MediaRate(m) == IF m.isStream THEN OneNum ELSE m.rate
 MediaPosition(s, m) ==
-  IF m.since = Absent THEN m.position ELSE MediaBound(m, NumAdd(m.position, NumDivide(NumMul(MediaRate(m), NumFromInt(WebState(s).time - m.since)), NumFromInt(1000))))
+  IF m.since = Absent THEN m.position ELSE MathMin2(m.limit, MediaBound(m, NumAdd(m.position, NumDivide(NumMul(MediaRate(m), NumFromInt(WebState(s).time - m.since)), NumFromInt(1000)))))
 MediaIsForward(m) == ~NumLess(MediaRate(m), PosZero)
+\* A MediaSource may still get more until its stream ends.
+MediaIsFull(s, m) == IF m.feed = Null THEN TRUE ELSE MseIsEnded(s, m.feed)
 MediaHasEnded(s, element) ==
   LET m == MediaOf(s, element)
       now == MediaPosition(s, m)
-  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ (m.isStream \/ ~WebHasAttr(s, element, N("loop"))) ELSE now = PosZero
+  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ MediaIsFull(s, m) /\ (m.isStream \/ ~WebHasAttr(s, element, N("loop"))) ELSE now = PosZero
 MediaIsPlaying(s, element) == LET m == MediaOf(s, element) IN ~m.isPaused /\ m.ready >= 3 /\ ~MediaHasEnded(s, element)
 MediaPlayed(list, from, to) ==
   LET low == MathMin2(from, to)
@@ -63,18 +65,18 @@ MediaSettle(s, element) ==
       isPlaying == MediaIsPlaying(s1, element) /\ MediaRate(m) # PosZero /\ ~m.isSeeking
       s2 == MediaPut(s1, element, [since |-> time])
       Within(place) == NumToSmallInt(MathMax2(OneNum, MathMin2(NumFromInt(251), MathCeil(NumAbs(NumDivide(NumMul(NumSubtract(place, now), NumFromInt(1000)), MediaRate(m)))))))
-      places == SelectSeq(<<IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero>> \o CueEdges(s, element), LAMBDA place : IF MediaIsForward(m) THEN NumLess(now, place) ELSE NumLess(place, now))
+      places == SelectSeq(<<IF MediaIsForward(m) THEN MathMin2(m.limit, MediaDuration(m)) ELSE PosZero>> \o CueEdges(s, element), LAMBDA place : IF MediaIsForward(m) THEN NumLess(now, place) ELSE NumLess(place, now))
       wait == WebFold(LAMBDA least, place : IntegerMin(least, Within(place) + 1), IF m.told + 250 > time THEN m.told + 250 - time ELSE 250, places)
       isExact == \E i \in DOMAIN places : Within(places[i]) = wait
   IN IF ~isPlaying THEN s1 ELSE WebAddTimer(s2, NumFromInt(IF isExact THEN wait + 1 ELSE wait), [kind |-> "media", element |-> element, step |-> "tick", tick |-> m.tick + 1]).s
 MediaTick(s, element) ==
   LET s1 == MediaSettle(s, element)
       m == MediaOf(s1, element)
-      isAtEnd == m.position = (IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero)
+      isAtEnd == m.position = (IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero) /\ MediaIsFull(s1, m)
       isDue == WebState(s).time - m.told >= 250
       s2 == IF isDue THEN MediaFire(MediaPut(s1, element, [told |-> WebState(s).time]), element, N("timeupdate")) ELSE s1
       s3 == MediaMarch(s2, element, TRUE)
-  IN IF isAtEnd THEN MediaReached(s3, element) ELSE s3
+  IN IF isAtEnd THEN MediaReached(s3, element) ELSE IF m.feed = Null THEN s3 ELSE MseLook(s3, element)
 \* What reaching an end of the timeline does (§4.8.11.8).
 MediaReached(s, element) ==
   LET m == MediaOf(s, element) IN
@@ -103,7 +105,7 @@ MediaSetReady(s, element, ready) ==
 MediaIsAllowed(s) == UserHasActed(s, s.realmId) \/ PolicyAllows(s, s.realmId, N("autoplay"))
 MediaOpen(s, element) ==
   LET m == MediaOf(s, element) IN
-  IF m.file = Absent \/ m.ready = 0 THEN s ELSE IF MediaIsPending(s, element) THEN MediaSetReady(s, element, IF m.ready < 2 THEN 2 ELSE m.ready)
+  IF m.file = Absent \/ m.ready = 0 THEN s ELSE IF m.feed # Null THEN MseLook(s, element) ELSE IF MediaIsPending(s, element) THEN MediaSetReady(s, element, IF m.ready < 2 THEN 2 ELSE m.ready)
   ELSE IF MediaHasEnded(s, element) THEN MediaSetReady(s, element, 2) ELSE MediaSetReady(s, element, 4)
 \* Takes down the poster, which starts the element's cues.
 MediaShow(s, element) == IF MediaOf(s, element).hasPoster THEN MediaMarch(MediaPut(s, element, [hasPoster |-> FALSE]), element, FALSE) ELSE s
@@ -128,7 +130,7 @@ MediaLoad(s, element) ==
       s6 == CueQuiet(IF MediaPosition(s, m) = PosZero THEN s5 ELSE MediaFire(s5, element, N("timeupdate")), element)
       s7 == IF m.network = 0 THEN s3 ELSE s6
       s8 == IF m.rate = m.defaultRate \/ m.isStream THEN s7 ELSE MediaFire(MediaPut(s7, element, [rate |-> m.defaultRate]), element, N("ratechange"))
-  IN MediaSelect(MediaPut(s8, element, [error |-> Null, canAutoplay |-> TRUE, resume |-> Absent, isChanging |-> FALSE]), element)
+  IN MediaSelect(MediaPut(MseDetach(s8, element), element, [error |-> Null, canAutoplay |-> TRUE, resume |-> Absent, isChanging |-> FALSE]), element)
 MediaForget(s, element) == MediaPut(s, element, [audio |-> <<>>, video |-> <<>>, inband |-> <<>>])
 \* The resource selection algorithm, which runs its second half as a microtask.
 MediaSelect(s, element) ==
@@ -176,11 +178,12 @@ MediaResumed(s, element) ==
 MediaFetch(s, element, input) ==
   LET m == MediaOf(s, element)
       isUrl == "type" \notin DOMAIN input
+      source == MseNamed(s, input)
       waiting == MediaPut(s, element, [resume |-> [input |-> input, isIdle |-> FALSE]])
       isIdle == WebLower(WebAttrOr(s, element, N("preload"), <<>>)) = N("none") /\ ~WebHasAttr(s, element, N("autoplay")) /\ m.isPaused /\ isUrl
       idle == MediaTask(MediaFire(MediaPut(s, element, [network |-> 1, resume |-> [input |-> input, isIdle |-> TRUE]]), element, N("suspend")), element, [step |-> "undelay"])
   IN IF MediaIsLazy(s, element) THEN MediaWatch(waiting, element)
-     ELSE IF isIdle THEN idle ELSE MediaGet(s, element, input)
+     ELSE IF source # Null THEN MseAttach(s, element, source) ELSE IF isIdle THEN idle ELSE MediaGet(s, element, input)
 MediaWatch(s, element) == IF WebPageOfNode(s, element) = 0 THEN s ELSE ViewLazy(s, element)
 \* Loads what waited for the viewport.
 MediaSeen(s, element) ==
@@ -206,7 +209,7 @@ MediaGet(s, element, input) ==
       told == IF got.ready - now > 350 THEN MediaTold(got.s, element, got.ready) ELSE got.s
   IN IF isUrl THEN WebAddTimer(told, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input), size |-> Len(got.bytes)] @@ file, entry |-> entry] @@ task).s
      ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero, size |-> Len(slots.bytes)] @@ own, entry |-> Absent] @@ task).s
-     ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSource")
+     ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSourceHandle")
 \* Tells a page every 350 ms that a file still comes (§4.8.11.5).
 MediaTold(s, element, until) == IF until - WebState(s).time <= 350 THEN s ELSE WebAddTimer(s, NumFromInt(350), [kind |-> "media", element |-> element, step |-> "told", run |-> MediaOf(s, element).run, until |-> until]).s
 \* The octets of a file from some octet on, whose server may give them in parts, as [s, bytes, r, ready, isShared], with Absent for ones that didn't come.
@@ -274,14 +277,16 @@ MediaTracks(s, element, kind, list) ==
 MediaSeek(s, element, place) ==
   LET m == MediaOf(s, element)
       s1 == MediaPut(MediaSettle(s, element), element, [hasPoster |-> FALSE])
-      to == MediaBound(m, place)
+      ranges == IF m.feed = Null THEN <<>> ELSE MseSeekable(s, m.feed)
+      to == IF m.feed = Null THEN MediaBound(m, place) ELSE MathMin2(MathMax2(place, ranges[1][1]), MseEnd(ranges))
       s2 == MediaFire(MediaPut(s1, element, [isSeeking |-> TRUE, seek |-> m.seek + 1, position |-> to, since |-> Absent]), element, N("seeking"))
-  IN IF m.isStream THEN s ELSE IF m.ready = 0 THEN s1 ELSE MediaTask(MediaSettle(s2, element), element, [step |-> "sought", seek |-> m.seek + 1])
+  IN IF m.isStream THEN s ELSE IF m.ready = 0 \/ (m.feed # Null /\ ranges = <<>>) THEN s1
+     ELSE MediaTask(MediaSettle(s2, element), element, [step |-> IF m.feed = Null THEN "sought" ELSE "look", seek |-> m.seek + 1])
 MediaSought(s, element) ==
   LET s1 == MediaMarch(MediaPut(s, element, [isSeeking |-> FALSE]), element, FALSE)
       s2 == MediaFire(MediaFire(s1, element, N("timeupdate")), element, N("seeked"))
       m == MediaOf(s1, element)
-      isAtEnd == m.position = MediaDuration(m) /\ MediaIsForward(m)
+      isAtEnd == m.position = MediaDuration(m) /\ MediaIsForward(m) /\ MediaIsFull(s1, m)
   IN IF isAtEnd THEN MediaReached(s2, element) ELSE MediaSettle(MediaOpen(s2, element), element)
 MediaPlay(s, element) ==
   LET s1 == IF MediaOf(s, element).network = 0 THEN MediaSelect(s, element) ELSE s
@@ -306,7 +311,7 @@ MediaEnded(s, element) ==
 MediaFailure(s, task) ==
   LET element == task.element
       error == WebAlloc(s, "MediaError", [code |-> 4])
-      s1 == MediaPut(MediaForget(error.s, element), element, [error |-> error.v, network |-> 3, hasPoster |-> TRUE])
+      s1 == MediaPut(MediaForget(MseDetach(error.s, element), element), element, [error |-> error.v, network |-> 3, hasPoster |-> TRUE])
   IN MediaDelays(MediaReject(WebFire(s1, element, N("error")).s, task.promises, "NotSupportedError"), element, FALSE)
 MediaRunTask(s, task) ==
   LET element == task.element
@@ -320,7 +325,9 @@ MediaRunTask(s, task) ==
        [] task.step = "whole" -> WebFire(MediaPut(s, element, [network |-> 1]), element, N("suspend")).s
        [] task.step = "failed" -> MediaFailure(s, task)
        [] task.step = "tick" -> IF m.tick # task.tick THEN s ELSE MediaTick(s, element)
-       [] task.step = "sought" -> IF m.seek # task.seek THEN s ELSE MediaSought(s, element)
+       [] task.step = "sought" -> IF m.seek # task.seek \/ ~m.isSeeking THEN s ELSE MediaSought(s, element)
+       [] task.step = "look" -> IF m.feed = Null THEN s ELSE MseLook(s, element)
+       [] task.step = "broken" -> MseBroke(s, element, task.code)
        [] task.step = "ended" -> MediaEnded(s, element)
        [] task.step = "stream" -> CapturePlayed(s, element)
        [] task.step = "capture" -> CaptureFollow(s, element)
@@ -425,8 +432,8 @@ HTMLMediaElement_get_preservesPitch(s, this) == Ok(s, Bool(MediaOf(s, this).isPi
 HTMLMediaElement_set_preservesPitch(s, this, v) == Ok(MediaPut(s, this, [isPitched |-> v = True]), Undefined)
 MediaRanges(s, ranges) == LET made == WebAlloc(s, "TimeRanges", [ranges |-> ranges]) IN Ok(made.s, made.v)
 MediaWhole(s, this) == LET m == MediaOf(s, this) IN MediaRanges(s, IF m.file = Absent \/ m.ready = 0 \/ m.isStream THEN <<>> ELSE <<<<PosZero, m.file.duration>>>>)
-HTMLMediaElement_get_buffered(s, this) == MediaWhole(s, this)
-HTMLMediaElement_get_seekable(s, this) == MediaWhole(s, this)
+HTMLMediaElement_get_buffered(s, this) == LET feed == MediaOf(s, this).feed IN IF feed = Null THEN MediaWhole(s, this) ELSE MediaRanges(s, MsePlayable(s, feed))
+HTMLMediaElement_get_seekable(s, this) == LET feed == MediaOf(s, this).feed IN IF feed = Null THEN MediaWhole(s, this) ELSE MediaRanges(s, MseSeekable(s, feed))
 HTMLMediaElement_get_played(s, this) ==
   LET m == MediaOf(s, this)
       now == MediaPosition(s, m)
@@ -466,16 +473,18 @@ TimeRanges_end(s, this, a) == MediaRangeAt(s, this, a[1], 2)
 
 \* Audio and video tracks (§4.8.11.10).
 MediaTrackById(s, list, id) == LET found == SelectSeq(list, LAMBDA track : O(s, track).slots.id = id.value) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
-AudioTrackList_count(s, this) == Len(MediaOf(s, O(s, this).slots.media).audio)
-AudioTrackList_at(s, this, i) == Ok(s, MediaOf(s, O(s, this).slots.media).audio[i + 1])
+\* The tracks that a list shows, which are those of a SourceBuffer or of an element.
+MediaListed(s, this, kind) == LET buffer == WebSlotOr(s, this, "feed", Null) IN IF buffer = Null THEN MediaOf(s, O(s, this).slots.media)[kind] ELSE O(s, buffer).slots[kind]
+AudioTrackList_count(s, this) == Len(MediaListed(s, this, "audio"))
+AudioTrackList_at(s, this, i) == Ok(s, MediaListed(s, this, "audio")[i + 1])
 AudioTrackList_get_length(s, this) == Ok(s, IntV(AudioTrackList_count(s, this)))
-AudioTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaOf(s, O(s, this).slots.media).audio, a[1])
-VideoTrackList_count(s, this) == Len(MediaOf(s, O(s, this).slots.media).video)
-VideoTrackList_at(s, this, i) == Ok(s, MediaOf(s, O(s, this).slots.media).video[i + 1])
+AudioTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaListed(s, this, "audio"), a[1])
+VideoTrackList_count(s, this) == Len(MediaListed(s, this, "video"))
+VideoTrackList_at(s, this, i) == Ok(s, MediaListed(s, this, "video")[i + 1])
 VideoTrackList_get_length(s, this) == Ok(s, IntV(VideoTrackList_count(s, this)))
-VideoTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaOf(s, O(s, this).slots.media).video, a[1])
+VideoTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaListed(s, this, "video"), a[1])
 VideoTrackList_get_selectedIndex(s, this) ==
-  LET list == MediaOf(s, O(s, this).slots.media).video
+  LET list == MediaListed(s, this, "video")
       on == {i \in DOMAIN list : O(s, list[i]).slots.isOn}
   IN Ok(s, IntV(IF on = {} THEN -1 ELSE (CHOOSE i \in on : TRUE) - 1))
 AudioTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
@@ -487,7 +496,7 @@ MediaTrackChanged(s, media, list) == MediaIn(list.s, media, LAMBDA t : MediaTask
 AudioTrack_set_enabled(s, this, v) ==
   LET slots == O(s, this).slots
       s1 == SetSlots(s, this, [isOn |-> v = True])
-  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), slots.media), Undefined)
+  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE MseTrackChanged(CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), slots.media), this), Undefined)
 VideoTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
 VideoTrack_get_kind(s, this) == Ok(s, Str(O(s, this).slots.kind))
 VideoTrack_get_label(s, this) == Ok(s, Str(O(s, this).slots.label))
@@ -499,5 +508,5 @@ VideoTrack_set_selected(s, this, v) ==
       isIn == this \in Range(list)
       others == IF v = True /\ isIn THEN WebFold(LAMBDA t, track : SetSlots(t, track, [isOn |-> FALSE]), s, list) ELSE s
       s1 == SetSlots(others, this, [isOn |-> v = True])
-  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), slots.media), Undefined)
+  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE MseTrackChanged(CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), slots.media), this), Undefined)
 TrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)

@@ -77,7 +77,7 @@ Blob_slice(s, this, a) ==
   LET bytes == Slots(s, this).bytes
       from == BlobAt(a[1], Len(bytes), 0)
       to == BlobAt(a[2], Len(bytes), Len(bytes))
-      made == BlobMake(s, IF to > from THEN SubSeq(bytes, from + 1, to) ELSE <<>>, IF a[3] = Absent THEN <<>> ELSE BlobType(a[3].value))
+      made == WebInHome(s, this, LAMBDA t : BlobMake(t, IF to > from THEN SubSeq(bytes, from + 1, to) ELSE <<>>, IF a[3] = Absent THEN <<>> ELSE BlobType(a[3].value)))
       disk == WebSlotOr(s, this, "disk", Absent)
   IN Ok(IF disk = Absent THEN made.s ELSE SetSlots(made.s, made.v, [disk |-> disk]), made.v)
 \* A byte stream of some octets, which its first pull gives as one chunk.
@@ -96,9 +96,10 @@ Blob_textStream(s, this, a) ==
   IN Ok(StreamHandled(piped.s, piped.v), transform.readable)
 \* A promise that a later task fulfills with what some octets package as.
 BlobRead(s, this, kind) ==
-  LET promise == StreamNewPromise(s)
-      task == [kind |-> "blob", promise |-> promise.v, blob |-> this, as |-> kind, bytes |-> Slots(s, this).bytes]
-  IN Ok(WebAddTimer(promise.s, PosZero, task).s, promise.v)
+  WebInHome(s, this, LAMBDA t :
+    LET promise == StreamNewPromise(t)
+        task == [kind |-> "blob", promise |-> promise.v, blob |-> this, as |-> kind, bytes |-> Slots(s, this).bytes]
+    IN Ok(WebAddTimer(promise.s, PosZero, task).s, promise.v))
 WebRunBlob(s, task) ==
   LET made == BlobPackage(s, task.bytes, task.as, <<>>, Absent)
       fault == FsFault(s, task.blob)

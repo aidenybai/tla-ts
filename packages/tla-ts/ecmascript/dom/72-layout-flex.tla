@@ -351,7 +351,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
         IN [across |-> <<begin + low + row.by, begin + low + Line(i) + row.by + row.grow>>, boxes |-> done.boxes[i]]
       begunAt == IF isRow THEN x ELSE y
       decor == IF ~GapsShow(box) \/ sized = <<>> THEN <<>> ELSE [decor |-> GapsKept(strips.strip, GapsOfFlex(box, m, [i \in DOMAIN sized |-> LineAt(i)] \o <<>>, <<begunAt, begunAt + size + (IF isRow THEN 0 ELSE grown)>>))]
-  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>) @@ decor
+  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>) @@ decor @@ [flexed |-> [i \in DOMAIN sized |-> [k \in DOMAIN sized[i] |-> sized[i][k].box.node] \o <<>>] \o <<>>]
 FlexIsWrapping(box) == LayoutIsFlex(box) /\ box.v[N("flex-direction")] \in {N("column"), N("column-reverse")} /\ box.v[N("flex-wrap")] # N("nowrap")
 \* The least height of a column that wraps, which is that of its tallest item (§9.9.1).
 FlexLeast(g, box, w) ==
