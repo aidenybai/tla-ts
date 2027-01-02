@@ -15,8 +15,8 @@ import {
   canNodeRead,
   findEarlyError,
   findSuspiciousModules,
-  getNodeKind,
   isScriptFile,
+  type NodeKind,
   USUALLY_READ_CODES,
 } from "./early-errors";
 import { getParseErrors, isMisread, readJavaScript } from "./spec/javascript-syntax";
@@ -2156,7 +2156,7 @@ const createUnreadError = (error: ts.Diagnostic) =>
 const hasNoDuplicateName = () => false;
 
 interface NodeReadOptions {
-  isScript: boolean;
+  kind: NodeKind;
   original?: ts.SourceFile;
   hasDuplicateName?: () => boolean;
 }
@@ -2164,10 +2164,10 @@ interface NodeReadOptions {
 /** Throws if Node reads a file neither as it's written nor as tsc compiles it. */
 const checkNodeReads = (file: ts.SourceFile, options: NodeReadOptions) => {
   const hasDuplicateName = options.hasDuplicateName ?? hasNoDuplicateName;
-  const error = findEarlyError(file, options.isScript, hasDuplicateName);
+  const error = findEarlyError(file, options.kind, hasDuplicateName);
   const parseErrors = isJavaScriptFile(file.fileName) ? [] : (getParseErrors(file) ?? []);
   if (error === undefined && parseErrors.length === 0) return;
-  const isRead = canNodeRead(file, parseErrors, hasDuplicateName);
+  const isRead = canNodeRead(file, options.kind, parseErrors, hasDuplicateName);
   if (isRead === true) return;
   const reported = getReportedErrors(options.original ?? file)[0] ?? parseErrors[0];
   throw reported === undefined && error !== undefined
@@ -2180,7 +2180,7 @@ const checkNodeReads = (file: ts.SourceFile, options: NodeReadOptions) => {
 /** Reads a CommonJS file as Node does, and throws where Node can't read it. */
 export const readCommonJsFile = (file: ts.SourceFile) => {
   const read = readNodeNames(file, { isScript: true });
-  checkNodeReads(read, { isScript: true, original: file });
+  checkNodeReads(read, { kind: "commonjs", original: file });
   return read;
 };
 
@@ -2191,7 +2191,7 @@ export const checkModulesRead = (modules: readonly ts.SourceFile[]) => {
     ...modules.filter((module) => !isJavaScript(module)),
     ...findSuspiciousModules(modules.filter(isJavaScript)),
   ];
-  for (const module of suspicious) checkNodeReads(module, { isScript: false });
+  for (const module of suspicious) checkNodeReads(module, { kind: "module" });
 };
 
 const DUPLICATE_NAME_CODES = new Set([2300, 2323, 2440, 2451, 2484]);
@@ -2671,11 +2671,8 @@ export const createProofProgram = (
     ? createProgram(options.source, path, library, system, { isReadingNodeNames: true })
     : program;
   for (const file of renamed.ownFiles) {
-    const isScript =
-      getNodeKind(file.fileName) === "commonjs" ||
-      (getNodeKind(file.fileName) === "open" && !ts.isExternalModule(file));
     checkNodeReads(file, {
-      isScript,
+      kind: getDeclaredFormat(system, system.resolvePath(file.fileName)) ?? "open",
       original: originals.get(file.fileName),
       hasDuplicateName: () => renamed.hasDuplicateName(file),
     });

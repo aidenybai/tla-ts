@@ -343,6 +343,117 @@ describe("prove refuses a program that doesn't parse", () => {
       : expect(proof).rejects.toThrow(message));
   });
 
+  const getWithSide = (side: string, text: string, packages: Record<string, string>) =>
+    getProof(
+      `import { TLA } from "tla";\nimport ".${side}";\n${CONTRACT}`,
+      new Map([
+        [side, `${text}\n`],
+        ["/inner/held.ts", "export type Held = number;\n"],
+        ...Object.entries(packages),
+      ]),
+    );
+  const TYPELESS = "{}";
+  const MODULE = '{"type":"module"}';
+  const COMMON_JS = '{"type":"commonjs"}';
+
+  it.each([
+    ["a legacy octal", "js", "globalThis.noted = 010;"],
+    ["a variable named arguments", "js", "var arguments = 1;"],
+    ["a variable named arguments", "ts", "var arguments = 1;"],
+    ["a variable named await", "js", "var await = 1;"],
+    ["a variable named await", "ts", "var await = 1;"],
+    ["a variable named static", "js", "var static = 1;"],
+    ["a variable named static", "ts", "var static = 1;"],
+    ["a parameter named twice", "js", "function both(one, one) { return one; }"],
+    ["a parameter named twice", "ts", "function both(one, one) { return one; }"],
+    ["a return outside a function", "js", "return;"],
+  ])(
+    "refuses %s in a .%s file only where the nearest package.json makes it a module",
+    async (_title, extension, text) => {
+      const side = `/inner/side.${extension}`;
+      const getWith = (packages: Record<string, string>) => getWithSide(side, text, packages);
+      const inner = "/inner/package.json";
+      await expect(getWith({ "/package.json": MODULE })).rejects.toThrow(`${side}:1:`);
+      await expect(getWith({ "/package.json": TYPELESS, [inner]: MODULE })).rejects.toThrow(
+        `${side}:1:`,
+      );
+      await expect(getWith({})).resolves.toBeDefined();
+      await expect(getWith({ "/package.json": TYPELESS })).resolves.toBeDefined();
+      await expect(getWith({ "/package.json": COMMON_JS })).resolves.toBeDefined();
+      await expect(getWith({ "/package.json": MODULE, [inner]: TYPELESS })).resolves.toBeDefined();
+    },
+  );
+
+  it.each([
+    ["a return outside a function", "ts", "return;", TYPELESS],
+    ["a return outside a function", "ts", "return;", COMMON_JS],
+    [
+      "a strict name beside an import of a type",
+      "ts",
+      'import type { Held } from "./held.ts";\nvar arguments = 1;',
+      COMMON_JS,
+    ],
+    ["an export in a CommonJS file", "js", "export const noted = 1;", COMMON_JS],
+    ["a variable named exports in a CommonJS file", "js", "const exports = 1;", COMMON_JS],
+  ])("refuses %s (.%s)", async (_title, extension, text, manifest) => {
+    await expect(
+      getWithSide(`/inner/side.${extension}`, text, { "/package.json": manifest }),
+    ).rejects.toThrow("SyntaxError: ");
+  });
+
+  it("proves a program whose CommonJS package has an export in a .ts file, which tsc compiles", async () => {
+    await expect(
+      getWithSide("/inner/side.ts", "export const noted = 1;", { "/package.json": COMMON_JS }),
+    ).resolves.toBeDefined();
+  });
+
+  const runWithSetup = (setup: string, part: string, declaration = "") => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-large-module-"));
+    writeFileSync(join(directory, "setup.cjs"), setup);
+    writeFileSync(
+      join(directory, "part.mjs"),
+      `${"// padding\n".repeat(7000)}${part}export const bump = (by) => by + 1;\n`,
+    );
+    writeFileSync(join(directory, "part.d.mts"), "export const bump: (by: number) => number;\n");
+    writeFileSync(
+      join(directory, "main.ts"),
+      `import { TLA } from "tla";\nimport { bump } from "./part.mjs";\n${declaration}export const run = (step: number): any => bump(1);\nTLA.contract(run, ({ exit }) => exit.ok && exit.value === 2);\n`,
+    );
+    const result = runTlapmIn(directory, ["--threads", "1", "main.ts"], {
+      NODE_OPTIONS: `--require ${join(directory, "setup.cjs")}`,
+    });
+    rmSync(directory, { recursive: true });
+    return result.stdout + result.stderr;
+  };
+  const TWICE = "const last = 1; const last = 2;\n";
+  const MISREAD_TYPE = "type Kept<in in> = 1;\n";
+  const PARTS: [string, string, RegExp][] = [
+    ["proves", "", /All 1 obligation proved/],
+    [
+      "refuses",
+      TWICE,
+      /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last' has already been declared/,
+    ],
+  ];
+
+  it.each(
+    [
+      ["before the check", 'console.log("loaded");'],
+      ["as it exits", 'process.on("exit", () => console.log("ended"));'],
+      ["as it exits with an error", 'process.on("exit", () => { process.exitCode = 1; });'],
+    ].flatMap((setup) =>
+      PARTS.map((part): [string, string, string, string, RegExp] => [
+        part[0],
+        setup[0],
+        setup[1],
+        part[1],
+        part[2],
+      ]),
+    ),
+  )("%s a program where a preloaded module prints %s", (_verb, _when, setup, part, expected) => {
+    expect(runWithSetup(setup, part, MISREAD_TYPE)).toMatch(expected);
+  });
+
   it.each([
     ["proves", "", /All 1 obligation proved/],
     [
@@ -353,25 +464,8 @@ describe("prove refuses a program that doesn't parse", () => {
   ])(
     "%s a program with a large module where Node's parser can't start",
     (_verb, code, expected) => {
-      const directory = mkdtempSync(join(tmpdir(), "tla-ts-large-module-"));
-      writeFileSync(
-        join(directory, "setup.cjs"),
-        'if (process.execArgv.includes("--experimental-vm-modules")) process.exit(1);',
-      );
-      writeFileSync(
-        join(directory, "part.mjs"),
-        `${"// padding\n".repeat(7000)}${code}export const bump = (by) => by + 1;\n`,
-      );
-      writeFileSync(join(directory, "part.d.mts"), "export const bump: (by: number) => number;\n");
-      writeFileSync(
-        join(directory, "main.ts"),
-        'import { TLA } from "tla";\nimport { bump } from "./part.mjs";\nexport const run = (step: number): any => bump(1);\nTLA.contract(run, ({ exit }) => exit.ok && exit.value === 2);\n',
-      );
-      const result = runTlapmIn(directory, ["--threads", "1", "main.ts"], {
-        NODE_OPTIONS: `--require ${join(directory, "setup.cjs")}`,
-      });
-      rmSync(directory, { recursive: true });
-      expect(result.stdout + result.stderr).toMatch(expected);
+      const setup = 'if (process.execArgv.includes("--experimental-vm-modules")) process.exit(1);';
+      expect(runWithSetup(setup, code)).toMatch(expected);
     },
   );
 });
