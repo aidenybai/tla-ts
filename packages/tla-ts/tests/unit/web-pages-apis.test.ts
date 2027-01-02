@@ -81,6 +81,7 @@ worker.onmessage = () => {
 it("counts the timers of a page whose functions aren't all written in scripts", async () => {
   expect(
     await checkPage(`<script>
+setTimeout(() => {}, 1);
 new Promise((done) => setTimeout(done, 5));
 setTimeout(() => {}, 5);
 </script>`),
