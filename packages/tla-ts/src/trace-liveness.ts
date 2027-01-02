@@ -1,7 +1,5 @@
-import { isSameState } from "./fingerprints";
 import { evaluateLive, type LiveAtoms } from "./liveness";
 import type { LiveExpression, Solution } from "./tableau";
-import type { Value } from "./values";
 
 const IS_NOT_COMPLETE = false;
 const IS_COMPLETE = true;
@@ -488,13 +486,14 @@ const findLasso = (solution: Solution, initial: GraphNode[]): TraceLasso | undef
   return undefined;
 };
 
-export const findTraceLasso = (
-  trace: Value[][],
-  getStateFingerprint: (state: Value[]) => bigint,
+export const findTraceLasso = <State>(
+  trace: State[],
+  getStateFingerprint: (state: State) => bigint,
+  isSame: (left: State, right: State) => boolean,
   solutions: Solution[],
-  atoms: LiveAtoms<Value[]>,
+  atoms: LiveAtoms<State>,
   isShared: boolean,
-  fingerprintView: ((state: Value[]) => void) | undefined,
+  fingerprintView: ((state: State) => void) | undefined,
 ): TraceLasso | undefined => {
   const stateCache = new Map<LiveExpression, boolean>();
   const holds = (check: LiveExpression, position: number, next: number | undefined) => {
@@ -520,7 +519,7 @@ export const findTraceLasso = (
     if (!isShared) return fingerprint;
     const first = firstStates.get(fingerprint) ?? position;
     firstStates.set(fingerprint, first);
-    if (isSameState(trace[first], trace[position])) statePositions[position] = first;
+    if (isSame(trace[first], trace[position])) statePositions[position] = first;
     if (position === 0) return fingerprint;
     const key = statePositions[position - 1] * trace.length + statePositions[position];
     stepPositions[position] = firstSteps.get(key) ?? position;

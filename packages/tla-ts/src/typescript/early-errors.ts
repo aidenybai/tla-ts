@@ -140,7 +140,7 @@ export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
   VM_ACCEPTED_SCRIPTS.add(sourceFile);
 };
 
-// Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
+// Bun's vm parses with JavaScriptCore, so under Bun the port of V8's parser does, and a Node on the path only where a file nests too deep for it.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
   const vm = host?.getBuiltinModule?.("node:vm");
@@ -155,6 +155,13 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
       if (!isErrorNamed(error, "SyntaxError")) throw error;
       const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
       return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
+    }
+  }
+  if (isBun) {
+    try {
+      return { error: getV8SyntaxError(sourceFile.text, { isModule: !isScript }) };
+    } catch (error) {
+      if (!isStackOverflow(error)) throw error;
     }
   }
   const run = host
@@ -257,6 +264,7 @@ export const getNodeParses = (
   parser: ReturnType<typeof createModulesParser>,
 ) => {
   const host = globalThis.process;
+  const isBun = host?.versions.bun !== undefined;
   const modules: ts.SourceFile[] = [];
   const portedAccepted = new Set<ts.SourceFile>();
   for (let index = 0; index < sourceFiles.length; index++) {
@@ -265,7 +273,7 @@ export const getNodeParses = (
     const text = sourceFile.text;
     if (acceptedModuleTextCache.has(text)) {
       portedAccepted.add(sourceFile);
-    } else if (text.length <= PORTED_PARSE_MAX_LENGTH && !hasPortedEarlyError(text)) {
+    } else if ((isBun || text.length <= PORTED_PARSE_MAX_LENGTH) && !hasPortedEarlyError(text)) {
       rememberAcceptedModuleText(text);
       portedAccepted.add(sourceFile);
     } else {
@@ -274,7 +282,10 @@ export const getNodeParses = (
   }
   const texts = modules.map((module) => module.text);
   const run =
-    parser !== undefined || host?.getBuiltinModule?.("node:vm") === undefined || texts.length === 0
+    parser !== undefined ||
+    isBun ||
+    host?.getBuiltinModule?.("node:vm") === undefined ||
+    texts.length === 0
       ? undefined
       : host
           .getBuiltinModule("node:child_process")
@@ -473,21 +484,41 @@ const compileCommonJs = (vm: typeof import("node:vm"), fileName: string, code: s
   }
 };
 
-const getCommonJsError = (fileName: string, code: string) => {
+const COMMON_JS_START = `(function (${COMMON_JS_PARAMETERS.join(", ")}) { `;
+
+const getPortedCommonJsError = (fileName: string, code: string) =>
+  getPortedParse(
+    ts.createSourceFile(
+      fileName,
+      `${COMMON_JS_START}${code.replace(/^#!.*/, "")}\n});`,
+      ts.ScriptTarget.ESNext,
+      false,
+    ),
+    IS_NOT_MODULE,
+  ).error;
+
+const getNodeVm = () => {
   const host = globalThis.process;
-  const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
-  if (vm === undefined) {
-    const wrapped = `(function (${COMMON_JS_PARAMETERS.join(", ")}) { ${code.replace(/^#!.*/, "")}\n});`;
-    const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext, false);
-    return getPortedParse(sourceFile, IS_NOT_MODULE).error?.message;
-  }
-  return compileCommonJs(vm, fileName, code)?.message;
+  return host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
 };
 
-export const getCommonJsErrorSource = (fileName: string, code: string) =>
-  compileCommonJs(process.getBuiltinModule("node:vm"), fileName, code)?.stack?.split(
-    "\n    at ",
-  )[0];
+const getCommonJsError = (fileName: string, code: string) => {
+  const vm = getNodeVm();
+  return vm === undefined
+    ? getPortedCommonJsError(fileName, code)?.message
+    : compileCommonJs(vm, fileName, code)?.message;
+};
+
+export const getCommonJsErrorSource = (fileName: string, code: string) => {
+  const vm = getNodeVm();
+  if (vm !== undefined) return compileCommonJs(vm, fileName, code)?.stack?.split("\n    at ")[0];
+  const error = getPortedCommonJsError(fileName, code);
+  if (error?.arrow === undefined) return undefined;
+  const lines = error.arrow
+    .split("\n")
+    .map((line) => line.slice(error.line === 1 ? COMMON_JS_START.length : 0));
+  return `${fileName}:${error.line}\n${lines.join("\n")}\n\nSyntaxError: ${error.message}`;
+};
 
 export const containsModuleSyntax = (fileName: string, code: string) => {
   const message = getCommonJsError(fileName, code);

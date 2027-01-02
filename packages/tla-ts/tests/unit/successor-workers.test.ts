@@ -176,7 +176,7 @@ const getRoundTrip = (states: Value[][], base?: ObjectBase, readBase?: ObjectBas
   const encoder = createStateEncoder();
   const isEncoded = states.every((state) => encoder.encode(state, base));
   const objectLists: object[][] = [];
-  const read = createStateDecoder(states[0].length)(encoder.finish(), readBase, objectLists);
+  const read = createStateDecoder(states[0].length).decode(encoder.finish(), readBase, objectLists);
   return { isEncoded, states: read, objects: encoder.getObjects(), objectLists };
 };
 
@@ -396,7 +396,7 @@ describe("a worker's states", () => {
       addTableObjects(searchTable, encoder.getObjects());
       const encoded = encoder.finish();
       const objectLists: object[][] = [];
-      const copy = createStateDecoder(state.length)(encoded, workerTable, objectLists)[0];
+      const copy = createStateDecoder(state.length).decode(encoded, workerTable, objectLists)[0];
       addTableObjects(workerTable, objectLists[0] ?? []);
       return { copy, words: encoded.words.length };
     });
@@ -413,6 +413,43 @@ describe("a worker's states", () => {
       true,
       searchTable.objects.length,
     ]);
+  });
+
+  it("written into one message by one encoder read back alone, past a state that can't be written", () => {
+    const encoder = createStateEncoder();
+    const searchTable = createObjectTable(0);
+    const workerTable = createObjectTable(0);
+    const first = createParent();
+    const second = [first[2], createTuple([first[0], "changed"]), first[1]];
+    const unwritten = [first[0], createTuple(["lost", 0.5]), first[2]];
+    const write = (states: Value[][]) => {
+      const starts = states.map((state) => {
+        const start = encoder.getLength();
+        if (!encoder.encode(state, searchTable)) return -1;
+        addTableObjects(searchTable, encoder.getObjects());
+        return start;
+      });
+      return { encoded: encoder.finish(), starts };
+    };
+    const decoder = createStateDecoder(first.length);
+    const read = (message: ReturnType<typeof write>) =>
+      message.starts.map((start) => {
+        if (start === -1) return undefined;
+        const objectLists: object[][] = [];
+        const state = decoder.decodeAt(message.encoded, workerTable, start, objectLists);
+        addTableObjects(workerTable, objectLists[0]);
+        return state;
+      });
+    const messages = [write([first, unwritten, second]), write([second, first])];
+    const states = messages.map(read);
+    expect(states.map((list) => list.map((state) => state?.map(describeValue)))).toEqual([
+      [first.map(describeValue), undefined, second.map(describeValue)],
+      [second.map(describeValue), first.map(describeValue)],
+    ]);
+    expect(states[1][0]?.[0]).toBe(states[0][0]?.[2]);
+    expect(decoder.decodeAt(messages[1].encoded, workerTable, messages[1].starts[1])[0]).toBe(
+      states[0][0]?.[0],
+    );
   });
 
   it("written against seeds and a table of later objects are the words one table of all of them writes, across an epoch", () => {
@@ -556,7 +593,7 @@ describe("a worker's states", () => {
     ];
     const encoder = createStateEncoder();
     const kept = encoder.encodeEach(values);
-    const read = createStateDecoder(kept.length)(encoder.finish())[0];
+    const read = createStateDecoder(kept.length).decode(encoder.finish())[0];
     const set = read[1];
     const isShared = (value: Value) =>
       typeof set === "object" && set.kind === "Set" && set.elements.includes(value);
@@ -1045,7 +1082,7 @@ describe("a worker's program", () => {
       searchValue !== undefined &&
         encoder.encode([searchValue], createObjectTable(0, encoded.seeds)),
     ).toBe(true);
-    const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds))[0];
+    const read = createStateDecoder(1).decode(encoder.finish(), createObjectTable(0, seeds))[0];
     expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
   });
 
@@ -1216,7 +1253,7 @@ const expandOnWorkerValues = async (
   if (!encoder.encode(state, createObjectTable(0, encoded.seeds))) {
     throw new Error("grid.ts writes its initial state");
   }
-  const workerState = createStateDecoder(state.length)(
+  const workerState = createStateDecoder(state.length).decode(
     encoder.finish(),
     createObjectTable(0, seeds),
   )[0];
@@ -1352,7 +1389,8 @@ const expandGridState = async (
   channel.port1.postMessage({
     first: 0,
     epoch: 0,
-    states: [encoder.finish()],
+    states: encoder.finish(),
+    starts: [0],
     levels: [1],
     strings: [],
     flags: getValueFlags(),
@@ -1384,19 +1422,23 @@ const expandGridState = async (
     },
     search.spec.scope,
   );
-  const decode = createStateDecoder(environment.variables.length);
+  const decoder = createStateDecoder(environment.variables.length);
+  const encoded = result?.successors;
   return {
     status,
     withheld: message?.kind === "withheld" ? message.definition : undefined,
     index: result?.index,
     events: result?.events,
-    successors: result?.successors?.map(
-      (encoded, position) =>
-        encoded !== undefined &&
-        decode(encoded, table)[0].every((value, variable) =>
-          valuesEqual(value, expected[position][variable]),
-        ),
-    ),
+    successors:
+      encoded &&
+      Array.from(
+        result?.starts ?? [],
+        (start, position) =>
+          start !== -1 &&
+          decoder
+            .decodeAt(encoded, table, start)
+            .every((value, variable) => valuesEqual(value, expected[position][variable])),
+      ),
     expected: expected.length,
   };
 };
@@ -1681,7 +1723,8 @@ export const isIntact = () => !isBroken;
         index,
         epoch: 0,
         expansionTime: 1,
-        successors: [],
+        successors: createStateEncoder().finish(),
+        starts: new Int32Array(0),
         hashes: undefined,
         fingerprints: undefined,
         actions: [],
@@ -1721,7 +1764,8 @@ export const isIntact = () => !isBroken;
       index,
       epoch: 0,
       expansionTime: 1,
-      successors: [],
+      successors: createStateEncoder().finish(),
+      starts: new Int32Array(0),
       hashes: undefined,
       fingerprints: undefined,
       actions: [],

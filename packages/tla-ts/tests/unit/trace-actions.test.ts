@@ -212,3 +212,33 @@ it.each([
     expect(result.failure?.traceFailure?.message).toContain("The second argument of \\div is 0.");
   },
 );
+
+it.each([
+  ["Skip \\/ First \\/ Second", "First"],
+  ["Skip \\/ Second \\/ First", "Second"],
+  ["Skip \\/ (\\E n \\in {1, 2} : Either(n)) \\/ First", "Either"],
+])(
+  "labels the violating step of %s with %s, the first action that takes it",
+  async (next, name) => {
+    const result = await check({
+      source: `---- MODULE M ----
+EXTENDS Naturals
+VARIABLES x
+Init == x = 0
+Skip == x > 5 /\\ x' = 1
+First == x' = 1
+Second == x = 0 /\\ x' = 1
+Either(n) == x' = n
+Next == ${next}
+Inv == x = 0
+====`,
+      config: parseConfig("INIT Init\nNEXT Next\nINVARIANT Inv"),
+    });
+    expect(result.violation?.trace.map((step) => [step.action, formatValue(step.state.x)])).toEqual(
+      [
+        [undefined, "0"],
+        [name, "1"],
+      ],
+    );
+  },
+);

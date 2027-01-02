@@ -13,8 +13,10 @@ import {
   hashInsertedEntry,
   insertSortedEntry,
   isElementOf,
+  SortedFunction,
   TextUnits,
   type FunctionValue,
+  type ObjectValue,
   type Value,
 } from "../values";
 import { TlaStepEngineFallback } from "../errors";
@@ -152,7 +154,7 @@ export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => (
 export const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
 
 export const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
+  value instanceof SortedFunction || (typeof value === "object" && value.kind === "Function");
 
 export interface Field {
   readonly name: string;
@@ -396,17 +398,13 @@ export const FIELDS = {
   written: createField("written"),
 };
 
-export const getField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (typeof record !== "object") return undefined;
+const isShaped = (record: Value | undefined): record is FunctionValue => typeof record === "object";
+
+const findField = (record: ObjectValue, field: Field): Value | undefined => {
   if (record.kind === "Function") {
-    let shape = record.shape;
-    if (shape > 0) {
-      const slot = field.slots[shape];
-      return slot >= 0 ? record.range[slot] : undefined;
-    }
     if (record.functionClass === "tuple") return undefined;
     if (record.functionClass === "record") {
-      shape = getShape(record);
+      const shape = getShape(record);
       if (shape > 0) {
         const slot = field.slots[shape];
         return slot >= 0 ? record.range[slot] : undefined;
@@ -424,8 +422,24 @@ export const getField = (record: Value | undefined, field: Field): Value | undef
   return undefined;
 };
 
+export const getField = (record: Value | undefined, field: Field): Value | undefined => {
+  if (record instanceof SortedFunction && record.shape > 0) {
+    const slot = field.slots[record.shape];
+    return slot >= 0 ? record.range[slot] : undefined;
+  }
+  if (!isShaped(record)) return undefined;
+  const shape = record.shape;
+  if (!(shape > 0)) return findField(record, field);
+  const slot = field.slots[shape];
+  return slot >= 0 ? record.range[slot] : undefined;
+};
+
 export const getFieldOf = (record: Value | undefined, field: Field): Value => {
-  if (typeof record === "object" && record.kind === "Function") {
+  if (record instanceof SortedFunction && record.shape > 0) {
+    const slot = field.slots[record.shape];
+    if (slot >= 0) return record.range[slot];
+  }
+  if (isShaped(record)) {
     const shape = record.shape;
     if (shape > 0) {
       const slot = field.slots[shape];

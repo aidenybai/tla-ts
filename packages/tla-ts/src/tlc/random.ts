@@ -22,9 +22,11 @@ import {
   isCartesianProduct,
   isChargedEmpty,
   isOverriddenSet,
+  type IntervalValue,
   isTlcEnumerable,
   type KSubsetValue,
   markSortedSet,
+  MAXIMUM_ARRAY_LENGTH,
   MAXIMUM_INTEGER,
   normalizeShallowly,
   setCostModel,
@@ -38,25 +40,39 @@ export interface JavaRandom {
   nextLong: () => bigint;
   nextDouble: () => number;
   getState: () => bigint;
+  setState: (state: bigint) => void;
 }
 
 const MULTIPLIER = 0x5deece66dn;
-const SEED_MASK = (1n << 48n) - 1n;
+const HALF_BITS = 24;
+const HALF_SIZE = 2 ** HALF_BITS;
+const HALF_MASK = HALF_SIZE - 1;
+const HIGH_MULTIPLIER = 0x5de;
+const LOW_MULTIPLIER = 0xece66d;
+const INCREMENT = 0xb;
 
+/** Java's `Random`, whose 48 bits of state are two halves here. */
 export const createJavaRandom = (seed: bigint): JavaRandom => {
-  let state = (BigInt.asUintN(64, seed) ^ MULTIPLIER) & SEED_MASK;
+  let high = 0;
+  let low = 0;
+  const setState = (state: bigint) => {
+    high = Number(BigInt.asUintN(HALF_BITS, state >> BigInt(HALF_BITS)));
+    low = Number(BigInt.asUintN(HALF_BITS, state));
+  };
+  setState(seed ^ MULTIPLIER);
   const next = (bits: number) => {
-    state = (state * MULTIPLIER + 0xbn) & SEED_MASK;
-    return Number(BigInt.asIntN(32, state >> BigInt(48 - bits)));
+    const product = low * LOW_MULTIPLIER + INCREMENT;
+    const carry = Math.floor(product / HALF_SIZE);
+    high = (Math.imul(high, LOW_MULTIPLIER) + Math.imul(low, HIGH_MULTIPLIER) + carry) & HALF_MASK;
+    low = (Math.imul(low, LOW_MULTIPLIER) + INCREMENT) & HALF_MASK;
+    return (((high << 8) | (low >>> 16)) >>> (32 - bits)) | 0;
   };
   return {
-    setSeed: (value) => {
-      state = (BigInt.asUintN(64, value) ^ MULTIPLIER) & SEED_MASK;
-    },
+    setSeed: (value) => setState(value ^ MULTIPLIER),
     nextInt: (bound) => {
       const first = next(31);
       const mask = bound - 1;
-      if ((bound & mask) === 0) return Number((BigInt(bound) * BigInt(first)) >> 31n);
+      if ((bound & mask) === 0) return Math.floor((bound * first) / 2 ** 31);
       for (let candidate = first; ; candidate = next(31)) {
         const value = candidate % bound;
         if (candidate - value + mask <= MAXIMUM_INTEGER) return value;
@@ -64,7 +80,8 @@ export const createJavaRandom = (seed: bigint): JavaRandom => {
     },
     nextLong: () => BigInt.asIntN(64, (BigInt(next(32)) << 32n) + BigInt(next(32))),
     nextDouble: () => (next(26) * 2 ** 27 + next(27)) * 2 ** -53,
-    getState: () => state,
+    getState: () => (BigInt(high) << BigInt(HALF_BITS)) | BigInt(low),
+    setState,
   };
 };
 
@@ -291,17 +308,31 @@ const getLargeSubsetIndices = (count: number, size: bigint, random: JavaRandom) 
   });
 };
 
-const getProductElements = (lists: Value[][], index: bigint) =>
-  lists.reduceRight<{ remaining: bigint; elements: Value[] }>(
-    (current, list) => ({
-      remaining: current.remaining / BigInt(list.length),
-      elements: [list[Number(current.remaining % BigInt(list.length))], ...current.elements],
-    }),
-    { remaining: index, elements: [] },
-  ).elements;
+type Factor = Value[] | IntervalValue;
+
+const openFactor = (set: Value): Factor =>
+  typeof set === "object" && set.kind === "Interval" && set.high - set.low < MAXIMUM_ARRAY_LENGTH
+    ? set
+    : toSetEnumLikeTlc(set).elements;
+
+const getFactorSize = (factor: Factor) =>
+  Array.isArray(factor) ? factor.length : Math.max(0, factor.high - factor.low + 1);
+
+const getProductElements = (factors: Factor[], index: bigint) => {
+  const elements: Value[] = [];
+  let remaining = index;
+  for (let position = factors.length - 1; position >= 0; position--) {
+    const factor = factors[position];
+    const size = BigInt(getFactorSize(factor));
+    const offset = Number(remaining % size);
+    elements.push(Array.isArray(factor) ? factor[offset] : factor.low + offset);
+    remaining /= size;
+  }
+  return elements.reverse();
+};
 
 interface Product {
-  lists: Value[][];
+  factors: Factor[];
   create: (elements: Value[]) => Value;
 }
 
@@ -339,15 +370,15 @@ const getProduct = (set: CartesianProduct): Product => {
       const domainSet = toSetEnumLikeTlc(set.domain);
       markSortedSet(domainSet);
       const domain = getFunctionDomain(domainSet);
-      const range = isTlcEnumerable(set.range) ? toSetEnumLikeTlc(set.range).elements : [];
+      const range = isTlcEnumerable(set.range) ? openFactor(set.range) : [];
       return {
-        lists: domain.map(() => range),
+        factors: domain.map(() => range),
         create: (elements) => createSortedFunction(domain, elements),
       };
     }
     case "RecordSet":
       return {
-        lists: set.sets.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        factors: set.sets.map((constituent) => openFactor(constituent)),
         create: (elements) =>
           setCostModel(
             createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
@@ -356,7 +387,7 @@ const getProduct = (set: CartesianProduct): Product => {
       };
     case "ProductSet":
       return {
-        lists: set.factors.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        factors: set.factors.map((constituent) => openFactor(constituent)),
         create: (elements) => setCostModel(createTuple(elements), getElementCostModel(set.cost)),
       };
   }
@@ -396,8 +427,8 @@ const openIndexedSet = (
     if (!isLargeProduct(set, version, charges)) getCardinality(set, version, charges);
     const product = getProduct(set);
     return {
-      size: product.lists.reduce((total, list) => total * BigInt(list.length), 1n),
-      getElement: (index) => product.create(getProductElements(product.lists, index)),
+      size: product.factors.reduce((total, factor) => total * BigInt(getFactorSize(factor)), 1n),
+      getElement: (index) => product.create(getProductElements(product.factors, index)),
     };
   }
   const elements = getSortedFiniteElements(charges ? toSetEnumLikeTlc(set) : set);

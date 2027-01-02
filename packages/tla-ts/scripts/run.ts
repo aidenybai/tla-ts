@@ -9,7 +9,11 @@ const OUT_DIRECTORY = join(PACKAGE_DIRECTORY, buildDirectory ?? ".scripts");
 
 const WORKER_ENTRIES = ["src/parallel-worker.ts", "scripts/check-model.ts"];
 
+// These compare tla-ts with Node or record tables from it.
+const NODE_SCRIPTS = new Set(["record-test262", "test262"]);
+
 const name = process.argv[2];
+const runtime = NODE_SCRIPTS.has(name) ? "node" : process.execPath;
 const build = spawnSync(
   process.execPath,
   [
@@ -37,7 +41,7 @@ const runtimeGraph = spawnSync(
 if (runtimeGraph.status !== 0) process.exit(runtimeGraph.status ?? 1);
 
 if (buildDirectory !== undefined) process.exit(0);
-const run = spawnSync("node", [join(OUT_DIRECTORY, `${name}.js`), ...process.argv.slice(3)], {
+const run = spawnSync(runtime, [join(OUT_DIRECTORY, `${name}.js`), ...process.argv.slice(3)], {
   stdio: "inherit",
 });
 process.exit(run.status ?? 1);

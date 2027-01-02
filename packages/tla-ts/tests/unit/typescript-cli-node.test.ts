@@ -567,6 +567,19 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("gives a program Node's process", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "process.mjs"),
+        `if (process.version !== ${JSON.stringify(process.version)} || process.versions.bun !== undefined || process.versions.v8 !== ${JSON.stringify(process.versions.v8)} || process.isBun !== undefined) throw new Error("data");\n`,
+      );
+      expect(runNode(directory, "process.mjs").status).toBe(0);
+      expect(runBun(directory, ["process.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "process.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
     it("rejects another result", () => {
       const directory = writeGlobal("===");
       const result = runBun(directory, [DIST_CLI, "global.mjs"]);
@@ -584,6 +597,149 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(12);
       expect(result.stdout).toContain("Invariant small is violated");
       expect(result.stdout).toContain("4 distinct states found");
+    });
+
+    const PACKAGES: Record<string, string> = {
+      "exported/package.json":
+        '{ "name": "exported", "type": "module", "imports": { "#inner": "./inner.js" }, "exports": { ".": { "bun": "./bun.js", "import": "./import.js", "require": "./require.cjs" }, "./*": "./lib/*.js" } }',
+      "exported/bun.js": "export const value = 0;\n",
+      "exported/import.js": 'export { value } from "#inner";\n',
+      "exported/inner.js": "export const value = 1;\n",
+      "exported/require.cjs": "module.exports = { value: 2 };\n",
+      "exported/lib/part.js": "export const value = 3;\n",
+      "legacy/package.json": '{ "name": "legacy", "main": "lib" }',
+      "legacy/lib/index.js":
+        'module.exports = { value: require("./part").value + require("bare").value };\n',
+      "legacy/lib/part.js": "module.exports = { value: 4 };\n",
+      "bare/index.js": "module.exports = { value: 5 };\n",
+      "optional/package.json": '{ "name": "optional", "main": "./index.js" }',
+      "optional/index.js":
+        'let value = 1;\ntry { value = require("absent").value; } catch (error) { value = error.code === "MODULE_NOT_FOUND" ? 6 : 0; }\nmodule.exports = { value };\n',
+      "mapped/package.json":
+        '{ "name": "mapped", "type": "module", "imports": { "#inner": "exported/part" }, "exports": "./index.js" }',
+      "mapped/index.js": 'export { value } from "#inner";\n',
+      "broken/package.json":
+        '{ "name": "broken", "type": "module", "imports": { "#absent": "absent/part", "#encoded": "legacy/lib%2Fpart.js" }, "exports": { "./absent": "./absent.js", "./encoded": "./encoded.js", "./*": "./lib/*.js", "./closed": null } }',
+      "broken/absent.js": 'import "#absent";\n',
+      "broken/encoded.js": 'import "#encoded";\n',
+    };
+    const writePackages = (file: string, source: string) => {
+      const directory = copyFixtures("passing");
+      for (const entry of Object.entries(PACKAGES)) {
+        const found = join(directory, "space d/node_modules", entry[0]);
+        mkdirSync(dirname(found), { recursive: true });
+        writeFileSync(found, entry[1]);
+      }
+      writeFileSync(join(directory, "space d", file), source);
+      return join(directory, "space d");
+    };
+
+    it.each([
+      [
+        "the import condition and its own imports",
+        "main.mjs",
+        'import { value } from "exported";',
+        1,
+      ],
+      ["the require condition", "main.cjs", 'const { value } = require("exported");', 2],
+      ["a pattern of exports", "main.mjs", 'import { value } from "exported/part";', 3],
+      [
+        "a main that names a directory",
+        "main.mjs",
+        'import legacy from "legacy";\nconst { value } = legacy;',
+        9,
+      ],
+      ["a main that a require names", "main.cjs", 'const { value } = require("legacy");', 9],
+      [
+        "a file under a package without exports",
+        "main.mjs",
+        'import part from "legacy/lib/part.js";\nconst { value } = part;',
+        4,
+      ],
+      ["a package whose require fails", "main.cjs", 'const { value } = require("optional");', 6],
+      ["imports that name another package", "main.mjs", 'import { value } from "mapped";', 3],
+      [
+        "node:path",
+        "main.mjs",
+        'import { basename, posix } from "node:path";\nconst value = basename("a/bc").length + posix.join("a", "..", "d").length;',
+        3,
+      ],
+      ["a required path", "main.cjs", 'const value = require("path").extname("a.ts").length;', 3],
+      [
+        "node:events",
+        "main.mjs",
+        'import { EventEmitter } from "node:events";\nlet value = 0;\nconst emitter = new EventEmitter();\nemitter.on("add", (count) => { value += count; });\nemitter.emit("add", 7);',
+        7,
+      ],
+      [
+        "node:buffer",
+        "main.mjs",
+        'import { Buffer } from "node:buffer";\nconst value = Buffer.from("abc").toString("hex").length;',
+        6,
+      ],
+      [
+        "node:util",
+        "main.mjs",
+        'import { inspect } from "node:util";\nconst value = inspect({ a: 1 }).length;',
+        8,
+      ],
+      [
+        "node:crypto and its list of hashes",
+        "main.mjs",
+        `import { createHash, getHashes } from "node:crypto";\nconst value = createHash("sha256").update("abc").digest("hex") === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ? getHashes().length : 0;`,
+        process.getBuiltinModule("node:crypto").getHashes().length,
+      ],
+      [
+        "node:string_decoder",
+        "main.mjs",
+        'import { StringDecoder } from "node:string_decoder";\nconst value = new StringDecoder("hex").write(Buffer.from("abc")).length;',
+        6,
+      ],
+      [
+        "node:stream",
+        "main.mjs",
+        'import { Readable } from "node:stream";\nlet value = 0;\nfor await (const count of Readable.from([3, 4])) value += count;',
+        7,
+      ],
+    ])("loads %s as Node does", (_name, file, load, expected) => {
+      const getText = (value: number) =>
+        `${load}\nif (value !== ${value}) throw new RangeError("value " + value);\n`;
+      const directory = writePackages(file, getText(expected));
+      expect(runNode(directory, file).status).toBe(0);
+      const result = runBun(directory, [DIST_CLI, file]);
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      writeFileSync(join(directory, file), getText(-1));
+      const wrong = runBun(directory, [DIST_CLI, file]);
+      expect(getExit(wrong)).toEqual(getExit(runNode(directory, file)));
+      expect(wrong.status).toBe(1);
+    });
+
+    it.each([
+      ["a package that is absent", "main.mjs", 'import "absent";'],
+      ["a file that is absent", "main.mjs", 'import "./absent.mjs";'],
+      ["a directory", "main.mjs", 'import "./node_modules";'],
+      ["a file without its extension", "main.mjs", 'import "./helper";'],
+      ["a package's file without its extension", "main.mjs", 'import "legacy/lib/part";'],
+      ["a required package that is absent", "main.cjs", 'require("absent");'],
+      ["a package without a main in its exports", "main.mjs", 'import "broken";'],
+      ["a subpath that a package's exports close", "main.mjs", 'import "broken/closed";'],
+      ["a package's name that isn't valid", "main.mjs", 'import "@absent";'],
+      ["an absent package's path with a space", "main.mjs", 'import "absent/a%20b";'],
+      ["an invalid name of an import", "main.mjs", 'import "#";'],
+      ["an encoded separator", "main.mjs", 'import "./a%2Fb.mjs";'],
+      ["an encoded separator that a pattern takes", "main.mjs", 'import "broken/a%2Fb";'],
+      ["an absent package that imports name", "main.mjs", 'import "broken/absent";'],
+      ["an encoded separator that imports name", "main.mjs", 'import "broken/encoded";'],
+    ])("reports %s as Node does", (_name, file, source) => {
+      const directory = writePackages(file, `${source}\n`);
+      writeFileSync(join(directory, "helper.js"), "module.exports = 1;\n");
+      const expected = runNode(directory, file);
+      expect(expected.status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, file]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe(runCli(directory, [file]).stderr);
+      expect(getExit(result)).toEqual(getExit(expected));
     });
 
     it("stops where no build recorded a realm", () => {

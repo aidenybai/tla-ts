@@ -1,3 +1,5 @@
+import { createGapFinder } from "../fingerprint-gap";
+
 export const OUT_DEGREE_BUCKETS = 32;
 
 export const getOptimisticProbability = (distinctStates: number, generatedStates: number) =>
@@ -78,40 +80,9 @@ export const getFingerprintDistance = (
   forEachRun: (visit: (run: BigInt64Array) => void) => void,
 ) => {
   if (!isActualProbabilityShown(distinctStates, generatedStates)) return undefined;
-  let narrowest = Number.POSITIVE_INFINITY;
-  let widest = 0x7fff_ffff_ffff_ffffn;
-  let previous: bigint | undefined;
-  forEachRun((run) => {
-    if (run.length === 0) return;
-    const fingerprints = run.sort();
-    if (previous !== undefined && previous < 0n === fingerprints[0] < 0n) {
-      const gap = fingerprints[0] - previous;
-      if (gap < widest) widest = gap;
-    }
-    previous = fingerprints[fingerprints.length - 1];
-    const words = new Int32Array(
-      fingerprints.buffer,
-      fingerprints.byteOffset,
-      fingerprints.length * 2,
-    );
-    for (let index = 1; index < fingerprints.length; index++) {
-      const high = words[2 * index + 1];
-      const previousHigh = words[2 * index - 1];
-      if (high < 0 !== previousHigh < 0) continue;
-      const highGap = high - previousHigh;
-      if (highGap <= 0x10_0000) {
-        const gap =
-          highGap * 0x1_0000_0000 + (words[2 * index] >>> 0) - (words[2 * index - 2] >>> 0);
-        narrowest = Math.min(narrowest, gap);
-      } else {
-        const gap = fingerprints[index] - fingerprints[index - 1];
-        if (gap < widest) widest = gap;
-      }
-    }
-  });
-  if (narrowest === Number.POSITIVE_INFINITY) return widest;
-  const narrow = BigInt(narrowest);
-  return narrow < widest ? narrow : widest;
+  const finder = createGapFinder();
+  forEachRun(finder.visit);
+  return finder.getRange().gap;
 };
 
 export const getOutDegreeSummary = (buckets: number[]) => {

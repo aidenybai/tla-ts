@@ -1,7 +1,7 @@
 import { getHostSystem } from "../system";
+import { ASSERT_SOURCE_IDS } from "./node-library";
 import { getDeclaration, getNodeModules, getNodeParts, type NodeParts } from "./compile";
 
-const ASSERT_IDS = ["internal/assert/assertion_error", "internal/assert/utils", "assert"];
 const ASSERT_PRIMORDIALS = [
   "ArrayIsArray",
   "ArrayPrototypeIncludes",
@@ -29,30 +29,33 @@ const ERRORS = [
 ];
 
 const ASSERT_PARTS: NodeParts = {
-  ids: ASSERT_IDS,
+  ids: ASSERT_SOURCE_IDS,
   isWithoutBuffer: true,
   errors: undefined,
-  declarations: { "internal/util": ["isError", "setOwnProperty"] },
+  declarations: [{ id: "internal/util", names: ["isError", "setOwnProperty"] }],
   primordials: ASSERT_PRIMORDIALS,
 };
 
 const ASSERT_ERRORS_PARTS: NodeParts = {
-  ids: ASSERT_IDS,
+  ids: ASSERT_SOURCE_IDS,
   isWithoutBuffer: true,
   errors: ERRORS,
-  declarations: {
-    "internal/errors": ["hideStackFrames"],
-    "internal/util": ["isError", "setOwnProperty"],
-    "internal/validators": [
-      "kValidateObjectNone",
-      "kValidateObjectAllowNullable",
-      "kValidateObjectAllowArray",
-      "kValidateObjectAllowFunction",
-      "validateFunction",
-      "validateObject",
-      "validateOneOf",
-    ],
-  },
+  declarations: [
+    { id: "internal/errors", names: ["hideStackFrames"] },
+    { id: "internal/util", names: ["isError", "setOwnProperty"] },
+    {
+      id: "internal/validators",
+      names: [
+        "kValidateObjectNone",
+        "kValidateObjectAllowNullable",
+        "kValidateObjectAllowArray",
+        "kValidateObjectAllowFunction",
+        "validateFunction",
+        "validateObject",
+        "validateOneOf",
+      ],
+    },
+  ],
   primordials: ASSERT_PRIMORDIALS,
 };
 
@@ -225,7 +228,7 @@ const internal = {
   "internal/validators": { validateFunction, validateObject, validateOneOf },
 };
 ${getNodeModules(
-  ASSERT_IDS,
+  ASSERT_SOURCE_IDS,
   parts.sources.map((nodeSource) => getChangedSource(nodeSource, declarations)),
 )}module.exports = requireInternal("assert");
 `;

@@ -1,8 +1,9 @@
 import { getHostSystem } from "../system";
 import { getNodeModules, getNodeParts, type NodeParts } from "./compile";
+import { ENCODING_SOURCE_IDS } from "./node-library";
 
 const ENCODING_PARTS: NodeParts = {
-  ids: ["internal/encoding/util", "internal/encoding"],
+  ids: ENCODING_SOURCE_IDS,
   errors: [
     "ERR_ENCODING_NOT_SUPPORTED",
     "ERR_INVALID_ARG_TYPE",
@@ -10,18 +11,21 @@ const ENCODING_PARTS: NodeParts = {
     "ERR_INVALID_THIS",
     "ERR_NO_ICU",
   ],
-  declarations: {
-    "internal/errors": ["hideStackFrames"],
-    "internal/util": ["getConstructorOf", "kEmptyObject", "kEnumerableProperty"],
-    "internal/validators": [
-      "kValidateObjectNone",
-      "kValidateObjectAllowNullable",
-      "kValidateObjectAllowArray",
-      "kValidateObjectAllowFunction",
-      "validateObject",
-      "validateString",
-    ],
-  },
+  declarations: [
+    { id: "internal/errors", names: ["hideStackFrames"] },
+    { id: "internal/util", names: ["getConstructorOf", "kEmptyObject", "kEnumerableProperty"] },
+    {
+      id: "internal/validators",
+      names: [
+        "kValidateObjectNone",
+        "kValidateObjectAllowNullable",
+        "kValidateObjectAllowArray",
+        "kValidateObjectAllowFunction",
+        "validateObject",
+        "validateString",
+      ],
+    },
+  ],
   primordials: [
     "ArrayBufferIsView",
     "ObjectAssign",

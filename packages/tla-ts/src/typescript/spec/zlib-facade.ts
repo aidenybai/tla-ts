@@ -1,6 +1,7 @@
 import { getHostSystem } from "../system";
 import { THROW_NODE_ERROR } from "./buffer-binding";
 import { getNodeModules, getNodeParts, PROXY_TRAPS, type NodeParts } from "./compile";
+import { getNodeProcess, getZlibConstants } from "./node-library";
 import { ZLIB_BINDING } from "./zlib-binding";
 
 const ZLIB_PARTS: NodeParts = {
@@ -13,24 +14,33 @@ const ZLIB_PARTS: NodeParts = {
     "ERR_TRAILING_JUNK_AFTER_STREAM_END",
     "ERR_ZSTD_INVALID_PARAM",
   ],
-  declarations: {
-    "internal/errors": ["addNumericalSeparator", "genericNodeError", "hideStackFrames"],
-    "internal/validators": [
-      "checkRangesOrGetDefault",
-      "validateBoolean",
-      "validateFiniteNumber",
-      "validateFunction",
-      "validateNumber",
-      "validateUint32",
-    ],
-    "internal/util": [
-      "assignFunctionName",
-      "codesWarned",
-      "deprecateInstantiation",
-      "getDeprecationWarningEmitter",
-      "kEmptyObject",
-    ],
-  },
+  declarations: [
+    {
+      id: "internal/errors",
+      names: ["addNumericalSeparator", "genericNodeError", "hideStackFrames"],
+    },
+    {
+      id: "internal/validators",
+      names: [
+        "checkRangesOrGetDefault",
+        "validateBoolean",
+        "validateFiniteNumber",
+        "validateFunction",
+        "validateNumber",
+        "validateUint32",
+      ],
+    },
+    {
+      id: "internal/util",
+      names: [
+        "assignFunctionName",
+        "codesWarned",
+        "deprecateInstantiation",
+        "getDeprecationWarningEmitter",
+        "kEmptyObject",
+      ],
+    },
+  ],
   primordials: [
     "ArrayBufferIsView",
     "DataViewPrototypeGetByteLength",
@@ -96,11 +106,11 @@ const createBrotliParams = () => {
 
 // Node's own lib/zlib.js, over the binding that zlib-binding.ts ports.
 export const getZlibText = () => {
-  const parts = getNodeParts(ZLIB_PARTS, getHostSystem());
+  const system = getHostSystem();
+  const parts = getNodeParts(ZLIB_PARTS, system);
   if (parts === undefined) return "";
-  const host = process.getBuiltinModule("node:zlib");
   const resetStop =
-    Number(process.versions.node.split(".")[1]) < 14
+    Number(getNodeProcess().versions.node?.split(".")[1]) < 14
       ? `CompressionStream.prototype.reset = () => unmodeled("zlib reset");\n`
       : "";
   return `${parts.prelude}const {
@@ -115,7 +125,7 @@ const queueWork = (run, frame, input, handle, mode) => ReflectGet(process, "next
 const releaseInput = (input) => ReflectGet(process, "nextTick", "tla-ts:release")(input);
 const OS_CODE = ${GZIP_OS_CODES[process.platform] ?? 3};
 ${THROW_NODE_ERROR}${ZLIB_BINDING}${resetStop}const zlibConstants = { __proto__: null };
-const constants = { ${Object.entries(host.constants)
+const constants = { ${Object.entries(getZlibConstants(system))
     .map((entry) => `${entry[0]}: ${entry[1]}`)
     .join(", ")} };
 for (const key in constants) ObjectDefineProperty(zlibConstants, key, { __proto__: null, value: constants[key], enumerable: true });

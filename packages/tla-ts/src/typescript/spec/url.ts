@@ -1,9 +1,10 @@
 import { getHostSystem } from "../system";
 import { getNodeModules, getNodeParts, type NodeParts } from "./compile";
+import { URL_SOURCE_IDS } from "./node-library";
 import { URL_BINDING, URL_BINDING_PRIMORDIALS } from "./url-binding";
 
 const URL_PARTS: NodeParts = {
-  ids: ["internal/constants", "internal/querystring", "querystring", "internal/url"],
+  ids: URL_SOURCE_IDS,
   errors: [
     "ERR_ARG_NOT_ITERABLE",
     "ERR_INVALID_ARG_TYPE",
@@ -17,27 +18,33 @@ const URL_PARTS: NodeParts = {
     "ERR_INVALID_URL_SCHEME",
     "ERR_MISSING_ARGS",
   ],
-  declarations: {
-    "internal/errors": ["hideStackFrames"],
-    "internal/util": [
-      "colorRegExp",
-      "getConstructorOf",
-      "kEmptyObject",
-      "kEnumerableProperty",
-      "removeColors",
-      "spliceOne",
-    ],
-    "internal/validators": [
-      "kValidateObjectNone",
-      "kValidateObjectAllowNullable",
-      "kValidateObjectAllowArray",
-      "kValidateObjectAllowFunction",
-      "validateFunction",
-      "validateObject",
-      "validateString",
-    ],
-    url: ["pathToFileURL"],
-  },
+  declarations: [
+    { id: "internal/errors", names: ["hideStackFrames"] },
+    {
+      id: "internal/util",
+      names: [
+        "colorRegExp",
+        "getConstructorOf",
+        "kEmptyObject",
+        "kEnumerableProperty",
+        "removeColors",
+        "spliceOne",
+      ],
+    },
+    {
+      id: "internal/validators",
+      names: [
+        "kValidateObjectNone",
+        "kValidateObjectAllowNullable",
+        "kValidateObjectAllowArray",
+        "kValidateObjectAllowFunction",
+        "validateFunction",
+        "validateObject",
+        "validateString",
+      ],
+    },
+    { id: "url", names: ["pathToFileURL"] },
+  ],
   primordials: [
     ...URL_BINDING_PRIMORDIALS,
     "ObjectAssign",
@@ -51,7 +58,7 @@ const URL_PARTS: NodeParts = {
 const URL_PARSE_PARTS: NodeParts = {
   ...URL_PARTS,
   ids: [...URL_PARTS.ids, "url"],
-  declarations: { ...URL_PARTS.declarations, url: [] },
+  declarations: URL_PARTS.declarations.filter((declaration) => declaration.id !== "url"),
 };
 
 // Node saves a text, creates searchParams and writes changed parameters back at the next read, which would make a read change a model's state.

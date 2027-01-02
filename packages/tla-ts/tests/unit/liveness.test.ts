@@ -157,6 +157,26 @@ Settles == <>[](x # 1)
     ]).toEqual(["Live", [0, 4, 5], 1]);
   });
 
+  it("finds a cycle of four states whose fair actions are on opposite sides, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE Round ----
+EXTENDS Naturals
+VARIABLE x
+A == x = 1 /\\ x' = 2
+B == x = 3 /\\ x' = 4
+Next == A \\/ B \\/ (x \\in {2, 4} /\\ x' = (x % 4) + 1)
+Spec == x = 1 /\\ [][Next]_x /\\ SF_x(A) /\\ SF_x(B) /\\ WF_x(Next)
+Live == []<>(x = 0)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Live", [1, 2, 3, 4], 0]);
+  });
+
   it("searches the behavior graph a bounded number of times under eight strongly fair actions", async () => {
     const session = new Session();
     session.connect();
@@ -1888,5 +1908,28 @@ describe("a fair action that Next splits into matches TLC", () => {
       result.generatedStates,
       result.distinctStates,
     ]).toEqual([true, 255, 3, 3]);
+  });
+
+  it.each([
+    ["one word", 4],
+    ["two words", 40],
+  ])("finds a fair ring of steps whose actions take %s", async (_words, size) => {
+    const source = `---- MODULE Ring ----
+EXTENDS Naturals
+VARIABLE place
+Move(from) == place = from /\\ place' = (from + 1) % ${size}
+Back == place > 0 /\\ place' = place - 1
+Next == Back \\/ \\E from \\in 0..${size - 1} : Move(from)
+Closed == place = 0 /\\ [][Next]_place /\\ \\A from \\in 1..${size - 1} : []<><<Move(from)>>_place
+Open == place = 0 /\\ [][Next]_place /\\ \\A from \\in 1..${size - 2} : []<><<Move(from)>>_place
+Returns == []<>(place = 0)
+====`;
+    const [closed, open] = await Promise.all(
+      ["Closed", "Open"].map((name) =>
+        check({ source, config: `SPECIFICATION ${name}\nPROPERTY Returns` }),
+      ),
+    );
+    expect([closed.status, closed.distinctStates]).toEqual(["success", size]);
+    expect([open.status, open.distinctStates]).toEqual(["liveness-violation", size]);
   });
 });

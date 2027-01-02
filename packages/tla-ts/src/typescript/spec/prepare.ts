@@ -72,7 +72,15 @@ import {
   INTERPRETER,
   RUNTIME_DEFINITIONS,
 } from "./runtime";
-import { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
+import { recordEntryFrames } from "./entry-frames";
+import { recordThrowSites } from "./resolve";
+import { LIBRARY_FILE, PROCESS_FILE, recordNodeLibrary } from "./node-library";
+import {
+  createNodeAgreement,
+  getHostCalendars,
+  getHostDateFormat,
+  getHostTimeZones,
+} from "./host-intl-data";
 import { registerHostIntlData } from "./host-intl-loader";
 import {
   AGENT_CONFIG,
@@ -100,7 +108,12 @@ import {
   type RuntimeParts,
 } from "./prepare-fast";
 
-registerHostIntlData({ getHostCalendars, getHostDateFormat, getHostTimeZones });
+registerHostIntlData({
+  createNodeAgreement,
+  getHostCalendars,
+  getHostDateFormat,
+  getHostTimeZones,
+});
 
 export {
   AGENT_CONFIG,
@@ -567,6 +580,9 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
+  const node = recordNodeLibrary(recordThrowSites(), recordEntryFrames());
+  fileSystem.writeFileSync(path.join(directory, LIBRARY_FILE), JSON.stringify(node.library));
+  fileSystem.writeFileSync(path.join(directory, PROCESS_FILE), JSON.stringify(node.process));
 };
 
 export const prepareRuntime = (

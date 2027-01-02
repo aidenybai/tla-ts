@@ -59,6 +59,24 @@ import {
 } from "./clock";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
+import {
+  getExportNames,
+  getGlobalName,
+  getGlobalNames,
+  getHttpTables,
+  getLibrarySource,
+  getHttpResponseMethods,
+  getNodeExports,
+  getNodeProcess,
+  hasPlainExports,
+  isExportingId,
+  isFunctionModule,
+  isNodeBuiltin,
+  type NodeExport,
+  type NodeModuleId,
+  type NodeSourceId,
+  STREAM_SOURCE_IDS,
+} from "./node-library";
 import { type HostRealm, isBuiltinModule, isReferenceNode } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
@@ -3873,16 +3891,10 @@ const getPrimordial = (name: string) => {
     : undefined;
 };
 
-const readNodeSource = (id: string, system: ProgramSystem) => {
-  const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
-  const source: unknown =
-    typeof binding === "function"
-      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
-      : undefined;
-  return typeof source === "string" ? source : undefined;
-};
+const readNodeSource = (id: NodeSourceId, system: ProgramSystem) =>
+  system.isHost ? getLibrarySource(id, system) : undefined;
 
-const getNodeSource = (id: string, system: ProgramSystem) =>
+const getNodeSource = (id: NodeSourceId, system: ProgramSystem) =>
   !system.isHost || process.platform === "win32" ? undefined : readNodeSource(id, system);
 
 const VALIDATORS = `{
@@ -3908,10 +3920,15 @@ const VALIDATORS = `{
   }`;
 
 // Node's own lib/<id>.js, which runs on the primordials and the internal modules it requires.
-const getLibraryFacade = (id: string, source: string, internal: string) => {
+const getLibraryFacade = (
+  id: NodeModuleId,
+  source: string,
+  internal: string,
+  system: ProgramSystem,
+) => {
   const primordials = getDestructured(source, "primordials").map(getPrimordial);
   if (primordials.some((primordial) => primordial === undefined)) return undefined;
-  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
+  const names = getExportNames(id, system);
   return {
     kind: "commonjs" as const,
     names,
@@ -3960,6 +3977,7 @@ const getPathFacade = (system: ProgramSystem) => {
   "internal/errors": { codes: { ERR_INVALID_ARG_TYPE: stop } },
   "internal/validators": ${VALIDATORS},
   "internal/util": { isWindows: false, getLazy: () => stop },`,
+    system,
   );
 };
 
@@ -3973,6 +3991,7 @@ const getPunycodeFacade = (system: ProgramSystem) => {
         "punycode",
         `const internalBinding = () => ({ isInsideNodeModules: () => true });\n${source}`,
         "",
+        system,
       );
 };
 
@@ -4044,7 +4063,7 @@ const getEventsFacade = (system: ProgramSystem) => {
       (match) => !EVENTS_REQUIRES.includes(match[1]),
     )
     ? undefined
-    : getLibraryFacade("events", source, EVENTS_INTERNALS);
+    : getLibraryFacade("events", source, EVENTS_INTERNALS, system);
 };
 
 const EVENT_TARGET_REQUIRES = [
@@ -4213,7 +4232,7 @@ const getDiagnosticsChannelFacade = (system: ProgramSystem) => {
   if (safe === undefined) return undefined;
   return {
     kind: "commonjs" as const,
-    names: Object.keys(Object(process.getBuiltinModule("node:diagnostics_channel"))),
+    names: getExportNames("diagnostics_channel", system),
     isComplete: true,
     text: `"use strict";
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
@@ -4274,13 +4293,10 @@ export const PROXY_TRAPS = [
 
 const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
 
-const getNamesReader = (id: string, host: object, unread: readonly string[]) => {
-  const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
-  const accessors = entries.filter((entry) => entry[1].get !== undefined);
-  const locked = entries.filter(
-    (entry) => entry[1].get === undefined && !(entry[1].writable && entry[1].configurable),
-  );
-  return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
+const getNamesReader = (id: string, exported: readonly NodeExport[], unread: readonly string[]) => {
+  const accessors = exported.filter((entry) => entry.property?.isAccessor === true);
+  const locked = exported.filter((entry) => entry.property?.isAccessor === false);
+  return `${locked.map((entry) => `Object.defineProperty(values, "${entry.key}", { value: values.${entry.key}, writable: ${entry.property?.isWritable}, configurable: ${entry.property?.isConfigurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry.key}: { get: stub("${id}.${entry.key}", function () {}), set: ${entry.property?.isWritable === true ? `stub("${id}.${entry.key}", function () {})` : "undefined"}, enumerable: true, configurable: true }`).join(", ")} };
 const getDescriptor = (_target, key) => {
   if (Object.hasOwn(accessors, key)) return accessors[key];
 ${unread.length === 0 ? "" : `  ${getUnreadDescriptor(id, unread)}\n`}  const descriptor = Object.getOwnPropertyDescriptor(values, key);
@@ -4301,10 +4317,37 @@ const THREAD_DEPENDENT_EXPORTS = new Set([
   "resourceLimits",
 ]);
 
-const isClass = (value: unknown) =>
-  typeof value === "function" &&
-  typeof Reflect.get(value, "prototype") === "object" &&
-  Object.getOwnPropertyNames(Reflect.get(value, "prototype")).length > 1;
+const getExportText = (id: string, entry: NodeExport, stop: "host" | "unmodeled") => {
+  const stub = `stub(${JSON.stringify(`${id}.${entry.key}`)}`;
+  const isWalked = stop === "host" && entry.isWalked ? ", true" : "";
+  if (`${id}.${entry.key}` === RESPONSE) {
+    return `${entry.key}: ${stub}, function () {}, ${getReader("{}", "responseMethods", "stopResponse")}${isWalked})`;
+  }
+  switch (entry.kind) {
+    case "global":
+      return `get ${entry.key}() { return nodeGlobals.${getGlobalName(id, entry.key)}; }`;
+    case "self":
+      return `get ${entry.key}() { return module.exports; }`;
+    case "submodule":
+      return `get ${entry.key}() { return require(${JSON.stringify(`node:${id}/${entry.key}`)}); }`;
+    case "alias":
+      return `get ${entry.key}() { return values.${entry.firstKey}; }`;
+    case "parent":
+      return `get ${entry.key}() { return require("node:${id.split("/")[0]}").${entry.key}; }`;
+    case "class":
+      return `${entry.key}: ${stub}, function () {}, ${stub}, {})${isWalked})`;
+    case "function":
+      return `${entry.key}: ${stub}, function () {})`;
+    case "array":
+      return `${entry.key}: ${stub}, [])`;
+    case "object":
+      return `${entry.key}: ${stub}, {})`;
+    case "value":
+      return `${entry.key}: ${entry.value}`;
+    case "other":
+      return undefined;
+  }
+};
 
 const IS_TTY = `isatty: function isatty(fd) {
   if (!(Number.isInteger(fd) && fd >= 0 && fd <= 2147483647)) return false;
@@ -4317,26 +4360,13 @@ const getReader = (target: string, values: string, stop: string) =>
 
 const RESPONSE = "http.ServerResponse";
 
-const getFirstKeys = (entries: readonly (readonly [string, unknown])[]) =>
-  new Map(entries.toReversed().map((entry) => [entry[1], entry[0]]));
-
-const getResponseMethods = () => {
-  const http = process.getBuiltinModule("node:http");
-  const methods = Object.entries({
-    ...Object.getOwnPropertyDescriptors(http.OutgoingMessage.prototype),
-    ...Object.getOwnPropertyDescriptors(http.ServerResponse.prototype),
-  }).flatMap((entry): [string, unknown][] =>
-    entry[0] !== "constructor" && typeof entry[1].value === "function"
-      ? [[entry[0], entry[1].value]]
-      : [],
-  );
-  const firstKeys = getFirstKeys(methods);
-  const aliases = methods.filter((method) => firstKeys.get(method[1]) !== method[0]);
-  return `const methodNames = ${JSON.stringify([...firstKeys.values()].toReversed())};
+const getResponseMethods = (system: ProgramSystem) => {
+  const methods = getHttpResponseMethods(system);
+  return `const methodNames = ${JSON.stringify(methods.names)};
 const responseMethods = {};
 for (let index = 0; index < methodNames.length; index++)
   responseMethods[methodNames[index]] = stub("${RESPONSE}.prototype." + methodNames[index], function () {});
-${aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${firstKeys.get(alias[1])};\n`).join("")}const stopResponse = () => process.getBuiltinModule("tla-ts:host:${RESPONSE}.prototype");
+${methods.aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${alias[1]};\n`).join("")}const stopResponse = () => process.getBuiltinModule("tla-ts:host:${RESPONSE}.prototype");
 `;
 };
 
@@ -4353,10 +4383,10 @@ const HTTP_HEADERS = new Set([
 
 const getHttpHeadersFacade = (system: ProgramSystem) => {
   if (!system.isHost || system.readLibraries?.has("http") !== true) return undefined;
-  const http: object = Object(process.getBuiltinModule("node:http"));
-  const names = [...HTTP_HEADERS].filter((name) => Reflect.has(http, name));
-  const folder =
-    getNodeSource("internal/http/outgoing", system) === undefined ? "_http_" : "internal/http/";
+  const exported = new Set(getExportNames("http", system));
+  const names = [...HTTP_HEADERS].filter((name) => exported.has(name));
+  const tables = getHttpTables(system);
+  const isMoved = getNodeSource("internal/http/outgoing", system) !== undefined;
   const parts = getNodeParts(
     {
       ids: [],
@@ -4367,30 +4397,39 @@ const getHttpHeadersFacade = (system: ProgramSystem) => {
         "ERR_INVALID_CHAR",
         "ERR_INVALID_HTTP_TOKEN",
       ],
-      declarations: {
-        "internal/errors": ["hideStackFrames"],
-        "internal/util": ["kEmptyObject", "assignFunctionName"],
-        "internal/validators": [
-          "kValidateObjectNone",
-          "kValidateObjectAllowNullable",
-          "kValidateObjectAllowArray",
-          "kValidateObjectAllowFunction",
-          "validateObject",
-          "validateOneOf",
-        ],
-        [`${folder}common`]: [
-          "tokenRegExp",
-          "validTokenChars",
-          "checkIsHttpToken",
-          "strictHeaderCharRegex",
-          "lenientHeaderCharRegex",
-          "checkInvalidHeaderChar",
-        ],
-        [`${folder}outgoing`]: [
-          ...(names.includes("isValidHeaderValue") ? ["kHttpValidationValues"] : []),
-          ...names.filter((name) => name.endsWith("HeaderName") || name.endsWith("HeaderValue")),
-        ],
-      },
+      declarations: [
+        { id: "internal/errors", names: ["hideStackFrames"] },
+        { id: "internal/util", names: ["kEmptyObject", "assignFunctionName"] },
+        {
+          id: "internal/validators",
+          names: [
+            "kValidateObjectNone",
+            "kValidateObjectAllowNullable",
+            "kValidateObjectAllowArray",
+            "kValidateObjectAllowFunction",
+            "validateObject",
+            "validateOneOf",
+          ],
+        },
+        {
+          id: isMoved ? "internal/http/common" : "_http_common",
+          names: [
+            "tokenRegExp",
+            "validTokenChars",
+            "checkIsHttpToken",
+            "strictHeaderCharRegex",
+            "lenientHeaderCharRegex",
+            "checkInvalidHeaderChar",
+          ],
+        },
+        {
+          id: isMoved ? "internal/http/outgoing" : "_http_outgoing",
+          names: [
+            ...(names.includes("isValidHeaderValue") ? ["kHttpValidationValues"] : []),
+            ...names.filter((name) => name.endsWith("HeaderName") || name.endsWith("HeaderValue")),
+          ],
+        },
+      ],
       primordials: ["ObjectAssign", "ObjectGetPrototypeOf"],
     },
     system,
@@ -4410,8 +4449,8 @@ const getHttpHeadersFacade = (system: ProgramSystem) => {
 } = codes;
 const ErrorCaptureStackTrace = Error.captureStackTrace;
 const debug = () => {};
-const METHODS = ${JSON.stringify(Reflect.get(http, "METHODS"))};
-const STATUS_CODES = ${JSON.stringify(Reflect.get(http, "STATUS_CODES"))};
+const METHODS = ${JSON.stringify(tables.methods)};
+const STATUS_CODES = ${JSON.stringify(tables.statusCodes)};
 module.exports = { ${names.join(", ")} };
 `,
       };
@@ -4454,13 +4493,8 @@ const NEEDED_LIBRARIES = new Map<LearnedLibrary, LearnedLibrary>([
   ["encoding", "util"],
 ]);
 
-const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
+const getHostFacade = (id: NodeModuleId, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
-  const host: object = Object(process.getBuiltinModule(`node:${id}`));
-  const firstKeys = getFirstKeys(Object.entries(host));
-  const parent = id.split("/")[0];
-  const parentModule: unknown =
-    parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
   const url = id === "url" ? getUrlFacade(system) : undefined;
   const loaded =
     id === "http" && getHttpHeadersFacade(system) !== undefined
@@ -4468,65 +4502,21 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
       : url !== undefined
         ? { module: "node:internal/url", names: new Set(url.names) }
         : undefined;
-  const values = Object.keys(host).map((key) => {
-    if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
-      return { key, text: undefined };
-    if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
-    const value: unknown = Reflect.get(host, key);
-    if (loaded?.names.has(key) === true) {
-      return { key, text: `get ${key}() { return loaded.${key}; }` };
-    }
-    const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
-    const isWalked =
-      stop === "host" &&
-      typeof value === "function" &&
-      Reflect.get(value, Symbol.hasInstance) === Function.prototype[Symbol.hasInstance]
-        ? ", true"
-        : "";
-    const isReference =
-      typeof value === "function" || (typeof value === "object" && value !== null);
-    const firstKey = isReference ? firstKeys.get(value) : key;
-    const globalName = `${id}.${key}` === "crypto.webcrypto" ? "crypto" : key;
-    if (`${id}.${key}` === RESPONSE) {
-      return {
-        key,
-        text: `${key}: ${stub}, function () {}, ${getReader("{}", "responseMethods", "stopResponse")}${isWalked})`,
-      };
-    }
-    return {
-      key,
-      text:
-        value !== undefined && Reflect.get(globalThis, globalName) === value
-          ? `get ${key}() { return nodeGlobals.${globalName}; }`
-          : value === host
-            ? `get ${key}() { return module.exports; }`
-            : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
-              ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
-              : firstKey !== key
-                ? `get ${key}() { return values.${firstKey}; }`
-                : isReference &&
-                    parentModule !== undefined &&
-                    Reflect.get(Object(parentModule), key) === value
-                  ? `get ${key}() { return require("node:${parent}").${key}; }`
-                  : isClass(value)
-                    ? `${key}: ${stub}, function () {}, ${stub}, {})${isWalked})`
-                    : typeof value === "function"
-                      ? `${key}: ${stub}, function () {})`
-                      : isReference
-                        ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
-                        : value === undefined ||
-                            typeof value === "string" ||
-                            typeof value === "number" ||
-                            typeof value === "boolean"
-                          ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
-                          : undefined,
-    };
-  });
+  const exported = getNodeExports(id, system);
+  const values = exported.map((entry) => ({
+    key: entry.key,
+    text:
+      id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(entry.key)
+        ? undefined
+        : id === "tty" && entry.key === "isatty"
+          ? IS_TTY
+          : loaded?.names.has(entry.key) === true
+            ? `get ${entry.key}() { return loaded.${entry.key}; }`
+            : getExportText(id, entry, stop),
+  }));
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
   const unread = values.flatMap((value) => (value.text === undefined ? [value.key] : []));
-  const isPlain =
-    Object.getPrototypeOf(host) === Object.prototype &&
-    Reflect.ownKeys(host).length === values.length;
+  const isPlain = hasPlainExports(id, system);
   return {
     kind: "commonjs" as const,
     names,
@@ -4536,9 +4526,9 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods(system) : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? getUnreadGetter(id, value.key)).join(", ")} };
-${isPlain ? getNamesReader(id, host, unread) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
+${isPlain ? getNamesReader(id, exported, unread) : `module.exports = ${getReader(isFunctionModule(id, system) ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
@@ -4801,7 +4791,7 @@ const getBufferFacade = (system: ProgramSystem) => {
   if (primordials.some((primordial) => primordial === undefined)) return BUFFER_STUB;
   return {
     kind: "commonjs" as const,
-    names: Object.keys(Object(process.getBuiltinModule("node:buffer"))),
+    names: getExportNames("buffer", system),
     isComplete: true,
     text: `"use strict";
 ${NODE_GLOBALS}const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
@@ -4835,7 +4825,7 @@ const isPlainBufferClass = () => {
 const isTyped = (buf) => TypedArrayPrototypeGetSymbolToStringTag(buf) !== undefined;
 const isOutside = (buf, first, last) => !(first >= 0 && last < TypedArrayPrototypeGetLength(buf) && first % 1 === 0);
 ${LIB_VIEW_GET}const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
-${normalize.join("")}const NODE_MINOR = ${process.versions.node.split(".")[1]};
+${normalize.join("")}const NODE_MINOR = ${getNodeProcess().versions.node?.split(".")[1]};
 ${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
 binding.arrayBufferAlignedOffset = (buffer, alignment) => process.getBuiltinModule("tla-ts:align", buffer, alignment);
@@ -5046,12 +5036,10 @@ const getUtilFacade = (system: ProgramSystem) => {
   ) {
     return undefined;
   }
-  const globals = process
-    .getBuiltinModule("node:vm")
-    .runInNewContext("Object.getOwnPropertyNames(globalThis).join()");
+  const globals = getGlobalNames(system);
   return {
     kind: "commonjs" as const,
-    names: Object.keys(Object(process.getBuiltinModule("node:util"))),
+    names: getExportNames("util", system),
     isComplete: true,
     text: `"use strict";
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
@@ -5168,10 +5156,10 @@ const lazyInternalUtilInspect = () => require("node:util");
 `;
 
 export interface NodeParts {
-  ids: readonly string[];
+  ids: readonly NodeSourceId[];
   isWithoutBuffer?: boolean;
   errors: readonly string[] | undefined;
-  declarations: Readonly<Record<string, readonly string[]>>;
+  declarations: readonly { id: NodeSourceId; names: readonly string[] }[];
   primordials: readonly string[];
 }
 
@@ -5179,9 +5167,9 @@ export interface NodeParts {
 export const getNodeParts = (options: NodeParts, system: ProgramSystem) => {
   const sources = options.ids.map((id) => getNodeSource(id, system) ?? "");
   const errorsSource = getNodeSource("internal/errors", system) ?? "";
-  const declared = Object.keys(options.declarations).map((id) => ({
-    source: getNodeSource(id, system) ?? "",
-    names: options.declarations[id],
+  const declared = options.declarations.map((entry) => ({
+    source: getNodeSource(entry.id, system) ?? "",
+    names: entry.names,
   }));
   const parts = [
     ...(options.errors === undefined
@@ -5263,7 +5251,7 @@ const getStringDecoderFacade = (system: ProgramSystem) => {
     {
       ids: ["string_decoder"],
       errors: ["ERR_INVALID_ARG_TYPE", "ERR_INVALID_THIS", "ERR_UNKNOWN_ENCODING"],
-      declarations: { "internal/util": ["normalizeEncoding", "slowCases"] },
+      declarations: [{ id: "internal/util", names: ["normalizeEncoding", "slowCases"] }],
       primordials: STRING_DECODER_BINDING_PRIMORDIALS,
     },
     system,
@@ -5294,34 +5282,8 @@ const TIMERS_MODULE = "node:timers:commonjs";
 const ASSERT_MODULE = "node:assert:commonjs";
 const TIMERS_PROMISES_MODULE = "node:timers/promises:commonjs";
 
-const STREAM_SOURCES = [
-  "internal/fixed_queue",
-  "internal/events/abort_listener",
-  ...[
-    "utils",
-    "state",
-    "destroy",
-    "end-of-stream",
-    "add-abort-signal",
-    "legacy",
-    "from",
-    "writable",
-    "readable",
-    "duplex",
-    "duplexify",
-    "transform",
-    "passthrough",
-    "pipeline",
-    "compose",
-    "duplexpair",
-    "operators",
-  ].map((name) => `internal/streams/${name}`),
-  "stream/promises",
-  "stream",
-];
-
 const STREAM_PARTS: NodeParts = {
-  ids: STREAM_SOURCES,
+  ids: STREAM_SOURCE_IDS,
   errors: [
     "ERR_ILLEGAL_CONSTRUCTOR",
     "ERR_INVALID_ARG_TYPE",
@@ -5342,32 +5304,30 @@ const STREAM_PARTS: NodeParts = {
     "ERR_STREAM_WRITE_AFTER_END",
     "ERR_UNKNOWN_ENCODING",
   ],
-  declarations: {
-    "internal/errors": [
-      "AbortError",
-      "addNumericalSeparator",
-      "aggregateTwoErrors",
-      "hideStackFrames",
-    ],
-    "internal/validators": [
-      "validateInteger",
-      "validateFunction",
-      "validateBoolean",
-      "kValidateObjectNone",
-      "kValidateObjectAllowNullable",
-      "kValidateObjectAllowArray",
-      "kValidateObjectAllowFunction",
-      "validateObject",
-      "validateAbortSignal",
-    ],
-    "internal/util": [
-      "kEmptyObject",
-      "normalizeEncoding",
-      "slowCases",
-      "once",
-      "assignFunctionName",
-    ],
-  },
+  declarations: [
+    {
+      id: "internal/errors",
+      names: ["AbortError", "addNumericalSeparator", "aggregateTwoErrors", "hideStackFrames"],
+    },
+    {
+      id: "internal/validators",
+      names: [
+        "validateInteger",
+        "validateFunction",
+        "validateBoolean",
+        "kValidateObjectNone",
+        "kValidateObjectAllowNullable",
+        "kValidateObjectAllowArray",
+        "kValidateObjectAllowFunction",
+        "validateObject",
+        "validateAbortSignal",
+      ],
+    },
+    {
+      id: "internal/util",
+      names: ["kEmptyObject", "normalizeEncoding", "slowCases", "once", "assignFunctionName"],
+    },
+  ],
   primordials: [
     "ArrayBufferIsView",
     "FunctionPrototypeCall",
@@ -5388,7 +5348,7 @@ const getStreamFacade = (system: ProgramSystem) => {
   if (parts === undefined) return undefined;
   return {
     kind: "commonjs" as const,
-    names: Object.keys(Object(process.getBuiltinModule("node:stream"))),
+    names: getExportNames("stream", system),
     isComplete: true,
     text: `${parts.prelude}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
@@ -5457,7 +5417,7 @@ const internal = {
   get "internal/webstreams/adapters"() { return unmodeled("stream conversion to and from a web stream"); },
 };
 ${getNodeModules(
-  STREAM_SOURCES,
+  STREAM_SOURCE_IDS,
   parts.sources.map((source) =>
     source
       .replace(
@@ -5475,7 +5435,7 @@ const getStreamPromisesFacade = (system: ProgramSystem) =>
   system.readLibraries?.has("stream") === true
     ? {
         kind: "commonjs" as const,
-        names: Object.keys(Object(process.getBuiltinModule("node:stream/promises"))),
+        names: getExportNames("stream/promises", system),
         isComplete: true,
         text: `module.exports = require("node:stream").promises;\n`,
       }
@@ -5489,20 +5449,23 @@ const TIMERS_PARTS: NodeParts = {
     "ERR_INVALID_THIS",
     "ERR_OUT_OF_RANGE",
   ],
-  declarations: {
-    "internal/errors": ["AbortError", "addNumericalSeparator", "hideStackFrames"],
-    "internal/validators": [
-      "validateNumber",
-      "validateBoolean",
-      "kValidateObjectNone",
-      "kValidateObjectAllowNullable",
-      "kValidateObjectAllowArray",
-      "kValidateObjectAllowFunction",
-      "validateObject",
-      "validateAbortSignal",
-    ],
-    "internal/util": ["kEmptyObject"],
-  },
+  declarations: [
+    { id: "internal/errors", names: ["AbortError", "addNumericalSeparator", "hideStackFrames"] },
+    {
+      id: "internal/validators",
+      names: [
+        "validateNumber",
+        "validateBoolean",
+        "kValidateObjectNone",
+        "kValidateObjectAllowNullable",
+        "kValidateObjectAllowArray",
+        "kValidateObjectAllowFunction",
+        "validateObject",
+        "validateAbortSignal",
+      ],
+    },
+    { id: "internal/util", names: ["kEmptyObject"] },
+  ],
   primordials: ["ObjectAssign", "ObjectGetPrototypeOf", "PromisePrototypeThen"],
 };
 
@@ -5510,7 +5473,7 @@ const getTimersFacade = (system: ProgramSystem) =>
   system.isHost
     ? {
         kind: "commonjs" as const,
-        names: Object.keys(Object(process.getBuiltinModule("node:timers"))),
+        names: getExportNames("timers", system),
         isComplete: true,
         text: `${NODE_GLOBALS}module.exports = { ${["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "setInterval", "clearInterval"].map((name) => `${name}: nodeGlobals.${name}`).join(", ")} };
 Object.defineProperty(module.exports, "promises", {
@@ -5531,7 +5494,7 @@ const getTimersPromisesFacade = (system: ProgramSystem) => {
   if (parts === undefined || safePromise === undefined) return undefined;
   return {
     kind: "commonjs" as const,
-    names: Object.keys(Object(process.getBuiltinModule("node:timers/promises"))),
+    names: getExportNames("timers/promises", system),
     isComplete: true,
     text: `${parts.prelude}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
@@ -5583,22 +5546,25 @@ const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
     ? undefined
     : {
         kind: "commonjs" as const,
-        names: Object.keys(Object(process.getBuiltinModule(`node:${id}`))),
+        names: getExportNames(id, system),
         isComplete: true,
         text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
 ${id === "zlib" ? BROTLI_LIBRARIES.map((library) => `function read${library[0]}() { ${system.readLibraries?.get(library[1]) ?? `return function () { unmodeled("${library[2]}"); };`} }\n`).join("") : ""}`,
       };
 };
 
-const getMemberFacade = (parent: string, member: string) => (system: ProgramSystem) =>
-  system.isHost
-    ? {
-        kind: "commonjs" as const,
-        names: Object.keys(Object(process.getBuiltinModule(`node:${parent}/${member}`))),
-        isComplete: true,
-        text: `module.exports = require("node:${parent}").${member};\n`,
-      }
-    : undefined;
+const getMemberFacade =
+  (id: "path/posix" | "path/win32" | "util/types" | "assert/strict") => (system: ProgramSystem) => {
+    const path = id.split("/");
+    return system.isHost
+      ? {
+          kind: "commonjs" as const,
+          names: getExportNames(id, system),
+          isComplete: true,
+          text: `module.exports = require("node:${path[0]}").${path[1]};\n`,
+        }
+      : undefined;
+  };
 
 const getLearnedAssert = (system: ProgramSystem) =>
   system.readLibraries?.get("assertErrors") ?? system.readLibraries?.get("assert") ?? "";
@@ -5609,7 +5575,7 @@ const getAssertFacade = (system: ProgramSystem) => {
     ? getHostFacade("assert", "unmodeled")(system)
     : {
         kind: "commonjs" as const,
-        names: Object.keys(Object(process.getBuiltinModule("node:assert"))),
+        names: getExportNames("assert", system),
         isComplete: true,
         text: `${text}function getUrlRead(key) {
   const property = ${getUrlFacade(system) === undefined ? "undefined" : 'ObjectGetOwnPropertyDescriptor(require("node:internal/url").URL.prototype, key)'};
@@ -5622,7 +5588,7 @@ const getAssertFacade = (system: ProgramSystem) => {
 const getStrictAssertFacade = (system: ProgramSystem) =>
   getLearnedAssert(system) === ""
     ? getHostFacade("assert/strict", "unmodeled")(system)
-    : getMemberFacade("assert", "strict")(system);
+    : getMemberFacade("assert/strict")(system);
 
 const COMPARISON_NAMES = ["isDeepEqual", "isDeepStrictEqual", "isPartialStrictEqual"];
 
@@ -5648,39 +5614,41 @@ const LIBRARIES = new Map([
   ["node:stream/promises", getStreamPromisesFacade],
   ["node:timers", getTimersFacade],
   ["node:timers/promises", getTimersPromisesFacade],
-  ...[
-    "fs",
-    "fs/promises",
-    "os",
-    "perf_hooks",
-    "worker_threads",
-    "child_process",
-    "net",
-    "dns",
-    "dns/promises",
-    "http",
-    "https",
-    "module",
-    "tty",
-    "v8",
-    "cluster",
-    "dgram",
-    "http2",
-    "inspector",
-    "readline",
-    "readline/promises",
-    "sea",
-    "tls",
-    "vm",
-  ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
+  ...(
+    [
+      "fs",
+      "fs/promises",
+      "os",
+      "perf_hooks",
+      "worker_threads",
+      "child_process",
+      "net",
+      "dns",
+      "dns/promises",
+      "http",
+      "https",
+      "module",
+      "tty",
+      "v8",
+      "cluster",
+      "dgram",
+      "http2",
+      "inspector",
+      "readline",
+      "readline/promises",
+      "sea",
+      "tls",
+      "vm",
+    ] as const
+  ).map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
   ["node:assert", getAssertFacade],
   ["node:assert/strict", getStrictAssertFacade],
-  ...["url", "querystring", "stream/consumers", "stream/web"].map(
+  ...(["url", "querystring", "stream/consumers", "stream/web"] as const).map(
     (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
   ),
-  ["node:path/posix", getMemberFacade("path", "posix")],
-  ["node:path/win32", getMemberFacade("path", "win32")],
-  ["node:util/types", getMemberFacade("util", "types")],
+  ["node:path/posix", getMemberFacade("path/posix")],
+  ["node:path/win32", getMemberFacade("path/win32")],
+  ["node:util/types", getMemberFacade("util/types")],
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
   ["node:internal/url", getUrlFacade],
@@ -5719,22 +5687,21 @@ ${code.join("")}export { stripVTControlCharacters };
 const getUtilStubs = (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const strip = getStripFunction(system);
-  const host: object = Object(process.getBuiltinModule("node:util"));
-  const firstKeys = getFirstKeys(Object.entries(host));
-  const stubbed = Object.keys(host).filter(
-    (key) =>
-      key !== "TextEncoder" &&
-      key !== "TextDecoder" &&
-      (key !== "stripVTControlCharacters" || strip === undefined),
+  const utilExports = getNodeExports("util", system);
+  const stubbed = utilExports.filter(
+    (entry) =>
+      entry.key !== "TextEncoder" &&
+      entry.key !== "TextDecoder" &&
+      (entry.key !== "stripVTControlCharacters" || strip === undefined),
   );
   return {
     kind: "module" as const,
-    names: Object.keys(host),
+    names: utilExports.map((entry) => entry.key),
     isComplete: true,
     text: `const host = process.getBuiltinModule("node:util");
 ${NODE_GLOBALS}export const TextEncoder = host.TextEncoder;
 export const TextDecoder = nodeGlobals.TextDecoder;
-${UTIL_STUB}${stubbed.map((key) => `export const ${key} = ${firstKeys.get(Reflect.get(host, key)) === key ? `stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"})` : firstKeys.get(Reflect.get(host, key))};\n`).join("")}${strip ?? ""}export default host;
+${UTIL_STUB}${stubbed.map((entry) => `export const ${entry.key} = ${entry.firstKey === entry.key ? `stub(${JSON.stringify(entry.key)}, ${entry.isFunction ? "function () {}" : "{}"})` : entry.firstKey};\n`).join("")}${strip ?? ""}export default host;
 `,
   };
 };
@@ -5779,13 +5746,17 @@ const getUnreadNames = (
   facade: Facade,
   system: ProgramSystem,
   entryKind: ProgramFile["kind"],
-) =>
-  system.isHost && facade.kind === "module"
-    ? (name === "node:process"
-        ? getProcessExports(entryKind === "commonjs")
-        : Object.keys(Object(process.getBuiltinModule(name)))
-      ).filter((key) => !facade.names.includes(key))
-    : [];
+) => {
+  if (!system.isHost || facade.kind !== "module") return [];
+  const id = name.slice("node:".length);
+  const exported =
+    id === "process"
+      ? getProcessExports(entryKind === "commonjs")
+      : isExportingId(id)
+        ? getExportNames(id, system)
+        : [];
+  return exported.filter((key) => !facade.names.includes(key));
+};
 
 const getBuiltinFacade = (
   name: string,
@@ -5829,8 +5800,7 @@ const getBuiltinSpecifier = (
   if (
     system.isHost &&
     !literal.text.startsWith("node:") &&
-    (literal.getSourceFile().fileName.startsWith("node:") ||
-      !process.getBuiltinModule("node:module").isBuiltin(literal.text))
+    (literal.getSourceFile().fileName.startsWith("node:") || !isNodeBuiltin(literal.text, system))
   ) {
     return undefined;
   }
@@ -7044,7 +7014,7 @@ const getEntryFramesText = (files: readonly ProgramFile[], system: ProgramSystem
   const isWarned =
     isTypelessModule(files[0].path, system) || files.some((file) => file.warning !== undefined);
   const [synchronous, asynchronous] = [false, true].map((isAsync) => {
-    const frames = getEntryFrames({ isTyped, isWarned, isAsync });
+    const frames = getEntryFrames({ isTyped, isWarned, isAsync }, system);
     return frames === undefined ? "Empty" : `<<${frames.map(getUnitsOf).join(", ")}>>`;
   });
   return `IF isAsync THEN ${asynchronous} ELSE ${synchronous}`;
@@ -7378,7 +7348,7 @@ const getHostAnswer = (key: Value, realm: HostRealm, system: ProgramSystem) => {
       : `[found |-> "env", isSet |-> TRUE, value |-> ${printCode(codeUnits(pair[1]))}]`;
   }
   return elements?.[0] === "intl"
-    ? getIntlAnswer(elements[1], realm.timeZone)
+    ? getIntlAnswer(elements[1], realm.timeZone, realm.intl)
     : elements?.[0] === "locale"
       ? printCode(getLocaleEntry(realm.getLocale?.(getUnitsText(elements[1]))))
       : undefined;
@@ -8116,6 +8086,7 @@ export const compileToJsTla = (
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
     getLearnedHostKeys(learnedHost, "intl"),
     runtime.realm.timeZone,
+    runtime.realm.intl,
   );
   const hostDefinitions: CodeDefinition[] = [
     {

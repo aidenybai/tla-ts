@@ -1,14 +1,23 @@
 import {
+  COLLECTION_STATES,
+  GROWTH_BEFORE_COLLECTION,
+  collectGarbage,
+  isBun,
+} from "./collect-garbage";
+import { createStateClaims } from "./state-claims";
+import {
   getArgumentName,
   getChildren,
   getDefinitionExpressions,
   getExceptAtExpression,
   getReferencedName,
+  someChild,
   isLocallyResolved,
   isRecursiveConstruction,
   type ApplyExpression,
   type Bound,
   type Definition,
+  type ExceptPathStep,
   type Expression,
   type FunctionConstructionExpression,
   type FunctionDefinition,
@@ -17,6 +26,7 @@ import {
   type SourceLocation,
 } from "./ast";
 import {
+  FIRST_UNCACHED_MASK,
   addPage,
   ATOM_BASE,
   configureTypedTierRuntime,
@@ -27,6 +37,8 @@ import {
   FN_WIDE,
   getMaximumListedValues,
   hashPlain,
+  getFingerprinterUnit,
+  getSpecUnit,
   hashState,
   HELPERS,
   holdsInvariants,
@@ -43,19 +55,67 @@ import {
   runFingerprinter,
   runSource,
   SPARSE,
+  STR_WIDE,
   UNSUPPORTED,
   WIDE,
   writeVarint,
+  type Arena,
   type CodeInputs,
   type CompiledSpec,
+  type FastEmitContext,
   type Cursor,
   type FingerprinterCode,
   type KeyPosition,
   type LiveBinding,
+  type LivePlan,
   type Plain,
   type StateTable,
   type TypedChunkResult,
+  addZeroRunLength,
+  type ZeroRuns,
+  createChunkExpander,
+  createLiveEvaluator,
+  IDENTITY_WORDS,
+  LIVE_HEAD_WORDS,
+  LIVE_STEP_WORDS,
+  MERGED_LENGTH,
+  UNCHANGED_LENGTH,
+  type TypedChunk,
+  type TypedWorkerProgram,
+  UNDECIDED,
 } from "./typed-tier-runtime";
+import { createInitialChecks } from "./initial-checks";
+import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
+import { withRule } from "./rule-markers";
+import type { EmitStates } from "./rule-engine";
+import { UnsupportedRule } from "./rule-syntax";
+import type { HashPlan, HashStep } from "./state-hasher";
+import type { RuleOperator, RuleShape } from "./rule-program";
+import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
+import type { RowPlan } from "./packed-states";
+import type { CodecPlan, StatePlan } from "./state-codec";
+import { getNextSlot } from "./state-slots";
+import type { KeyPlan, SignaturePlan, StateKeyPlan } from "./state-key";
+import type { ImagePlan, StateImagePlan } from "./state-image";
+import type { SpecRules } from "./rule-search";
+import {
+  areAllUnitsRules,
+  areRulesUsed,
+  ATOM_ESCAPE,
+  attempt,
+  FINGERPRINT_BODY,
+  HashKind,
+  HashPlanKind,
+  ImageKind,
+  INTEGER_ESCAPE,
+  KeyKind,
+  MIXED,
+  PlanKind,
+  RuleLevel,
+  SignatureKind,
+} from "./rule-plans";
+
+type RuleEngine = typeof import("./rule-search");
 import {
   getDefinitionLevel,
   isConstantLevel,
@@ -64,15 +124,24 @@ import {
   isNonconstant,
 } from "./dependencies";
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
-import { getLevel } from "./liveness";
+import { getLevel, type LiveAtoms } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import { isErrorNamed } from "./realm-checks";
 import { getBoundNames } from "./resolve";
 import {
+  LIVE_SOURCE_WORD,
+  LIVE_STATE_WORD,
+  LIVE_STEP_WORD,
+  LIVE_SUCCESSOR_WORD,
+  LIVE_WORD_KINDS,
+} from "./live-masks";
+import {
   createLiveGraph,
+  type EvaluatedState,
   getLiveAtoms,
   getStepAtoms,
   getStepTakers,
+  getSuccessorAtoms,
   type Lasso,
   type LiveAtom,
   type LiveSuccessor,
@@ -81,6 +150,7 @@ import {
 import type { SpecAction } from "./spec-description";
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
+import { findTraceLasso } from "./trace-liveness";
 import {
   bindValue,
   evaluate,
@@ -100,13 +170,17 @@ import {
   createTailCallOverflow,
   TAIL_CALL_LIMIT,
 } from "./evaluate";
+import { divideFingerprints, joinRanges, visitRuns } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
-import { getContext } from "./search";
+import { once } from "./once";
+import { getSharedSlots, growSlots, reserveSlots } from "./shared-slots";
+import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
   combineExtensions,
   extendFingerprint,
+  extendZeros,
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
@@ -120,6 +194,7 @@ import {
   getZeroRunTable,
   getZeroRunTableBatch,
   getZeroRunTables,
+  POLYNOMIAL_BYTE,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
@@ -159,6 +234,8 @@ import {
   type IntervalValue,
   isNormalizedSet,
   setNormalized,
+  VALUE_LAZY_RANGE,
+  VALUE_UNSORTED,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -193,6 +270,8 @@ interface StrType {
 interface MixType {
   kind: "Mix";
   target: MixType | undefined;
+  hasString: boolean;
+  isSettled: boolean;
 }
 
 interface OptType {
@@ -276,9 +355,15 @@ type Type =
 interface Compiled {
   type: Type;
   emit: () => string;
+  /** The code for the size of a set, if that doesn't need its elements in an array. */
+  emitSize?: () => string;
+  /** The header of a loop over a set that isn't built first, so its tests run between the loop's steps. */
+  emitLoop?: (name: string) => string | undefined;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
   isUnheldAtom?: () => boolean;
+  /** The words of a set of records, if a variable holds it as words. */
+  emitWords?: () => string | undefined;
   recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
 }
 
@@ -337,9 +422,14 @@ interface TypedCheck {
   variableOrder: number[];
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
+  /** Whether each call of the next-state relation takes the steps of one action only. */
+  isActionChosen?: boolean;
   livenessCheck: "default" | "final" | "off";
-  isHandedOver: boolean;
   workers: number;
+  /** Absent when generated code runs, as it does on Node.js. */
+  engine: RuleEngine | undefined;
+  /** Holds what enumerating the initial states prints until they are reported. */
+  captureInitialOutput: (enumerate: (markState: () => void) => void) => void;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -362,6 +452,9 @@ export interface TypedResult {
   lasso: TypedLasso | undefined;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
+  findFingerprintDistance: (workers: TypedWorkers) => bigint | undefined;
+  // TLC's distance between the closest fingerprints, when the threads of the search have found it.
+  fingerprintDistance?: bigint;
 }
 
 interface TypedPath {
@@ -377,12 +470,26 @@ interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
+const PACKED_SEARCH_STATES = 1 << 15;
+const PACKED_SAMPLE_STATES = 1 << 13;
+const KEPT_SAMPLE_STEP = 8;
+const MAXIMUM_PACKED_SEARCH_STATES = 1 << 17;
+const MINIMUM_ESCAPES = 1 << 10;
+const MAXIMUM_ESCAPED_SHARE = 1 / 8;
+const MAXIMUM_PACKINGS = 3;
+
+const copyPlain = (value: Plain): Plain => (Array.isArray(value) ? value.map(copyPlain) : value);
+
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
 const STOP = { reason: "stop" };
 
 const isRetried = (error: unknown) =>
-  error === UNSUPPORTED || error === UNKNOWN || error === SPARSE || error === WIDE;
+  error === UNSUPPORTED ||
+  error === UNKNOWN ||
+  error === SPARSE ||
+  error === WIDE ||
+  error === STR_WIDE;
 
 const createInt = (isSequenceKey = false): IntType => ({
   kind: "Int",
@@ -415,7 +522,28 @@ const addAtom = (type: StrType, plains: Plains, value: Value) => {
   checkAtoms(type);
   return getAtom(plains, value);
 };
-const createMix = (): MixType => ({ kind: "Mix", target: undefined });
+const createMix = (): MixType => ({
+  kind: "Mix",
+  target: undefined,
+  hasString: false,
+  isSettled: false,
+});
+
+const holdString = (type: MixType) => {
+  if (!typing.isMixed) {
+    typing.isMixWanted = true;
+    throw UNSUPPORTED;
+  }
+  if (type.isSettled && !type.hasString) throw UNSUPPORTED;
+  type.hasString = true;
+};
+
+// TLC raises an error for an integer that it compares with a string.
+const isClashingScalar = (type: Type) => {
+  if (type.kind !== "Mix") return false;
+  type.isSettled = true;
+  return type.hasString;
+};
 
 const createOption = (): OptType => ({ kind: "Opt", target: undefined });
 const NULL_FIELD = "\u0000";
@@ -432,12 +560,16 @@ const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 256;
+const WORD_BITS = 32;
+const FIXED_TERM_BITS = 8;
+const MAXIMUM_JOINT_VALUES = 4096;
+const MAXIMUM_JOINT_KEYS = 6;
 
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
 const createBool = (): BoolType => ({ kind: "Bool", target: undefined });
 
-const typing = { isSparse: false, isVaried: false };
+const typing = { isSparse: false, isVaried: false, isMixed: false, isMixWanted: false };
 
 const resolveType = (type: Type): Type => {
   if (
@@ -616,14 +748,20 @@ const unify = (left: Type, right: Type): void => {
     if (leftType.kind === "Int" && rightType.kind === "Int") {
       leftType.isSequenceKey ||= rightType.isSequenceKey;
     }
+    if (leftType.kind === "Mix" && rightType.kind === "Mix") {
+      if (rightType.hasString) holdString(leftType);
+      if (leftType.hasString) holdString(rightType);
+      leftType.isSettled ||= rightType.isSettled;
+    }
     if (leftType.kind === rightType.kind) {
       rightType.target = leftType;
       return;
     }
     for (const type of [leftType, rightType]) {
-      if (type.kind === "Str" && (type.hasString || type.modelValueTypes.size > 0))
-        throw UNSUPPORTED;
-      if (type !== mix) type.target = mix;
+      if (type === mix) continue;
+      if (type.kind === "Str" && type.modelValueTypes.size > 0) throw UNSUPPORTED;
+      if (type.kind === "Str" && type.hasString) holdString(mix);
+      type.target = mix;
     }
     return;
   }
@@ -778,16 +916,37 @@ const isRecursive = (record: RecType) => {
 const isMixedKeyed = (type: Type): type is MapType =>
   type.kind === "Map" && resolveType(type.keys.element).kind === "Mix";
 
-const rejectMixedKeys = (type: Type) => {
+const hasInside = (type: Type, isSought: (inner: Type) => boolean) => {
   const visited = new Set<Type>();
-  const visit = (inner: Type) => {
+  const isInside = (inner: Type): boolean => {
     const resolved = resolveType(inner);
-    if (visited.has(resolved)) return;
+    if (visited.has(resolved)) return false;
     visited.add(resolved);
-    if (isMixedKeyed(resolved)) throw UNSUPPORTED;
-    for (const innerType of getInnerTypes(resolved)) visit(innerType);
+    return isSought(resolved) || getInnerTypes(resolved).some(isInside);
   };
-  visit(type);
+  return isInside(type);
+};
+
+const hasMixedKeys = (type: Type) => hasInside(type, isMixedKeyed);
+
+const isClashing = (type: Type) => hasInside(type, isClashingScalar);
+
+const getClashGuard = (name: string, isAtomExpected: boolean) =>
+  `(${name} ${isAtomExpected ? ">=" : "<"} ${ATOM_BASE} || H.deopt())`;
+
+const rejectClashingKeys = (type: Type) => {
+  if (isClashing(type)) throw UNSUPPORTED;
+};
+
+const isClashingSet = (type: Type) => type.kind === "Set" && isClashing(type.element);
+
+// TLC compares two sets by their sizes or by their parts, whichever its classes for them do first.
+const rejectClashingSets = (type: Type) => {
+  if (hasInside(type, isClashingSet)) throw UNSUPPORTED;
+};
+
+const rejectMixedKeys = (type: Type) => {
+  if (hasMixedKeys(type)) throw UNSUPPORTED;
 };
 
 const MAXIMUM_TYPE_DEPTH = 100;
@@ -977,14 +1136,34 @@ interface Plains {
   isMaskUsed: boolean;
   isStrMaskUsed: boolean;
   isRecMaskUsed: boolean;
+  /** The words of a variable that holds a set of records, or 0 if it's an array of them. */
+  recordWords: number;
   isPackedFnUsed: boolean;
   recPools: Map<RecType, RecPool>;
   recPoolList: RecPool[];
   isSparse: boolean;
   isTupled: boolean;
   isVaried: boolean;
+  /** Whether a value can be a string in one state and an integer in another. */
+  isMixed: boolean;
+  isMixWanted: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  /** How a search that turned out large keeps its states. */
+  rows: RowPlan | undefined;
+  /** The states that `rows` was made for. */
+  packedStates: Plain[][];
+  packings: number;
+}
+
+class PackedRowsFound {
+  readonly rows: RowPlan | undefined;
+  readonly states: Plain[][];
+
+  constructor(rows: RowPlan | undefined, states: Plain[][]) {
+    this.rows = rows;
+    this.states = states;
+  }
 }
 
 const createRecComparator = (
@@ -1048,7 +1227,12 @@ const getRecPool = (type: Type, plains: Plains): RecPool => {
     const len = offset + element.shapes[index].length;
     if (len > maxLen) maxLen = len;
   }
-  const pool = new RecPool(maxLen, createRecComparator(element, plains.values));
+  const pool = new RecPool(
+    maxLen,
+    createRecComparator(element, plains.values),
+    undefined,
+    plains.isRecMaskUsed ? 1 : plains.recordWords,
+  );
   plains.recPools.set(element, pool);
   plains.recPoolList.push(pool);
   return pool;
@@ -1087,7 +1271,11 @@ const getOptionAtom = (plains: Plains, value: Value) => {
   throw UNSUPPORTED;
 };
 
-const getMixedAtom = (plains: Plains, value: Value) => {
+const getMixedAtom = (type: MixType, plains: Plains, value: Value) => {
+  if (typeof value === "string") {
+    holdString(type);
+    return ATOM_BASE + getAtom(plains, value);
+  }
   if (typeof value === "object" && value.kind === "ModelValue" && value.type === undefined) {
     return ATOM_BASE + getAtom(plains, value);
   }
@@ -1114,6 +1302,40 @@ const isRecMask = (type: Type, plains: Plains) => {
   return element.kind === "Rec" && isScalarRecType(element);
 };
 
+const getWidePoolIndex = (type: Type, plains: Plains): number | undefined => {
+  if (plains.recordWords === 0) return undefined;
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Set") return undefined;
+  const element = closeType(resolved.element);
+  if (element.kind !== "Rec" || !isScalarRecType(element)) return undefined;
+  return getRecPoolIndex(resolved, plains);
+};
+
+const WORDS_TYPE: Type = { kind: "Seq", element: createInt() };
+
+const getStoredType = (type: Type, plains: Plains): Type =>
+  getWidePoolIndex(type, plains) === undefined ? type : WORDS_TYPE;
+
+const createStoredReader = (type: Type, plains: Plains) => {
+  const read = createValueReader(type, plains);
+  const index = getWidePoolIndex(type, plains);
+  if (index === undefined) return read;
+  const pool = plains.recPoolList[index];
+  return (plain: Plain) => read(expandWords(pool, plain));
+};
+
+const expandWords = (pool: RecPool, words: Plain) => {
+  if (!Array.isArray(words)) throw DEOPT;
+  return pool.expand(words);
+};
+
+const packRecords = (type: Type, plains: Plains, value: Plain): Plain => {
+  const index = getWidePoolIndex(type, plains);
+  if (index === undefined) return value;
+  if (!Array.isArray(value)) throw DEOPT;
+  return plains.recPoolList[index].pack(value);
+};
+
 const isMask = (type: Type, plains: Plains) =>
   isIntMask(type, plains) || isStrMask(type, plains) || isRecMask(type, plains);
 
@@ -1137,7 +1359,7 @@ const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
   }
   if (range.kind === "Int" || range.kind === "Str") {
     if (len > 15) return undefined;
-    const bits = Math.min(8, Math.floor(MASK_BITS / len));
+    const bits = Math.min(8, Math.floor(WORD_BITS / len));
     if (bits < 2) return undefined;
     return { len, bits, mask: (1 << bits) - 1, isBool: false };
   }
@@ -1145,7 +1367,7 @@ const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
 };
 
 const isMapKeyMask = (type: Type, plains: Plains) => {
-  if (isStrMask(type, plains)) throw WIDE;
+  if (isStrMask(type, plains)) throw STR_WIDE;
   if (isRecMask(type, plains)) throw REC_WIDE;
   return isIntMask(type, plains);
 };
@@ -1411,7 +1633,7 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
     return typeof value === "boolean" ? value : getOptionAtom(plains, value);
   if (resolved.kind === "Str") return addAtom(resolved, plains, value);
   if (resolved.kind === "Mix")
-    return typeof value === "number" ? value : getMixedAtom(plains, value);
+    return typeof value === "number" ? value : getMixedAtom(resolved, plains, value);
   if (resolved.kind === "Set") {
     if (!isMask(resolved, plains)) {
       return getElements(value).map((inner) => toPlain(inner, resolved.element, plains));
@@ -1430,7 +1652,7 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
       return getElements(value).reduce<number>((mask, element) => {
         const atom = addAtom(elementType, plains, element);
         if (atom >= 0 && atom < MASK_BITS) return mask | (1 << atom);
-        throw WIDE;
+        throw STR_WIDE;
       }, 0);
     }
     return getElements(value).reduce<number>((mask, element) => {
@@ -1619,23 +1841,661 @@ const getRecordShapes = (resolved: RecType) =>
     };
   });
 
-const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
-  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+const isNumberPlain = (type: Type, plains: Plains) => {
+  const resolved = resolveType(type);
+  return (
+    resolved.kind === "Int" ||
+    resolved.kind === "Str" ||
+    (resolved.kind === "Set" && isMask(resolved, plains)) ||
+    getFnPack(resolved, plains) !== undefined
+  );
+};
+
+const getArrayItems = (resolved: Type): Type[] | undefined => {
+  if (resolved.kind === "Fn") return [resolved.range];
+  if (resolved.kind === "Seq" || resolved.kind === "Set") return [resolved.element];
+  if (resolved.kind === "Tup" && !resolved.isNullable) return resolved.elements;
+  return undefined;
+};
+
+const castPlain = (type: Type, plain: string, plains: Plains) => {
+  if (isNumberPlain(type, plains)) return `(${plain} | 0)`;
+  const resolved = resolveType(type);
+  if (resolved.kind === "Rec" || resolved.kind === "Map") return `${plain}/* as Plain[]*/`;
+  const items = getArrayItems(resolved);
+  if (items === undefined) return plain;
+  const isNumbers = items.every((item) => isNumberPlain(item, plains));
+  return `${plain}/* as ${isNumbers ? "number" : "Plain"}[]*/`;
+};
+
+interface FixedTerm {
+  projection: number;
+  item: string;
+  shift: number;
+  mask: number;
+  extensions: (readonly number[])[];
+}
+
+// Bun reads a typed array faster when the compiled code creates it.
+const FINGERPRINT_TABLES_CODE =
+  "const S = new Int32Array(slices), A = new Int32Array(atoms), Z = new Int32Array(runs), Q = new Int32Array(runStarts); ";
+
+const getRecordTablesCode = (pool: number) =>
+  `let RV${pool} = -1, RM${pool} = 0, RW${pool} = new Int32Array(0), RF${pool} = new Int32Array(0), RL${pool} = new Int32Array(0), RE${pool} = new Int32Array(0); const loadRecords${pool} = () => { const pool = RP[${pool}]; if (pool.fpDirty) pool.ensureChunkTables(); const mode = pool.fpChunkMode; RV${pool} = pool.tablesVersion; RM${pool} = mode; RW${pool} = new Int32Array(pool.getRunWords()); RF${pool} = new Int32Array(mode === 1 ? pool.fullRuns : mode === 2 ? pool.nibRuns : pool.rankRuns); RL${pool} = new Int32Array(mode === 1 ? pool.fullLen : mode === 2 ? pool.nibLen : pool.rankFpLen); RE${pool} = new Int32Array(mode === 1 ? pool.fullExt : mode === 2 ? pool.nibExt : pool.rankFpExt); };`;
+
+const getTermsLength = (terms: readonly FixedTerm[]) =>
+  terms.reduce((total, term) => total + term.extensions[0][0], 0);
+
+const getFixedTermTable = (terms: readonly FixedTerm[], start: readonly number[] = [0, 0]) => {
+  const count = terms.reduce((total, term) => total + term.extensions.length, 0);
+  const table = new Int32Array(count * 2);
+  const offsets: number[] = [];
+  let offset = 0;
+  let rest = getTermsLength(terms);
+  for (let index = 0; index < terms.length; index++) {
+    const extensions = terms[index].extensions;
+    const [startHigh, startLow] = index === 0 ? start : [0, 0];
+    offsets.push(offset);
+    rest -= extensions[0][0];
+    for (const extension of extensions) {
+      const [termHigh, termLow] = extendZeros(extension[1], extension[2], rest);
+      table[offset] = termHigh ^ startHigh;
+      table[offset + 1] = termLow ^ startLow;
+      offset += 2;
+    }
+  }
+  return { table, offsets };
+};
+
+const getExtendedAtoms = (
+  atoms: Int32Array,
+  tables: Pick<ReturnType<typeof getFingerprintTables>, "initialHigh" | "initialLow">,
+) => {
+  const table = new Int32Array((atoms.length / 3) * 2);
+  for (let atom = 0; atom < atoms.length / 3; atom++) {
+    const [startHigh, startLow] = extendZeros(
+      tables.initialHigh,
+      tables.initialLow,
+      atoms[atom * 3],
+    );
+    table[atom * 2] = startHigh ^ atoms[atom * 3 + 1];
+    table[atom * 2 + 1] = startLow ^ atoms[atom * 3 + 2];
+  }
+  return table;
+};
+
+const getPlainOrder = (type: Type, plains: Plains, orders: Map<Type, PlainOrder>): PlainOrder => {
+  const resolved = closeType(type);
+  const known = orders.get(resolved);
+  if (known !== undefined) return known;
+  const getOrder = (inner: Type) => getPlainOrder(inner, plains, orders);
+  const create = (): PlainOrder => {
+    if (resolved.kind === "Str") return { kind: "rank" };
+    if (resolved.kind === "Mix") {
+      return { kind: isClashingScalar(resolved) ? "clashing" : "mixed" };
+    }
+    if (resolved.kind === "Opt") return { kind: "option" };
+    if (resolved.kind === "Set") {
+      if (isIntMask(resolved, plains)) return { kind: "mask" };
+      if (isStrMask(resolved, plains)) return { kind: "atomMask" };
+      if (isRecMask(resolved, plains)) {
+        return { kind: "recordMask", pool: plains.recPoolList[getRecPoolIndex(resolved, plains)] };
+      }
+    }
+    const pack = getFnPack(resolved, plains);
+    if (resolved.kind === "Fn" && pack !== undefined) {
+      return { kind: "packed", pack, isRanked: closeType(resolved.range).kind === "Str" };
+    }
+    if (resolved.kind === "Seq" || resolved.kind === "Set" || resolved.kind === "Fn") {
+      return {
+        kind: "list",
+        item: getOrder(resolved.kind === "Fn" ? resolved.range : resolved.element),
+        isLengthFirst: resolved.kind !== "Fn",
+      };
+    }
+    if (resolved.kind === "Tup") {
+      return {
+        kind: "tuple",
+        items: resolved.elements.map(getOrder),
+        isNullable: resolved.isNullable,
+      };
+    }
+    if (resolved.kind === "Map") {
+      return {
+        kind: "map",
+        keys: getOrder(resolved.keys),
+        values: getOrder(resolved.values),
+        isMixedKeyed: isMixedKeyed(resolved),
+      };
+    }
+    if (resolved.kind !== "Rec") return { kind: "number" };
+    const offset = resolved.shapes.length === 1 ? 0 : 1;
+    const names = resolved.shapes.map((shape) =>
+      shape.toSorted((left, right) => compareValues(left, right)),
+    );
+    const shapes = resolved.shapes.map((shape, tag) =>
+      names[tag].map((field) => ({
+        position: offset + shape.indexOf(field),
+        order: getOrder(getFieldType(resolved, field)),
+      })),
+    );
+    return offset === 0
+      ? { kind: "fields", fields: shapes[0] }
+      : {
+          kind: "tagged",
+          shapes,
+          shapeOrder: names.flatMap((left) => names.map((right) => compareShapes(left, right))),
+        };
+  };
+  const link: PlainOrderLink = { kind: "link", order: undefined };
+  orders.set(resolved, link);
+  link.order = create();
+  orders.set(resolved, link.order);
+  return link.order;
+};
+
+const getPlainFunctions = (program: Program): PlainFunctionPlan[] => {
+  const functions: PlainFunctionPlan[] = [];
+  const orders = new Map<Type, PlainOrder>();
+  const add = (type: Type, name: string, helper: string) =>
+    functions.push({ name, helper, order: getPlainOrder(type, program.plains, orders) });
+  for (const [type, name] of program.comparers.names) add(type, name, "compare");
+  for (const [type, name] of program.comparers.equalities) {
+    if (hasMixedKeys(type)) add(type, name, "same");
+    else functions.push({ name, helper: "same", order: undefined });
+  }
+  for (const [helper, names] of program.comparers.helpers) {
+    for (const [type, name] of names) {
+      add(type, name, helper);
+      if (helper === "union") add(type, `${name}Add`, "unionAdd");
+    }
+  }
+  return functions;
+};
+
+const MAXIMUM_KNOWN_LENGTH = 4;
+
+const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
+  const shapes = new Map<Type, RuleShape>();
+  const getShape = (type: Type): RuleShape => {
+    const resolved = resolveType(type);
+    const known = shapes.get(resolved);
+    if (known !== undefined) return known;
+    if (isNumberPlain(resolved, plains)) return { kind: "word" };
+    if (resolved.kind === "Bool") return { kind: "boolean" };
+    const shape: RuleShape = { kind: "array", item: undefined, fields: [] };
+    shapes.set(resolved, shape);
+    if (resolved.kind === "Seq" || resolved.kind === "Set") {
+      shape.item = getShape(resolved.element);
+    } else if (resolved.kind === "Fn") {
+      shape.item = getShape(resolved.range);
+      if (resolved.domain.length <= MAXIMUM_KNOWN_LENGTH) shape.length = resolved.domain.length;
+    } else if (resolved.kind === "Map") {
+      shape.fields = [getShape(resolved.keys), getShape(resolved.values)];
+    } else if (resolved.kind === "Tup" && !resolved.isNullable) {
+      shape.fields = resolved.elements.map(getShape);
+    } else if (resolved.kind === "Rec") {
+      const isTagged = resolved.shapes.length > 1;
+      if (isTagged) shape.fields.push({ kind: "word" });
+      for (const names of resolved.shapes) {
+        for (let index = 0; index < names.length; index++) {
+          const field: RuleShape =
+            names[index] === NULL_FIELD
+              ? { kind: "word" }
+              : getShape(getFieldType(resolved, names[index]));
+          const position = index + (isTagged ? 1 : 0);
+          const other = shape.fields[position];
+          const isSameKind =
+            other === undefined ||
+            other === field ||
+            (other.kind === field.kind && field.kind !== "array");
+          shape.fields[position] = isSameKind ? field : MIXED;
+        }
+      }
+    } else {
+      const mixed = MIXED;
+      shapes.set(resolved, mixed);
+      return mixed;
+    }
+    return shape;
+  };
+  return types.map(getShape);
+};
+
+const getProjectionTerms = (
+  types: Type[],
+  projection: Projection,
+  plains: Plains,
+): FixedTerm[] | undefined => {
+  if (typeof projection !== "number") return undefined;
+  const resolved = resolveType(types[projection]);
+  const plain = `q${projection}`;
+  if (resolved.kind === "Bool") {
+    const extensions = [getExtension(false), getExtension(true)];
+    return [{ projection, item: plain, shift: 0, mask: 1, extensions }];
+  }
+  if (resolved.kind !== "Fn") return undefined;
+  const pack = getFnPack(resolved, plains);
+  const rangeKind = resolveType(resolved.range).kind;
+  if (pack === undefined || pack.len === 0) return undefined;
+  if (rangeKind !== "Int" && rangeKind !== "Bool") return undefined;
+  if (pack.bits > FIXED_TERM_BITS) return undefined;
+  const perTerm = Math.floor(FIXED_TERM_BITS / pack.bits);
+  const terms: FixedTerm[] = [];
+  for (let first = 0; first < pack.len; first += perTerm) {
+    const keys = resolved.domain.slice(first, first + perTerm);
+    const mask = 2 ** (keys.length * pack.bits) - 1;
+    const extensions = Array.from({ length: mask + 1 }, (_value, packed) => {
+      let extension: readonly number[] =
+        first === 0 ? getFunctionHeaderExtension(pack.len) : [0, 0, 0];
+      for (let index = 0; index < keys.length; index++) {
+        const item = (packed >>> (index * pack.bits)) & (2 ** pack.bits - 1);
+        const pair = getPairExtension(keys[index], pack.isBool ? item !== 0 : item);
+        extension = combineExtensions(
+          extension[0],
+          extension[1],
+          extension[2],
+          pair[0],
+          pair[1],
+          pair[2],
+        );
+      }
+      return extension;
+    });
+    terms.push({
+      projection,
+      item: `((${plain} >>> ${first * pack.bits}) & ${mask})`,
+      shift: first * pack.bits,
+      mask,
+      extensions,
+    });
+  }
+  return terms;
+};
+
+const NO_WORDS = new Int32Array(0);
+
+type Extension = readonly number[];
+
+const joinExtensions = (first: Extension, second: Extension): Extension =>
+  combineExtensions(first[0], first[1], first[2], second[0], second[1], second[2]);
+
+const joinValues = (start: Extension, pairs: Extension[][]) =>
+  pairs.reduce(
+    (joined, pair) =>
+      joined.flatMap((first) => pair.map((second) => joinExtensions(first, second))),
+    [start],
+  );
+
+const createHashPlanner = (
+  plains: Plains,
+  atoms: Int32Array,
+  ranks: Int32Array,
+  rankOrder: Int32Array,
+  inspect: (table: Int32Array) => void,
+) => {
+  const plans = new Map<Type, HashPlan>();
+  const pools: { pool: RecPool; read: (plain: Plain) => Value }[] = [];
+  const atomCount = plains.values.length;
+  const createPlan = (
+    kind: number,
+    table: Int32Array = NO_WORDS,
+    items: HashPlan[] = [],
+    layout: Int32Array = NO_WORDS,
+    base = 0,
+  ): HashPlan => {
+    if (table.length > 0) inspect(table);
+    return { kind, table, layout, base, items };
+  };
+  const createEntries = (entries: Extension[]) =>
+    createPlan(HashPlanKind.Entry, Int32Array.from(entries.flat()));
+  const createConstant = (entry: Extension) =>
+    createPlan(HashPlanKind.Constant, Int32Array.from(entry));
+  const addPrefix = (prefix: Extension, plan: HashPlan): HashPlan => {
+    const table = new Int32Array(plan.table.length);
+    for (let entry = 0; entry < table.length; entry += 3) {
+      table.set(joinExtensions(prefix, [...plan.table.subarray(entry, entry + 3)]), entry);
+    }
+    return createPlan(plan.kind, table);
+  };
+  const createFields = (prefixes: Extension[], items: HashPlan[], positions: number[]) => {
+    const table = new Int32Array(prefixes.length * 3);
+    const plan = items.map((item, index) => {
+      if (item.kind === HashPlanKind.Entry && prefixes[index][0] > 0) {
+        return addPrefix(prefixes[index], item);
+      }
+      table.set(prefixes[index], index * 3);
+      return item;
+    });
+    return createPlan(HashPlanKind.Fields, table, plan, Int32Array.from(positions));
+  };
+  const createMaskEntries = (first: number, count: number) => {
+    const entries: Extension[] = [[0, 0, 0]];
+    for (let mask = 1; mask < 1 << count; mask++) {
+      const last = 31 - Math.clz32(mask);
+      const atom = getExtension(plains.values[rankOrder[first + last]]);
+      entries.push(joinExtensions(entries[mask ^ (1 << last)], atom));
+    }
+    return entries;
+  };
+  const createAtomMask = () => {
+    const rankTables = new Int32Array(Math.ceil(atomCount / 8) * 256);
+    for (let first = 0; first < atomCount; first += 8) {
+      fillRankByteTable(rankTables.subarray(first * 32, first * 32 + 256), ranks, atomCount, first);
+    }
+    if (atomCount <= 8) {
+      const entries = createMaskEntries(0, atomCount);
+      return createEntries(
+        entries.map((_entry, mask) =>
+          joinExtensions(
+            getSetHeaderExtension(countBits(mask)),
+            entries[atomCount === 0 ? 0 : rankTables[mask]],
+          ),
+        ),
+      );
+    }
+    const entries: Extension[] = [];
+    for (let first = 0; first < atomCount; first += 8) {
+      for (const entry of createMaskEntries(first, Math.min(8, atomCount - first))) {
+        entries.push(entry);
+      }
+    }
+    return createPlan(HashPlanKind.Atoms, Int32Array.from(entries.flat()), [], rankTables);
+  };
+  const createJoined = (domain: Value[], values: Value[], bits: number) => {
+    const base = values.length;
+    let perGroup = 1;
+    while (perGroup < MAXIMUM_JOINT_KEYS && base ** (perGroup + 1) <= MAXIMUM_JOINT_VALUES) {
+      perGroup++;
+    }
+    const entries: Extension[] = [];
+    const layout = [bits];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
+      const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
+      layout.push(first + keys.length, entries.length);
+      for (const entry of joinValues(start, pairs)) entries.push(entry);
+    }
+    const kind = bits === 0 ? HashPlanKind.Joined : HashPlanKind.JoinedBits;
+    const table = Int32Array.from(entries.flat());
+    return createPlan(kind, table, [], Int32Array.from(layout), base);
+  };
+  const createPacked = (domain: Value[], range: Type, pack: FnPack) => {
+    if (resolveType(range).kind === "Str" && atomCount > 0) {
+      return createJoined(domain, plains.values, pack.bits);
+    }
+    const values = Array.from({ length: pack.mask + 1 }, (_value, item): Value =>
+      pack.isBool ? item !== 0 : item,
+    );
+    const perGroup = Math.max(1, Math.floor(FIXED_TERM_BITS / pack.bits));
+    const entries: Extension[] = [];
+    const layout: number[] = [];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
+      const width = keys.length * pack.bits;
+      const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
+      const joined = joinValues(start, pairs);
+      layout.push(first * pack.bits, 2 ** width - 1, entries.length);
+      for (let word = 0; word < joined.length; word++) {
+        let position = 0;
+        for (let index = 0; index < keys.length; index++) {
+          position = (position << pack.bits) | ((word >>> (index * pack.bits)) & pack.mask);
+        }
+        entries.push(joined[position]);
+      }
+    }
+    const table = Int32Array.from(entries.flat());
+    return createPlan(HashPlanKind.Packed, table, [], Int32Array.from(layout));
+  };
+  const planFunction = (domain: Value[], range: Type) => {
+    const header = getFunctionHeaderExtension(domain.length);
+    if (domain.length === 0) return createConstant(header);
+    const kind = resolveType(range).kind;
+    const values = kind === "Bool" ? [false, true] : kind === "Str" ? plains.values : [];
+    if (values.length > 0 && domain.length * values.length <= MAXIMUM_JOINT_VALUES) {
+      return createJoined(domain, values, 0);
+    }
+    const keys = domain.map((key, index) =>
+      index === 0 ? joinExtensions(header, getExtension(key)) : getExtension(key),
+    );
+    return createPlan(HashPlanKind.Function, Int32Array.from(keys.flat()), [getPlan(range)]);
+  };
+  const planRecord = (resolved: RecType) => {
+    const offset = resolved.shapes.length > 1 ? 1 : 0;
+    const tagged = createPlan(HashPlanKind.Tagged);
+    if (offset === 1) plans.set(resolved, tagged);
+    const shapes = getRecordShapes(resolved).map((shape) => {
+      if (shape.isNull) {
+        return createFields([[0, 0, 0]], [createPlan(HashPlanKind.Entry, atoms)], [offset]);
+      }
+      if (shape.order.length === 0) return createConstant(getFunctionHeaderExtension(0));
+      return createFields(
+        shape.names.map((name, index) =>
+          index === 0 ? getRecordHeaderExtension(shape.names.length, name) : getExtension(name),
+        ),
+        shape.types.map(getPlan),
+        shape.order.map((position) => position + offset),
+      );
+    });
+    if (offset === 0) return shapes[0];
+    tagged.items.push(...shapes);
+    return tagged;
+  };
+  const planSet = (resolved: Type, element: Type) => {
+    if (isIntMask(resolved, plains)) return createPlan(HashPlanKind.Integers);
+    if (isStrMask(resolved, plains)) return createAtomMask();
+    if (isRecMask(resolved, plains)) {
+      const index = getRecPoolIndex(resolved, plains);
+      const read = createValueReader(element, plains);
+      pools.push({ pool: plains.recPoolList[index], read });
+      return createPlan(HashPlanKind.Records, NO_WORDS, [], NO_WORDS, index);
+    }
+    return createPlan(HashPlanKind.Set, NO_WORDS, [getPlan(element)]);
+  };
+  const planTuple = (elements: Type[]) => {
+    const header = getFunctionHeaderExtension(elements.length);
+    if (elements.length === 0) return createConstant(header);
+    return createFields(
+      elements.map((_element, index) =>
+        index === 0 ? joinExtensions(header, getExtension(1)) : getExtension(index + 1),
+      ),
+      elements.map(getPlan),
+      elements.map((_element, index) => index),
+    );
+  };
+  const create = (resolved: Type): HashPlan => {
+    if (resolved.kind === "Int") return createPlan(HashPlanKind.Integer);
+    if (resolved.kind === "Bool") return createEntries([getExtension(false), getExtension(true)]);
+    if (resolved.kind === "Str") return createPlan(HashPlanKind.Entry, atoms);
+    if (resolved.kind === "Opt") {
+      const booleans = createEntries([getExtension(false), getExtension(true)]);
+      return createPlan(HashPlanKind.Option, atoms, [booleans]);
+    }
+    if (resolved.kind === "Mix") return createPlan(HashPlanKind.Mixed, atoms);
+    if (resolved.kind === "Set") return planSet(resolved, resolved.element);
+    if (resolved.kind === "Seq") {
+      return createPlan(HashPlanKind.Sequence, NO_WORDS, [getPlan(resolved.element)]);
+    }
+    if (resolved.kind === "Map") {
+      const values = getPlan(resolved.values.element);
+      return isMapKeyMask(resolved.keys, plains)
+        ? createPlan(HashPlanKind.MaskedMap, NO_WORDS, [values])
+        : createPlan(HashPlanKind.Map, NO_WORDS, [getPlan(resolved.keys.element), values]);
+    }
+    if (resolved.kind === "Tup") {
+      return isFixedTuple(resolved)
+        ? planTuple(resolved.elements)
+        : createPlan(HashPlanKind.Tuple, atoms, resolved.elements.map(getPlan));
+    }
+    if (resolved.kind === "Fn") {
+      const pack = getFnPack(resolved, plains);
+      return pack === undefined
+        ? planFunction(resolved.domain, resolved.range)
+        : createPacked(resolved.domain, resolved.range, pack);
+    }
+    if (resolved.kind === "Rec") return planRecord(resolved);
+    throw new UnsupportedRule(resolved.kind);
+  };
+  const getPlan = (type: Type): HashPlan => {
+    const resolved = resolveType(type);
+    const known = plans.get(resolved);
+    if (known !== undefined) return known;
+    const plan = create(resolved);
+    plans.set(resolved, plan);
+    return plan;
+  };
+  const getStoredPlan = (type: Type): HashPlan => {
+    const index = getWidePoolIndex(type, plains);
+    if (index === undefined) return getPlan(type);
+    const resolved = resolveType(type);
+    if (resolved.kind !== "Set") throw UNSUPPORTED;
+    const pool = plains.recPoolList[index];
+    pools.push({ pool, read: createValueReader(resolved.element, plains) });
+    return createPlan(HashPlanKind.WideRecords, NO_WORDS, [], NO_WORDS, index);
+  };
+  return { getStoredPlan, pools };
+};
+
+const getHashSteps = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  planner: ReturnType<typeof createHashPlanner>,
+  inspect: (table: Int32Array) => void,
+): HashStep[] => {
+  const tables = getFingerprintTables();
+  const steps: HashStep[] = [];
+  let prefix: Extension = [0, tables.initialHigh, tables.initialLow];
+  let pending: FixedTerm[] = [];
+  const flush = (variable: number, plan: HashPlan | undefined) => {
+    const fixed = getFixedTermTable(pending);
+    const table = Int32Array.from(joinExtensions(prefix, [getTermsLength(pending), 0, 0]));
+    inspect(table);
+    steps.push({
+      table,
+      isStart: steps.length === 0,
+      terms: Int32Array.from(
+        pending.flatMap((term, index) => [
+          term.projection,
+          term.shift,
+          term.mask,
+          fixed.offsets[index],
+        ]),
+      ),
+      termTable: fixed.table,
+      variable,
+      plan,
+    });
+    prefix = [0, 0, 0];
+    pending = [];
+  };
+  const add = (projection: Projection) => {
+    const terms = getProjectionTerms(types, projection, plains);
+    if (terms !== undefined && getTermsLength(terms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(terms) > MAXIMUM_ZERO_RUN) flush(0, undefined);
+      pending.push(...terms);
+      return;
+    }
+    if (typeof projection === "number") {
+      flush(projection, planner.getStoredPlan(types[projection]));
+      return;
+    }
+    if (pending.length > 0) flush(0, undefined);
+    prefix = joinExtensions(prefix, getFunctionHeaderExtension(projection.length));
+    for (let index = 0; index < projection.length; index++) {
+      if (pending.length > 0) flush(0, undefined);
+      prefix = joinExtensions(prefix, getExtension(index + 1));
+      add(projection[index]);
+    }
+  };
+  for (const projection of order) add(projection);
+  if (pending.length > 0 || prefix[0] > 0 || steps.length === 0) flush(0, undefined);
+  return steps;
+};
+
+const createPlannedFingerprinter = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  engine: RuleEngine,
+) => {
+  const ranks = getRanks(plains.values);
+  const rankOrder = getRankOrder(ranks);
+  const atoms = Int32Array.from(plains.values.flatMap(getExtension));
+  const runs: ZeroRuns = new Map();
+  let longest = MAXIMUM_ZERO_RUN;
+  const inspect = (table: Int32Array) => {
+    for (let entry = 0; entry < table.length; entry += 3) {
+      const length = table[entry];
+      if (length > longest) longest = length;
+      if (length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN) addZeroRunLength(runs, length);
+    }
+  };
+  const planner = createHashPlanner(plains, atoms, ranks, rankOrder, inspect);
+  const steps = getHashSteps(types, order, plains, planner, inspect);
+  for (const pool of planner.pools) {
+    longest = Math.max(longest, pool.pool.ensureFingerprints(pool.read, runs));
+  }
+  const words = new Int32Array(2);
+  const code: FingerprinterCode = {
+    source: "",
+    slices: getFingerprintTables().slices,
+    atoms,
+    domains: [],
+    terms: [],
+    ...getZeroRunTables(runs, longest),
+    ranks,
+    rankOrder,
+    shapes: [],
+    steps,
+  };
+  return {
+    fingerprint: engine.createPlanFingerprinter(steps, code, words, plains.recPoolList),
+    words,
+    code,
+  };
+};
+
+const createStateFingerprinter = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  engine: RuleEngine | undefined,
+) => {
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw STR_WIDE;
+  const planned =
+    engine !== undefined && areAllUnitsRules()
+      ? attempt(() => createPlannedFingerprinter(types, order, plains, engine))
+      : undefined;
+  return planned ?? createGeneratedFingerprinter(types, order, plains, engine);
+};
+
+const createGeneratedFingerprinter = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  engine: RuleEngine | undefined,
+) => {
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
+  const termLayouts: Int32Array[] = [];
+  const recordTables: string[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
   const functions = new Map<string, string>();
-  const runs = new Set<number>();
+  const runs: ZeroRuns = new Map();
   let longest = MAXIMUM_ZERO_RUN;
   const addZeroRun = (length: number) => {
     if (length > longest) longest = length;
     const isRun = length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
-    if (isRun) runs.add(length);
+    if (isRun) addZeroRunLength(runs, length);
     return isRun;
   };
+  const getRunStart = (length: number) => String(runs.get(length) ?? -1);
   const inspectExtensions = (extensions: Int32Array, start = 0) => {
     let isAllRuns = extensions.length > start;
     let hasRuns = false;
@@ -1661,7 +2521,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     uniformRunTable?: string,
   ) => {
     if (info.isUniformLength && info.hasRuns) {
-      return code.scalarRun(uniformRunTable ?? `Z[${info.firstLength}]`, highCode, lowCode);
+      return code.scalarRun(uniformRunTable ?? getRunStart(info.firstLength), highCode, lowCode);
     }
     if (info.isUniformLength) return code.scalarFixed(info.firstLength, highCode, lowCode);
     if (info.isAllRuns) return code.scalarLookupRun(lengthCode, highCode, lowCode);
@@ -1720,22 +2580,27 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const inlineBody = getCompositeCode(resolved, name);
       if (inlineBody !== undefined) {
         inlinedChars += inlineBody.length;
-        return `{ const ${name} = ${plain}; ${inlineBody} }`;
+        return `{ const ${name} = ${castPlain(resolved, plain, plains)}; ${inlineBody} }`;
       }
     }
     // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
     const outer = count;
     count = 0;
-    const body = getCompositeCode(resolved, "q");
+    const body = getCompositeCode(resolved, "p");
     count = outer;
     if (body === undefined) {
       const read = createValueReader(type, plains);
       const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
       return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
     }
-    const call = functions.get(body) ?? `f${functions.size}`;
-    functions.set(body, call);
-    return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
+    const parameter = castPlain(resolved, "q", plains);
+    const reader = `const p = ${parameter}; ${body}`;
+    const call = functions.get(reader) ?? `f${functions.size}`;
+    functions.set(reader, call);
+    return withRule(
+      `${call}(${plain});`,
+      `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`,
+    );
   };
   const getCompositeCode = (resolved: Type, name: string): string | undefined => {
     // A mask's bits are its elements, in TLC's order for Int and rank-remapped for Str.
@@ -1818,7 +2683,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `d${name}[o${name} + 1]`,
             `d${name}[o${name} + 2]`,
           );
-          return `const d${name} = D[${fullDomain}]; const o${name} = 3 * ${name}; ${fullEntry}`;
+          return `const d${name} = D${fullDomain}; const o${name} = 3 * ${name}; ${fullEntry}`;
         }
       }
       const groups = Math.max(1, (atomCount + 7) >> 3);
@@ -1882,7 +2747,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const chunkInfo = inspectExtensions(chunkTable, 3);
         const chunkRun =
           chunkInfo.isUniformLength && chunkInfo.hasRuns
-            ? `const z${name}_${chunkIdx} = Z[${chunkInfo.firstLength}];`
+            ? `const z${name}_${chunkIdx} = ${getRunStart(chunkInfo.firstLength)};`
             : "";
         const chunkEntry = getExtensionCode(
           chunkInfo,
@@ -1898,18 +2763,38 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               ? `(rm${name} >>> ${bitOffset})`
               : `((rm${name} >>> ${bitOffset}) & ${limit - 1})`;
         chunkCodes.push(
-          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D[${chunkDomain}]; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
+          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D${chunkDomain}; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
         );
         bitOffset += width;
       }
-      return `const rt${name} = D[${rankTableDomain}]; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
+      return `const rt${name} = D${rankTableDomain}; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
     }
     if (resolved.kind === "Set" && isRecMask(resolved, plains)) {
       const poolIndex = getRecPoolIndex(resolved, plains);
       const pool = plains.recPoolList[poolIndex];
       const readElement = createValueReader(resolved.element, plains);
       longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
-      return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `fe${name}[${name} << 1]`, `fe${name}[(${name} << 1) | 1]`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `ne${name}[nk${name} << 1]`, `ne${name}[(nk${name} << 1) | 1]`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} } }`;
+      recordTables[poolIndex] = getRecordTablesCode(poolIndex);
+      const own = (table: string) => `${table}${poolIndex}`;
+      const local = (table: string) => `${table}_${name}`;
+      const addRun = (position: string, starts: string, lengths: string, extensions: string) =>
+        code.scalarMaybeRun(
+          local("RW"),
+          `${local(starts)}[${position}]`,
+          `${local(lengths)}[${position}]`,
+          `${local(extensions)}[${position} << 1]`,
+          `${local(extensions)}[(${position} << 1) | 1]`,
+        );
+      const modes = [
+        `if (${own("RM")} === 1) { ${addRun(name, "RF", "RL", "RE")} }`,
+        `if (${own("RM")} === 2) { ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${addRun(`nk${name}`, "RF", "RL", "RE")} } } }`,
+        `if (${own("RM")} === 0) { ${code.set("0")} }`,
+        `{ ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${addRun(`r${name}`, "RF", "RL", "RE")} } }`,
+      ];
+      return withRule(
+        `F.records(RP[${poolIndex}], ${name});`,
+        `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); { const ${["RW", "RF", "RL", "RE"].map((table) => `${local(table)} = ${own(table)}`).join(", ")}; ${modes.join(" else ")} }`,
+      );
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -1956,149 +2841,55 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           8192
       ) {
         const atomCount = plains.values.length;
-        const tripleCount = Math.floor(resolved.domain.length / 3);
-        const fnHeader = getFunctionHeaderExtension(resolved.domain.length);
-        const pairExts: number[][][] = [];
-        for (let dIndex = 0; dIndex < resolved.domain.length; dIndex++) {
-          const domainKey = resolved.domain[dIndex];
-          const row: number[][] = [];
-          for (let aIndex = 0; aIndex < atomCount; aIndex++) {
-            row.push(getPairExtension(domainKey, plains.values[aIndex]));
-          }
-          pairExts.push(row);
+        let keysPerTable = 1;
+        while (
+          keysPerTable < MAXIMUM_JOINT_KEYS &&
+          atomCount ** (keysPerTable + 1) <= MAXIMUM_JOINT_VALUES
+        ) {
+          keysPerTable++;
         }
-        const parts: string[] = [];
-        const getElemExpr = (dIndex: number) =>
-          pack !== undefined
-            ? dIndex === 0
-              ? `(${name} & ${pack.mask})`
-              : `((${name} >>> ${dIndex * pack.bits}) & ${pack.mask})`
-            : `${name}[${dIndex}]`;
-        for (let tIndex = 0; tIndex < tripleCount; tIndex++) {
-          const baseD = tIndex * 3;
-          const row0 = pairExts[baseD];
-          const row1 = pairExts[baseD + 1];
-          const row2 = pairExts[baseD + 2];
-          const table = new Int32Array(atomCount * atomCount * atomCount * 3);
-          let offset = 0;
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            const p0 =
-              tIndex === 0
-                ? combineExtensions(
-                    fnHeader[0],
-                    fnHeader[1],
-                    fnHeader[2],
-                    row0[a0][0],
-                    row0[a0][1],
-                    row0[a0][2],
-                  )
-                : row0[a0];
-            for (let a1 = 0; a1 < atomCount; a1++) {
-              const p01 = combineExtensions(
-                p0[0],
-                p0[1],
-                p0[2],
-                row1[a1][0],
-                row1[a1][1],
-                row1[a1][2],
-              );
-              for (let a2 = 0; a2 < atomCount; a2++) {
-                const p012 = combineExtensions(
-                  p01[0],
-                  p01[1],
-                  p01[2],
-                  row2[a2][0],
-                  row2[a2][1],
-                  row2[a2][2],
-                );
-                table[offset] = p012[0];
-                table[offset + 1] = p012[1];
-                table[offset + 2] = p012[2];
-                offset += 3;
-              }
-            }
+        const tableCodes: string[] = [];
+        const getItemCode = (index: number) =>
+          pack === undefined
+            ? `${name}[${index}]`
+            : `((${name} >>> ${index * pack.bits}) & ${pack.mask})`;
+        for (let first = 0; first < resolved.domain.length; first += keysPerTable) {
+          const keys = resolved.domain.slice(first, first + keysPerTable);
+          let extensions: (readonly number[])[] = [
+            first === 0 ? getFunctionHeaderExtension(resolved.domain.length) : [0, 0, 0],
+          ];
+          let indexCode = "0";
+          for (let index = 0; index < keys.length; index++) {
+            const pairs = plains.values.map((value) => getPairExtension(keys[index], value));
+            extensions = extensions.flatMap((extension) =>
+              pairs.map((pair) =>
+                combineExtensions(
+                  extension[0],
+                  extension[1],
+                  extension[2],
+                  pair[0],
+                  pair[1],
+                  pair[2],
+                ),
+              ),
+            );
+            const itemCode = getItemCode(first + index);
+            indexCode = index === 0 ? itemCode : `(${indexCode} * ${atomCount} + ${itemCode})`;
           }
-          const domainIdx = domains.push(table) - 1;
+          const table = Int32Array.from(extensions.flat());
+          const tableName = `t${name}_${first}`;
           const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns
-              ? `const z${name}_${tIndex} = Z[${info.firstLength}];`
-              : "";
           const entry = getExtensionCode(
             info,
-            `dt${name}_${tIndex}[ot${name}_${tIndex}]`,
-            `dt${name}_${tIndex}[ot${name}_${tIndex} + 1]`,
-            `dt${name}_${tIndex}[ot${name}_${tIndex} + 2]`,
-            `z${name}_${tIndex}`,
+            `${tableName}[o]`,
+            `${tableName}[o + 1]`,
+            `${tableName}[o + 2]`,
           );
-          const e0 = getElemExpr(baseD);
-          const e1 = getElemExpr(baseD + 1);
-          const e2 = getElemExpr(baseD + 2);
-          parts.push(
-            `{ const dt${name}_${tIndex} = D[${domainIdx}]; ${run} const ot${name}_${tIndex} = 3 * ((${e0} * ${atomCount} + ${e1}) * ${atomCount} + ${e2}); ${entry} }`,
+          tableCodes.push(
+            `{ const ${tableName} = D${domains.push(table) - 1}; const o = 3 * ${indexCode}; ${entry} }`,
           );
         }
-        const remStart = tripleCount * 3;
-        const rem = resolved.domain.length - remStart;
-        if (rem === 2) {
-          const row0 = pairExts[remStart];
-          const row1 = pairExts[remStart + 1];
-          const table = new Int32Array(atomCount * atomCount * 3);
-          let offset = 0;
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            for (let a1 = 0; a1 < atomCount; a1++) {
-              const p01 = combineExtensions(
-                row0[a0][0],
-                row0[a0][1],
-                row0[a0][2],
-                row1[a1][0],
-                row1[a1][1],
-                row1[a1][2],
-              );
-              table[offset] = p01[0];
-              table[offset + 1] = p01[1];
-              table[offset + 2] = p01[2];
-              offset += 3;
-            }
-          }
-          const domainIdx = domains.push(table) - 1;
-          const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
-          const entry = getExtensionCode(
-            info,
-            `dt${name}[ot${name}]`,
-            `dt${name}[ot${name} + 1]`,
-            `dt${name}[ot${name} + 2]`,
-            `zt${name}`,
-          );
-          parts.push(
-            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * (${getElemExpr(remStart)} * ${atomCount} + ${getElemExpr(remStart + 1)}); ${entry} }`,
-          );
-        } else if (rem === 1) {
-          const row0 = pairExts[remStart];
-          const table = new Int32Array(atomCount * 3);
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            table[a0 * 3] = row0[a0][0];
-            table[a0 * 3 + 1] = row0[a0][1];
-            table[a0 * 3 + 2] = row0[a0][2];
-          }
-          const domainIdx = domains.push(table) - 1;
-          const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
-          const entry = getExtensionCode(
-            info,
-            `dt${name}[ot${name}]`,
-            `dt${name}[ot${name} + 1]`,
-            `dt${name}[ot${name} + 2]`,
-            `zt${name}`,
-          );
-          parts.push(
-            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * ${getElemExpr(remStart)}; ${entry} }`,
-          );
-        }
-        return parts.join(" ");
+        return tableCodes.join(" ");
       }
       if (
         rangeType.kind === "Str" &&
@@ -2140,7 +2931,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const firstInfo = inspectExtensions(firstPaired);
         const firstRun =
           firstInfo.isUniformLength && firstInfo.hasRuns
-            ? `const z0${name} = Z[${firstInfo.firstLength}];`
+            ? `const z0${name} = ${getRunStart(firstInfo.firstLength)};`
             : "";
         const firstEntry = getExtensionCode(
           firstInfo,
@@ -2153,7 +2944,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           pack !== undefined
             ? `3 * ((${name} & ${pack.mask}) * ${atomCount} + ((${name} >>> ${pack.bits}) & ${pack.mask}))`
             : `3 * (${name}[0] * ${atomCount} + ${name}[1])`;
-        const firstCode = `{ const d0${name} = D[${firstDomain}]; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
+        const firstCode = `{ const d0${name} = D${firstDomain}; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
         let restCode = "";
         if (pairCount > 1) {
           const restCount = pairCount - 1;
@@ -2182,7 +2973,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           const pairInfo = inspectExtensions(paired);
           const pairRun =
             pairInfo.isUniformLength && pairInfo.hasRuns
-              ? `const z${name} = Z[${pairInfo.firstLength}];`
+              ? `const z${name} = ${getRunStart(pairInfo.firstLength)};`
               : "";
           const pairEntry = getExtensionCode(
             pairInfo,
@@ -2201,12 +2992,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
                   `{ const o${name} = ${r * pairStride} + 3 * (((${name} >>> ${shift0}) & ${pack.mask}) * ${atomCount} + ((${name} >>> ${shift1}) & ${pack.mask})); ${pairEntry} }`,
                 );
               }
-              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} ${steps.join(" ")} }`;
+              restCode = `{ const d${name} = D${pairDomain}; ${pairRun} ${steps.join(" ")} }`;
             } else {
-              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
+              restCode = `{ const d${name} = D${pairDomain}; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
             }
           } else {
-            restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
+            restCode = `{ const d${name} = D${pairDomain}; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
           }
         }
         const pairEnd = pairCount * 2;
@@ -2224,7 +3015,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           const lastInfo = inspectExtensions(lastTable);
           const lastRun =
             lastInfo.isUniformLength && lastInfo.hasRuns
-              ? `const zt${name} = Z[${lastInfo.firstLength}];`
+              ? `const zt${name} = ${getRunStart(lastInfo.firstLength)};`
               : "";
           const lastEntry = getExtensionCode(
             lastInfo,
@@ -2237,7 +3028,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             pack !== undefined
               ? `((${name} >>> ${pairEnd * pack.bits}) & ${pack.mask})`
               : `${name}[${pairEnd}]`;
-          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
+          tailCode = `{ const dt${name} = D${lastDomain}; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
         }
         return `${firstCode} ${restCode} ${tailCode}`;
       }
@@ -2262,7 +3053,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
         const run =
-          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+          info.isUniformLength && info.hasRuns
+            ? `const z${name} = ${getRunStart(info.firstLength)};`
+            : "";
         const stride = atomCount * 3;
         const entry = getExtensionCode(
           info,
@@ -2272,9 +3065,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `z${name}`,
         );
         if (pack !== undefined) {
-          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
+          return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
         }
-        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
       }
       if (
         rangeType.kind === "Bool" &&
@@ -2298,7 +3091,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
         const run =
-          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+          info.isUniformLength && info.hasRuns
+            ? `const z${name} = ${getRunStart(info.firstLength)};`
+            : "";
         const entry = getExtensionCode(
           info,
           `d${name}[o${name}]`,
@@ -2307,16 +3102,18 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `z${name}`,
         );
         if (pack !== undefined) {
-          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
+          return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
         }
-        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
       }
       const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
       const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
       const info = inspectExtensions(extensions);
       const run =
-        info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        info.isUniformLength && info.hasRuns
+          ? `const z${name} = ${getRunStart(info.firstLength)};`
+          : "";
       const key = getExtensionCode(
         info,
         `d${name}[${index}]`,
@@ -2326,9 +3123,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       );
       if (pack !== undefined) {
         const item = pack.isBool ? `((pv${name} & 1) !== 0)` : `(pv${name} & ${pack.mask})`;
-        return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
       }
-      return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
+      return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
       const offset = resolved.shapes.length > 1 ? 1 : 0;
@@ -2374,7 +3171,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               `t${name}[o${name} + 1]`,
               `t${name}[o${name} + 2]`,
             );
-            return `{ const t${name} = D[${table}]; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
           }
           if (
             ((firstType.kind === "Str" && secondType.kind === "Bool") ||
@@ -2412,7 +3209,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             );
             const strCode = isFirstStr ? firstValueCode : secondValueCode;
             const boolCode = isFirstStr ? secondValueCode : firstValueCode;
-            return `{ const t${name} = D[${table}]; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
           }
         }
         const fields = shape.order.map((field, index) => {
@@ -2443,7 +3240,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               `t${name}[o${name} + 1]`,
               `t${name}[o${name} + 2]`,
             );
-            return `{ const t${name} = D[${table}]; const o${name} = 3 * ${valueCode}; ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 3 * ${valueCode}; ${entry} }`;
           }
           if (fieldType.kind === "Bool") {
             const falsePair =
@@ -2459,7 +3256,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             const highCode = `(${valueCode} ? ${truePair[1]} : ${falsePair[1]})`;
             const lowCode = `(${valueCode} ? ${truePair[2]} : ${falsePair[2]})`;
             return isRun
-              ? code.scalarRun(`Z[${length}]`, highCode, lowCode)
+              ? code.scalarRun(getRunStart(length), highCode, lowCode)
               : code.scalarFixed(length, highCode, lowCode);
           }
           const extension =
@@ -2467,7 +3264,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               ? getRecordHeaderExtension(shape.order.length, shape.names[0])
               : getExtension(shape.names[index]);
           const scalar = addZeroRun(extension[0])
-            ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
+            ? code.scalarRun(getRunStart(extension[0]), String(extension[1]), String(extension[2]))
             : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
           return `${scalar} ${getCode(shape.types[index], valueCode)}`;
         });
@@ -2479,23 +3276,104 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     return undefined;
   };
+  const getFixedTerms = (projection: Projection) => getProjectionTerms(types, projection, plains);
+  const getVariableCode = (type: Type, value: string) => {
+    const pool = getWidePoolIndex(type, plains);
+    return getCode(type, pool === undefined ? value : `RP[${pool}].expand(${value})`);
+  };
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
-      ? getCode(types[projection], `s[${projection}]`)
+      ? getVariableCode(types[projection], `s[${projection}]`)
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
-  const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
+  const parts: string[] = [];
+  let pending: FixedTerm[] = [];
+  let isStateConstant = true;
+  const flushFixedTerms = () => {
+    if (pending.length === 0) return;
+    const total = getTermsLength(pending);
+    const start = isStateConstant
+      ? extendZeros(tables.initialHigh, tables.initialLow, total)
+      : undefined;
+    const fixed = getFixedTermTable(pending, start);
+    const domain = domains.push(fixed.table) - 1;
+    const reads = pending.map((term, index) => ({
+      high: `t[2 * ${term.item} + ${fixed.offsets[index]}]`,
+      low: `t[2 * ${term.item} + ${fixed.offsets[index] + 1}]`,
+    }));
+    const highCode = reads.map((read) => read.high).join(" ^ ");
+    const lowCode = reads.map((read) => read.low).join(" ^ ");
+    const getStep = (high: string, low: string) =>
+      addZeroRun(total)
+        ? code.scalarRun(getRunStart(total), high, low)
+        : code.scalarFixed(total, high, low);
+    const layout = pending.flatMap((term, index) => [
+      term.projection,
+      term.shift,
+      term.mask,
+      fixed.offsets[index],
+    ]);
+    const layoutDomain = termLayouts.push(Int32Array.from(layout)) - 1;
+    const stateReads = [...new Set(pending.map((term) => term.projection))]
+      .map((projection) => `const q${projection} = s[${projection}] | 0;`)
+      .join(" ");
+    parts.push(
+      withRule(
+        `${isStateConstant ? "h = 0; l = 0;" : getStep("0", "0")} F.terms(D${domain}, E${layoutDomain});`,
+        `{ const t = D${domain}; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep(highCode, lowCode)} }`,
+      ),
+    );
+    isStateConstant = false;
+    pending = [];
+  };
+  for (const projection of order) {
+    const fixedTerms = getFixedTerms(projection);
+    if (fixedTerms !== undefined && getTermsLength(fixedTerms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(fixedTerms) > MAXIMUM_ZERO_RUN) {
+        flushFixedTerms();
+      }
+      pending.push(...fixedTerms);
+      continue;
+    }
+    flushFixedTerms();
+    if (isStateConstant && typeof projection === "number" && atoms.length > 0) {
+      const isAtom = resolveType(types[projection]).kind === "Str";
+      if (isAtom) {
+        const domain = domains.push(getExtendedAtoms(atoms, tables)) - 1;
+        parts.push(
+          `{ const t = D${domain}; const o = 2 * (s[${projection}] | 0); h = t[o]; l = t[o + 1]; }`,
+        );
+        isStateConstant = false;
+        continue;
+      }
+    }
+    isStateConstant = false;
+    parts.push(getProjectionCode(projection));
+  }
+  flushFixedTerms();
+  const body = parts.join("\n");
+  const source = `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
+${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`;
+  const usedEngine = areRulesUsed(getFingerprinterUnit(source)) ? engine : undefined;
   const fingerprinterCode: FingerprinterCode = {
-    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
-    tables,
+    source,
+    slices: tables.slices,
     atoms,
     domains,
-    zeroRuns: getZeroRunTables(runs, longest),
+    terms: termLayouts,
+    ...getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
+    shapes: getRuleShapes(
+      types.map((type) => getStoredType(type, plains)),
+      plains,
+    ),
+    steps: undefined,
   };
   return {
-    fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
+    fingerprint:
+      usedEngine?.createInterpretedFingerprinter(fingerprinterCode, words, plains.recPoolList) ??
+      runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
   };
@@ -2521,15 +3399,35 @@ interface Program {
   names: { count: number };
   inlining: Definition[];
   inlineCount: number;
-  recursions: Map<Definition, Recursion>;
-  hoisted: Map<Definition, HoistedRecursion>;
+  recursions: Record<RecursionMode, Map<Definition, Recursion>>;
+  hoisted: Record<RecursionMode, Map<Definition, HoistedRecursion>>;
+  lambdas: Map<Definition, Compiled>;
+  operators: RuleOperator[];
   ways: Map<Definition, string>;
+  /** The type of a `VIEW` that isn't a list of variables. */
+  viewType: Type | undefined;
   isGuessing: boolean;
   level: { value: number };
   isRunOnce: boolean;
   intRanges: Map<string, readonly [number, number]>;
   isScalarEmit: boolean;
+  /** For the name of a loop, the test that all of its elements pass. */
+  selections: Map<Binding, Selection>;
+  /** For the name of a loop over records, their pool and the name of their id. */
+  recordIds: Map<string, RecordId>;
 }
+
+interface RecordId {
+  pool: number;
+  id: string;
+}
+
+interface Selection {
+  test: Expression;
+  isDone: boolean;
+}
+
+type RecursionMode = "value" | "ways";
 
 interface Recursion {
   name: string;
@@ -2537,6 +3435,7 @@ interface Recursion {
   result: Type;
   isPassed: boolean[];
   isHoisted: boolean;
+  declare: (() => void) | undefined;
 }
 
 interface HoistedRecursion {
@@ -2643,19 +3542,15 @@ const getPlainCode = (program: Program, plain: Plain) =>
 const getDomainCode = (program: Program, map: MapType, domain: Value[]) =>
   getPlainCode(program, toPlain(createSet(domain), map.keys, program.plains));
 
-const once = <Built>(build: () => Built) => {
-  const built: Built[] = [];
-  return () => {
-    if (built.length === 0) built.push(build());
-    return built[0];
-  };
-};
-
 const getCompareCode = (program: Program, type: Type, left: string, right: string): string => {
   const resolved = closeType(type);
   if (resolved.kind === "Int" || resolved.kind === "Bool") return `(${left}) - (${right})`;
   if (resolved.kind === "Str") return `R[${left}] - R[${right}]`;
-  if (resolved.kind === "Mix") return `H.compareMixed(R, ${left}, ${right})`;
+  if (resolved.kind === "Mix") {
+    return isClashingScalar(resolved)
+      ? `H.compareClashing(R, ${left}, ${right})`
+      : `H.compareMixed(R, ${left}, ${right})`;
+  }
   if (resolved.kind === "Opt") return `H.compareOption(R, ${left}, ${right})`;
   if (resolved.kind === "Set" && isIntMask(resolved, program.plains)) {
     return `H.compareMasks(${left}, ${right})`;
@@ -2678,7 +3573,11 @@ const KEY_CLASH_CODE = "if (H.isKeyClash(l[0], r[0])) H.deopt(); ";
 
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
+  if (isClashingScalar(resolved)) return `H.sameClashing(${left}, ${right})`;
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
+  if (isClashing(resolved)) {
+    return `${getComparerCode(program, resolved)}(${left}, ${right}) === 0`;
+  }
   const element =
     resolved.kind === "Fn"
       ? resolved.range
@@ -2839,6 +3738,7 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders functions by their domains, which it orders as sets, and then by their values.
     if (resolved.kind === "Map") {
+      rejectClashingKeys(resolved.keys);
       return `${isMixedKeyed(resolved) ? KEY_CLASH_CODE : ""}${getChain([
         { type: resolved.keys, position: 0 },
         { type: resolved.values, position: 1 },
@@ -2932,11 +3832,21 @@ const COMPARER_HELPERS = {
 type ComparerHelper = keyof typeof COMPARER_HELPERS;
 
 // Each type gets its own functions that compare its values, so V8 sees one comparator at each call.
+const KEY_HELPERS = new Set<ComparerHelper>([
+  "sortMap",
+  "findKey",
+  "findScannedKey",
+  "lookup",
+  "lookupScanned",
+  "combine",
+]);
+
 const getComparerHelperCode = (program: Program, type: Type, helper: ComparerHelper) => {
   const resolved = closeType(type);
   const names = program.comparers.helpers.get(helper) ?? new Map<Type, string>();
   const known = names.get(resolved);
   if (known) return known;
+  if (KEY_HELPERS.has(helper)) rejectClashingKeys(resolved);
   const name = `${helper}${names.size}`;
   program.comparers.helpers.set(helper, names.set(resolved, name));
   program.comparers.functions.push(
@@ -2970,6 +3880,77 @@ const getBinding = (program: Program, prefix: UnreservedPrefix, code: string) =>
     return { name: code, wrap: (body: string) => `(${body})` };
   const name = getName(program, prefix);
   return { name, wrap: (body: string) => `((${name}) => ${body})(${code})` };
+};
+
+const findClosing = (code: string, start: number) => {
+  let depth = 1;
+  let position = start;
+  for (; depth > 0 && position < code.length; position++) {
+    if (code[position] === "(") depth++;
+    else if (code[position] === ")") depth--;
+  }
+  return position - 1;
+};
+
+const skipSameItems = (code: string, type: Type, parent: string, plains: Plains): string => {
+  const resolved = resolveType(type);
+  const match = /^((\(*)([a-z]\d+)\.every\()\(([a-z]\d+)\) => (?!\{)/.exec(code);
+  if (match === null) return code;
+  const end = findClosing(code, match[1].length);
+  if (!/^\)*$/.test(code.slice(end + 1))) return code;
+  const item = match[4];
+  if (resolved.kind === "Seq") {
+    const check = code.slice(match[0].length, end);
+    if (!check.includes(`${item}[`)) return code;
+    const items = match[3];
+    const kept = `${item}k`;
+    const every = `${items}.every((${item}, ${item}i) => ${item}i < ${kept} || (${check}))`;
+    return `${match[2]}((${kept}) => ${kept} === ${items}.length || ${every})(H.countKept(${items}, ${parent}))${code.slice(end + 1)}`;
+  }
+  if (resolved.kind !== "Fn" || getFnPack(resolved, plains)) return code;
+  const earlier = `${parent}[${item}i]`;
+  const test = skipSameItems(code.slice(match[0].length, end), resolved.range, earlier, plains);
+  return `${match[1]}(${item}, ${item}i) => ${item} === ${earlier} || (${test})${code.slice(end)}`;
+};
+
+const SINGLE_LOOP =
+  /^(\s*for \(let (q\d+) = )(\d+)(, (e\d+) = \((v(\d+))\)\.length; \2 <= \5; \2\+\+\) \{ if \()/;
+
+const skipFirstRows = (code: string): string => {
+  const match = SINGLE_LOOP.exec(code);
+  if (match === null) return code;
+  const end = findClosing(code, match[0].length);
+  if (code.slice(end).trim() !== ") return false; } return true;") return code;
+  const test = code.slice(match[0].length, end);
+  const start = match[1];
+  const first = match[3];
+  const rest = match[4];
+  const variable = match[6];
+  const index = match[7];
+  const row = `(${variable})[(${match[2]}) - ${first}]`;
+  const rowCount = test.split(row).length - 1;
+  const isNested = test.split(`${row} ?? H.deopt()))[`).length - 1 === rowCount;
+  if (first !== "1" || rowCount === 0 || !isNested || /\bV\d/.test(test)) return code;
+  if (rowCount !== countMatches(test, /\bv\d/g)) return code;
+  const shared = `(parent === undefined ? 0 : H.countShared(state[${index}], parent[${index}]))`;
+  return `${start}${shared} + ${first}${rest}${code.slice(match[0].length)}`;
+};
+
+const skipSameRows = (code: string): string => {
+  const match = /^\s*((?:for \(let q\d+ = [^;()]*; [^;()]*; [^;()]*\) )+)\{ if \(/.exec(code);
+  if (match === null) return skipFirstRows(code);
+  const end = findClosing(code, match[0].length);
+  if (code.slice(end).trim() !== ") return false; } return true;") return code;
+  const test = code.slice(match[0].length, end);
+  const row = /\(v(\d+)\)\[\((q\d+)\) - (\d+)\]/.exec(test);
+  if (row === null || /\bV\d/.test(test) || /\bv\d/.test(match[1])) return code;
+  if (test.split(row[0]).length - 1 !== countMatches(test, /\bv\d/g)) return code;
+  const headers = match[1].split(/(?=for \()/);
+  const outer = headers.findIndex((header) => header.startsWith(`for (let ${row[2]} `));
+  if (outer === -1 || (outer === headers.length - 1 && !test.includes("for ("))) return code;
+  const place = `[${row[1]}][${row[2]} - ${row[3]}]`;
+  headers[outer] += `if (parent === undefined || state${place} !== parent${place}) `;
+  return `${headers.join("")}${code.slice(match[0].length - "{ if (".length)}`;
 };
 
 const unwrapIife = (expression: string): string | undefined => {
@@ -3018,6 +3999,23 @@ const getFieldCountCode = (program: Program, type: Type, code: string) => {
   return `D[${program.indexes.push(counts) - 1}][(${code})[0]]`;
 };
 
+const isWordField = (type: Type) => {
+  const kind = resolveType(type).kind;
+  return kind === "Int" || kind === "Str" || kind === "Bool";
+};
+
+const getColumnCode = (program: Program, record: RecType, field: string, id: RecordId) => {
+  const type = getFieldType(record, field);
+  if (!isWordField(type)) return undefined;
+  const offset = record.shapes.length > 1 ? 1 : 0;
+  const positions = record.shapes.map((shape) =>
+    shape.includes(field) ? shape.indexOf(field) + offset : -1,
+  );
+  const column = program.plains.recPoolList[id.pool].getColumn(positions, 0);
+  const code = `RP[${id.pool}].getField(${column}, ${id.id})`;
+  return resolveType(type).kind === "Bool" ? `(${code} === 1)` : code;
+};
+
 const getFieldIndexCode = (program: Program, type: Type, field: string, code: string) => {
   const record = resolveType(type);
   if (record.kind !== "Rec" || record.shapes.length === 0) throw UNSUPPORTED;
@@ -3025,7 +4023,12 @@ const getFieldIndexCode = (program: Program, type: Type, field: string, code: st
   const positions = Int32Array.from(record.shapes, (shape) =>
     shape.includes(field) ? shape.indexOf(field) + 1 : -1,
   );
-  return `D[${program.indexes.push(positions) - 1}][${code}[0]]`;
+  const known = program.indexes.findIndex(
+    (index) =>
+      index.length === positions.length &&
+      index.every((position, shape) => position === positions[shape]),
+  );
+  return `D[${known === -1 ? program.indexes.push(positions) - 1 : known}][${code}[0]]`;
 };
 
 const getKeys = (program: Program, type: FnType) =>
@@ -3038,13 +4041,24 @@ const hasSeveralForms = (type: Type): boolean => {
   return resolved.kind === "Opt" || (resolved.kind === "Seq" && hasSeveralForms(resolved.element));
 };
 
+const getColumnIndex = (program: Program, code: string, least: number) => {
+  const read = /^RP\[(\d+)\]\.getField\((\d+), (\w+)\)$/.exec(code);
+  if (read === null) return undefined;
+  const pool = program.plains.recPoolList[Number(read[1])];
+  const column = pool.getColumn(pool.columns[Number(read[2])].positions, least);
+  return `RP[${read[1]}].getField(${column}, ${read[3]})`;
+};
+
 const getIndexCode = (program: Program, type: FnType, code: string) => {
+  rejectClashingKeys(type.key);
   const keys = getKeys(program, type);
   const isArithmetic = !hasSeveralForms(type.key);
   const isMixed = resolveType(type.key).kind === "Mix";
   if (isArithmetic && !isMixed && keys.every((key) => typeof key === "number")) {
     const least = Math.min(...keys);
-    if (keys.every((key, index) => key === least + index)) return `(${code}) - ${least}`;
+    if (keys.every((key, index) => key === least + index)) {
+      return getColumnIndex(program, code, least) ?? `(${code}) - ${least}`;
+    }
   }
   const rows = keys.map((key) => (Array.isArray(key) ? key : [key]));
   const isBoxed = rows.every((row) => row.length === rows[0].length && row.every(Number.isInteger));
@@ -3076,7 +4090,8 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
       )
     ] = position;
   }
-  const table = `D[${program.indexes.push(index) - 1}]`;
+  const isOrdered = Array.isArray(keys[0]) && index.every((place, position) => place === position);
+  const table = isOrdered ? "" : `D[${program.indexes.push(index) - 1}]`;
   if (!Array.isArray(keys[0])) return `H.index(${table}, (${code}) - ${columns[0].low})`;
   const key = getBinding(program, "k", code);
   const isInBox = columns.map(
@@ -3086,8 +4101,9 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   const offset = columns.map(
     (column, position) => `(${key.name}[${position}] - ${column.low}) * ${strides[position]}`,
   );
+  const sum = offset.join(" + ");
   return key.wrap(
-    `${key.name}.length === ${columns.length} && ${isInBox.join(" && ")} ? ${table}[${offset.join(" + ")}] : -1`,
+    `${key.name}.length === ${columns.length} && ${isInBox.join(" && ")} ? ${isOrdered ? sum : `${table}[${sum}]`} : -1`,
   );
 };
 
@@ -3278,14 +4294,31 @@ interface Loop {
 interface SetLoop {
   element: Type;
   header: (name: string) => string;
+  /** Lists the elements in one array that changes, for code that keeps none of them. */
+  reusedHeader?: (name: string) => string;
+  /** Tests the elements during the loop, for code that visits all of them and does nothing else. */
+  fusedHeader?: (name: string) => string | undefined;
+  /** Whether it gives its elements once each, in the order of the set. */
+  isSorted?: boolean;
   isBounded: boolean;
+  /** Gives the bit of an element in the set's mask. */
+  getBitCode?: (name: string) => string | undefined;
   domain?: Value;
   getSizeCode?: () => string;
   getSetCode?: () => string | undefined;
+  /** Gives the header of a loop over the elements that have one value in a field. */
+  select?: (name: string, test: FieldTest) => string | undefined;
+}
+
+interface FieldTest {
+  field: string;
+  value: Value;
+  expression: Expression;
 }
 
 interface NamedSetLoop extends SetLoop {
   name: string;
+  selection?: Selection;
 }
 
 interface StateFunctionBindings {
@@ -3296,6 +4329,35 @@ interface StateFunctionBindings {
 
 const getVariableCodes = (program: Program) =>
   program.variableTypes.map((_value, index) => `v${index}`);
+
+const getVariableRead = (program: Program, index: number, code: string): Compiled => {
+  const type = getVariableType(program, index);
+  const getPool = () =>
+    code === UNASSIGNED_CODE ? undefined : getWidePoolIndex(type, program.plains);
+  return {
+    type,
+    emit: () => {
+      const pool = getPool();
+      if (pool === undefined) return code;
+      return /^v\d+$/.test(code) ? code.replace("v", "V") : `RP[${pool}].expand(${code})`;
+    },
+    emitWords: () => (getPool() === undefined ? undefined : code),
+  };
+};
+
+const getStoredCode = (program: Program, index: number, value: Compiled) => {
+  const words = value.emitWords?.();
+  if (words !== undefined) return words;
+  const pool = getWidePoolIndex(getVariableType(program, index), program.plains);
+  return pool === undefined ? value.emit() : `RP[${pool}].pack(${value.emit()})`;
+};
+
+const getSameVariableCode = (program: Program, index: number, left: string, right: string) => {
+  const type = getVariableType(program, index);
+  return getWidePoolIndex(type, program.plains) === undefined
+    ? getSameCode(program, type, left, right)
+    : `H.sameScalars(${left}, ${right})`;
+};
 
 const getVariableType = (program: Program, index: number) =>
   index < program.variableTypes.length
@@ -3377,8 +4439,9 @@ const compileRecursion = (
   definition: OperatorDefinition,
   scope: TierScope,
   frame: Frame,
+  mode: RecursionMode,
 ): Compiled => {
-  const known = program.recursions.get(definition);
+  const known = program.recursions[mode].get(definition);
   const isNested = known !== undefined && program.inlining.includes(definition);
   const isPassed = isNested
     ? known.isPassed
@@ -3408,15 +4471,25 @@ const compileRecursion = (
       const argument = args[index];
       unify(known.params[index], argument.type);
     }
-    return { type: known.result, emit: () => getCall(known.name) };
+    return {
+      type: known.result,
+      emit: () => {
+        known.declare?.();
+        return getCall(known.name);
+      },
+    };
   }
   const isHoisted =
     !isPassed.includes(true) &&
     [...scope.keys()].every((name) => definition.params.some((param) => param.name === name)) &&
     frame.substitutions === undefined &&
     isConstantLevel(definition, program.environment) &&
-    program.inlining.every((inlined) => program.recursions.get(inlined)?.isHoisted !== false);
-  const shared = program.hoisted.get(definition);
+    program.inlining.every(
+      (inlined) =>
+        program.recursions.value.get(inlined)?.isHoisted !== false &&
+        program.recursions.ways.get(inlined)?.isHoisted !== false,
+    );
+  const shared = program.hoisted[mode].get(definition);
   if (
     isHoisted &&
     shared &&
@@ -3436,28 +4509,27 @@ const compileRecursion = (
       },
     };
   }
-  const recursion = {
+  const recursion: Recursion = {
     name: getName(program, "r"),
     params: args.map((argument) => argument.type),
     result: createVar(),
     isPassed,
     isHoisted,
+    declare: undefined,
   };
-  program.recursions.set(definition, recursion);
+  program.recursions[mode].set(definition, recursion);
+  program.recursions[mode === "ways" ? "value" : "ways"].delete(definition);
   const names = args.map(() => getName(program, "p"));
   const bodyScope = params.reduce(
     (inner, param, index) => bindCode(inner, param.name, recursion.params[index], names[index]),
     scope,
   );
+  const bodyFrame = { ...frame, scope: bodyScope, loop: isHoisted ? undefined : frame.loop };
+  if (mode === "ways") unify(recursion.result, createInt());
   const body = inline(program, definition, () =>
-    expectType(
-      compileValue(program, definition.body, {
-        ...frame,
-        scope: bodyScope,
-        loop: isHoisted ? undefined : frame.loop,
-      }),
-      recursion.result,
-    ),
+    mode === "ways"
+      ? getCount(compileWays(program, definition.body, bodyFrame))
+      : expectType(compileValue(program, definition.body, bodyFrame), recursion.result),
   );
   if (!isHoisted) {
     return {
@@ -3470,11 +4542,12 @@ const compileRecursion = (
   const declare = () => {
     if (isDeclared) return;
     isDeclared = true;
-    program.comparers.functions.push(
-      `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`,
-    );
+    const code = `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`;
+    program.comparers.functions.push(code);
+    program.operators.push({ name: recursion.name, code });
   };
-  program.hoisted.set(definition, { recursion, declare });
+  recursion.declare = declare;
+  program.hoisted[mode].set(definition, { recursion, declare });
   return {
     type: recursion.result,
     emit: () => {
@@ -3850,8 +4923,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   const global = findGlobalName(name, program.environment);
   if (global?.kind === "Variable") {
     return {
-      type: getVariableType(program, global.index),
-      emit: () => frame.variables[global.index],
+      ...getVariableRead(program, global.index, frame.variables[global.index]),
       isInfallible: () => frame.variables[global.index] !== UNASSIGNED_CODE,
     };
   }
@@ -3949,6 +5021,46 @@ const binary = (
   type: Type,
   format: (left: string, right: string) => string,
 ): Compiled => ({ type, emit: () => format(left.emit(), right.emit()) });
+
+const withWords = (
+  program: Program,
+  method: "withRecord" | "withoutRecord",
+  set: Compiled,
+  item: Compiled,
+  format: (set: string) => string,
+): Compiled => {
+  const emitWords = () => {
+    const words = set.emitWords?.();
+    if (words === undefined) return undefined;
+    return `RP[${getWidePoolIndex(set.type, program.plains)}].${method}(${words}, ${item.emit()})`;
+  };
+  return {
+    type: set.type,
+    emit: () => {
+      const words = emitWords();
+      if (words === undefined) return format(set.emit());
+      return `RP[${getWidePoolIndex(set.type, program.plains)}].expand(${words})`;
+    },
+    emitWords,
+  };
+};
+
+const getCombinedWords = (
+  program: Program,
+  helper: ComparerHelper,
+  left: Compiled,
+  right: Compiled,
+) => {
+  const pool = getWidePoolIndex(left.type, program.plains);
+  if (pool === undefined || helper === "intersect") return undefined;
+  const words = left.emitWords?.();
+  if (helper === "difference") {
+    return words && `RP[${pool}].withoutRecords(${words}, ${right.emit()})`;
+  }
+  if (words !== undefined) return `RP[${pool}].withRecords(${words}, ${right.emit()})`;
+  const others = right.emitWords?.();
+  return others && `RP[${pool}].withRecords(${others}, ${left.emit()})`;
+};
 
 const getSetElement = (compiled: Compiled) => {
   const element: Type = createVar();
@@ -4144,8 +5256,16 @@ const getFunctionSetBound = (
     isMask(range.type, program.plains)
       ? getMaskElementsCode(range.type, program.plains, range.emit())
       : range.emit();
+  const isListed = !getMap(type) && getFnPack(type, program.plains) === undefined;
   return {
     element: type,
+    reusedHeader: isListed
+      ? (name: string) => {
+          const items = getName(program, "a");
+          const positions = getName(program, "p");
+          return `for (let ${items} = ${getRangeCode()}, ${positions} = H.odometer(${items}, ${getLimits()}), ${name} = H.pickFirst(${items}, ${positions}); ${positions} !== undefined; ${positions} = H.advanceItems(${positions}, ${items}, ${name}))`;
+        }
+      : undefined,
     header: (name: string) => {
       const elements = getRangeCode();
       const map = getMap(type);
@@ -4163,6 +5283,7 @@ const getFunctionSetBound = (
       return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
     },
     isBounded: true,
+    isSorted: isListed && type.kind === "Seq" && resolveType(type.element).kind === "Int",
     getSizeCode: () => `H.countFunctions(${getRangeCode()}, ${getLimits()})`,
   };
 };
@@ -4383,7 +5504,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     setExpression.kind === "Apply" &&
     isBuiltin(program, frame, setExpression.operator, "SUBSET")
   ) {
-    return getSubsetBound(program, compileValue(program, setExpression.args[0], frame));
+    return getSubsetBound(program, compileInvariantValue(program, setExpression.args[0], frame));
   }
   const isInterval =
     setExpression.kind === "FunctionSet" &&
@@ -4472,20 +5593,28 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       isBounded: false,
     };
   }
-  const target = getInvariantLoop(program, setExpression, frame);
-  if (!target) return getSetBound(program, compileValue(program, setExpression, frame), true);
-  const value = compileValue(program, setExpression, {
+  return getSetBound(program, compileInvariantValue(program, setExpression, frame), true);
+};
+
+const compileInvariantValue = (
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+): Compiled => {
+  const target = getInvariantLoop(program, expression, frame);
+  if (!target) return compileValue(program, expression, frame);
+  const value = compileValue(program, expression, {
     ...frame,
     scope: getByNameScope(frame.scope, target.outer, new Map()),
     loop: target.parent,
   });
   const name = getName(program, "l");
   target.names.push({ name, value });
-  return getSetBound(
-    program,
-    { type: value.type, emit: () => getLazyCode(name), isInfallible: () => isInfallible(value) },
-    true,
-  );
+  return {
+    type: value.type,
+    emit: () => getLazyCode(name),
+    isInfallible: () => isInfallible(value),
+  };
 };
 
 const isNameOrLiteral = (expression: Expression) =>
@@ -4622,6 +5751,7 @@ const getByNameScope = (
 };
 
 const getIndexedLoop = (program: Program, name: string, array: string) => {
+  program.recordIds.delete(name);
   const match = /^K\[(\d+)\]$/.exec(array);
   if (match !== null) {
     const constant = program.constants[Number(match[1])];
@@ -4652,12 +5782,51 @@ const getIndexedLoop = (program: Program, name: string, array: string) => {
 const getBoundedPush = (result: string, element: string) =>
   `${result}.length === ${getMaximumSetSize()} ? H.deopt() : ${result}.push(${element})`;
 
+const isOnlyRead = (code: string, name: string) => {
+  const mentions = code.split(new RegExp(`\\b${name}\\b`));
+  return mentions.every(
+    (rest, index) =>
+      index === 0 || (mentions[index - 1].endsWith("(") && /^\)(?:\[|\.length\b)/.test(rest)),
+  );
+};
+
+const getFilterCode = (
+  bounds: ReturnType<typeof compileBounds>,
+  result: string,
+  predicate: string,
+  stop: string,
+) => {
+  const loop = bounds.loops[0];
+  const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
+  const element = isReused ? `${loop.name}.slice()` : loop.name;
+  const push = loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element);
+  return `(() => { const ${result} = []; ${bounds.getHeaders(isReused, stop === "")} { if (${predicate}) ${push};${stop} } return ${result}; })()`;
+};
+
+const getFilterSizeCode = (
+  bounds: ReturnType<typeof compileBounds>,
+  result: string,
+  predicate: string,
+  stop: string,
+) => {
+  const loop = bounds.loops[0];
+  const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
+  const limit = loop.isBounded ? "" : `if (${result} === ${getMaximumSetSize()}) H.deopt(); `;
+  return `(() => { let ${result} = 0; ${bounds.getHeaders(isReused, stop === "")} { if (${predicate}) { ${limit}${result}++; }${stop} } return ${result}; })()`;
+};
+
+const getSizeCode = (set: Compiled) => set.emitSize?.() ?? `(${set.emit()}).length`;
+
+const getIdName = (record: string) => `${record}_id`;
+
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
   if (isRecMask(set.type, program.plains)) {
-    const pool = `RP[${getRecPoolIndex(set.type, program.plains)}]`;
-    const id = getName(program, "j");
+    const poolIndex = getRecPoolIndex(set.type, program.plains);
+    const pool = `RP[${poolIndex}]`;
+    const id = getIdName(name);
+    program.recordIds.set(name, { pool: poolIndex, id });
     return `for (let ${mask} = ${set.emit()}, ${id}, ${name}; ${mask} !== 0 && ((${id} = ${pool}.getFirstId(${mask})), (${name} = ${pool}.records[${id}]), true); ${mask} ^= 1 << ${id})`;
   }
   if (isStrMask(set.type, program.plains)) {
@@ -4666,12 +5835,93 @@ const getSetHeader = (program: Program, set: Compiled, name: string) => {
   return `for (let ${mask} = ${set.emit()}, ${name} = 0; ${mask} !== 0; ${mask} >>>= 1, ${name}++) if ((${mask} & 1) !== 0)`;
 };
 
+const getSelectedHeader = (program: Program, set: Compiled, name: string, ids: string) => {
+  const pool = getWidePoolIndex(set.type, program.plains);
+  if (pool === undefined) throw UNSUPPORTED;
+  const index = getName(program, "i");
+  const items = getName(program, "a");
+  const id = getIdName(name);
+  program.recordIds.set(name, { pool, id });
+  return `for (let ${index} = 0, ${items} = ${ids}, ${id}, ${name}; ${index} < ${items}.length && ((${id} = ${items}[${index}]), (${name} = RP[${pool}].records[${id}]), true); ${index}++)`;
+};
+
+const dropUnusedRecords = (code: string) => {
+  const counts = new Map<string, number>();
+  for (const match of code.matchAll(/\bq\d+\b/g)) {
+    counts.set(match[0], (counts.get(match[0]) ?? 0) + 1);
+  }
+  for (const match of code.matchAll(/, (q\d+); [^;]*, \(\1 = RP\[\d+\]\.records\[\1_id\]\)/g)) {
+    counts.set(match[1], (counts.get(match[1]) ?? 0) - 2);
+  }
+  return code.replace(
+    /, (q\d+)(; [^;]*), \(\1 = RP\[\d+\]\.records\[\1_id\]\)/g,
+    (header, name: string, test: string) => (counts.get(name) === 0 ? test : header),
+  );
+};
+
 const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLoop => ({
   element: getSetElement(set),
   header: (name: string) => getSetHeader(program, set, name),
+  getBitCode: (name: string) =>
+    isMask(set.type, program.plains) && isRecMask(set.type, program.plains)
+      ? `1 << ${getIdName(name)}`
+      : undefined,
+  fusedHeader: set.emitLoop,
   isBounded,
   getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
+  select: (name, test) => {
+    const ids = getSelectionCode(program, set, test);
+    return ids === undefined ? undefined : getSelectedHeader(program, set, name, ids);
+  },
 });
+
+const getSelectionCode = (program: Program, set: Compiled, test: FieldTest) => {
+  const words = set.emitWords?.();
+  const pool = getWidePoolIndex(set.type, program.plains);
+  if (words === undefined || pool === undefined) return undefined;
+  const element = closeType(getSetElement(set));
+  if (element.kind !== "Rec") return undefined;
+  const offset = element.shapes.length > 1 ? 1 : 0;
+  const positions = element.shapes.map((shape) => shape.indexOf(test.field));
+  if (positions.includes(-1)) return undefined;
+  const type = closeType(getFieldType(element, test.field));
+  const isComparable =
+    (type.kind === "Int" && typeof test.value === "number") ||
+    (type.kind === "Bool" && typeof test.value === "boolean") ||
+    (type.kind === "Str" && typeof test.value === "string");
+  if (!isComparable) return undefined;
+  const filter = program.plains.recPoolList[pool].getFilter(
+    positions.map((position) => position + offset),
+    toPlain(test.value, type, program.plains),
+  );
+  return /^v\d+$/.test(words)
+    ? `${words.replace("v", "V")}_${filter}`
+    : `RP[${pool}].selectIds(${words}, ${filter})`;
+};
+
+const getFieldTest = (
+  program: Program,
+  bounds: Bound[],
+  predicate: Expression,
+  frame: Frame,
+): FieldTest | undefined => {
+  const pattern = bounds[0].pattern;
+  if (bounds.length !== 1 || pattern.kind !== "Name") return undefined;
+  let test = predicate;
+  while (test.kind === "And") test = test.operands[0];
+  if (test.kind !== "Apply" || !isBuiltin(program, frame, test.operator, "=")) return undefined;
+  const read = test.args[0];
+  const isRead =
+    read.kind === "FieldAccess" &&
+    read.record.kind === "Identifier" &&
+    read.record.name === pattern.name;
+  if (!isRead || !isConstantExpression(program, test.args[1], frame.scope)) return undefined;
+  return {
+    field: read.field,
+    value: evaluateConstant(program, test.args[1], frame.scope),
+    expression: test,
+  };
+};
 
 // TLC evaluates every bound before it enumerates the first, so one after an empty set can still fail.
 const getInnerSetsHeader = (program: Program, inner: readonly SetLoop[]) => {
@@ -4810,8 +6060,14 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
 };
 
 // TLC enumerates the bounds of an action's \E with the first varying fastest.
-const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
-  const loops: (SetLoop & { name: string })[] = [];
+const compileBounds = (
+  program: Program,
+  bounds: Bound[],
+  frame: Frame,
+  isFirstFastest = false,
+  predicate?: Expression,
+) => {
+  const loops: NamedSetLoop[] = [];
   const sets: SetLoop[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
     const loop = compileBound(
@@ -4836,34 +6092,52 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
         `${loop.header(loopName)} if ((${readSequence(program, loop.element, loopName)}).length === ${pattern.names.length} || H.deopt())`,
       isBounded: loop.isBounded,
     });
-    return bindPattern(program, current, pattern.names, element, loop.element, name);
+    return bindPattern(current, pattern.names, element, loop.element, name);
   }, frame.scope);
+  const test = predicate && getFieldTest(program, bounds, predicate, { ...frame, scope });
+  if (test !== undefined && loops[0].select !== undefined) {
+    const whole = loops[0];
+    const selection = { test: test.expression, isDone: false };
+    for (const [name, binding] of scope) {
+      const isLoopName = isFirstFastest && binding !== frame.scope.get(name);
+      if (isLoopName) program.selections.set(binding, selection);
+    }
+    loops[0] = {
+      ...whole,
+      selection,
+      header: (name) => {
+        const selected = whole.select?.(name, test);
+        selection.isDone = selected !== undefined;
+        return selected ?? whole.header(name);
+      },
+    };
+  }
   const loop: Loop = {
     outer: new Set(frame.scope.values()),
     names: [],
     parent: frame.loop,
     isAction: isFirstFastest,
   };
-  const getHeaders = () =>
-    `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
+  const getHeaders = (isReused = false, isFused = false) => {
+    const getHeader = (inner: NamedSetLoop) => {
+      if (inner.selection !== undefined) inner.selection.isDone = false;
+      program.recordIds.delete(inner.name);
+      const fused = isFused && loops.length === 1 ? inner.fusedHeader?.(inner.name) : undefined;
+      return fused ?? ((isReused ? inner.reusedHeader : undefined) ?? inner.header)(inner.name);
+    };
+    return `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map(getHeader).join(" ")}`;
+  };
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
-const bindPattern = (
-  program: Program,
-  scope: TierScope,
-  names: string[],
-  element: Type,
-  tuple: Type,
-  code: string,
-) =>
+const bindPattern = (scope: TierScope, names: string[], element: Type, tuple: Type, code: string) =>
   names.reduce(
     (inner, name, index) =>
       withBinding(inner, name, {
         kind: "Code",
         compiled: {
           type: element,
-          emit: () => `(${readSequence(program, tuple, code)})[${index}]`,
+          emit: () => `${getMap(tuple) ? `${code}[1]` : code}[${index}]`,
         },
         source: undefined,
       }),
@@ -4881,7 +6155,233 @@ const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], s
     }
   });
 
+const getClosedBinding = (
+  program: Program,
+  binding: Binding,
+): (CodeBinding & { constant: Value }) | (CodeBinding & { domain: Value }) | undefined => {
+  if (binding.kind === "Code") {
+    if (binding.constant !== undefined) return { ...binding, constant: binding.constant };
+    if (binding.domain !== undefined) return { ...binding, domain: binding.domain };
+    const argument = binding.source && getClosedBinding(program, binding.source);
+    return argument && { ...argument, compiled: binding.compiled };
+  }
+  if (binding.definition.params.length > 0) return undefined;
+  const body = binding.definition.body;
+  if (isConstantExpression(program, body, binding.scope)) {
+    const constant = evaluateConstant(program, body, binding.scope);
+    return {
+      kind: "Code",
+      compiled: { type: createVar(), emit: () => UNASSIGNED_CODE },
+      source: undefined,
+      constant,
+    };
+  }
+  const inner = body.kind === "Identifier" ? binding.scope.get(body.name) : undefined;
+  return inner && getClosedBinding(program, inner);
+};
+
+interface RecordGroupSearch {
+  program: Program;
+  frame: Frame;
+  /** The variable that the records are looked for in. */
+  set: Expression | undefined;
+  left: number;
+}
+
+const getConstantItems = (search: RecordGroupSearch, bounds: Bound[], scope: TierScope) =>
+  bounds.reduce<TierScope[]>(
+    (scopes, bound) =>
+      scopes.flatMap((inner) => {
+        const pattern = bound.pattern;
+        if (pattern.kind !== "Name" || !isConstantExpression(search.program, bound.set, scope)) {
+          throw UNSUPPORTED;
+        }
+        const value = evaluateConstant(search.program, bound.set, scope);
+        if (!isSetValue(value) || !isEnumerable(value)) throw UNSUPPORTED;
+        search.left -= getSize(value);
+        if (search.left < 0) throw UNSUPPORTED;
+        return getElements(value).map((constant) =>
+          withBinding(inner, pattern.name, {
+            kind: "Code",
+            compiled: { type: createVar(), emit: () => UNASSIGNED_CODE },
+            source: undefined,
+            constant,
+          }),
+        );
+      }),
+    [scope],
+  );
+
+const getNeededRecords = (
+  search: RecordGroupSearch,
+  expression: Expression,
+  scope: TierScope,
+): Value[] => {
+  if (expression.kind === "Forall") {
+    return getConstantItems(search, expression.bounds, scope).flatMap((inner) =>
+      getNeededRecords(search, expression.body, inner),
+    );
+  }
+  if (expression.kind === "And") {
+    return expression.operands.flatMap((operand) => getNeededRecords(search, operand, scope));
+  }
+  if (expression.kind !== "Apply" || expression.args.length !== 2) throw UNSUPPORTED;
+  const element = expression.args[0];
+  const set = expression.args[1];
+  const isMember =
+    isBuiltin(search.program, search.frame, expression.operator, "\\in") &&
+    set.kind === "Identifier" &&
+    !scope.has(set.name) &&
+    findGlobalName(set.name, search.program.environment)?.kind === "Variable" &&
+    (search.set === undefined ||
+      (search.set.kind === "Identifier" && search.set.name === set.name)) &&
+    isConstantExpression(search.program, element, scope);
+  if (!isMember) throw UNSUPPORTED;
+  search.set = set;
+  return [evaluateConstant(search.program, element, scope)];
+};
+
+const getRecordGroups = (
+  search: RecordGroupSearch,
+  expression: Expression,
+  scope: TierScope,
+): Value[][] =>
+  expression.kind === "Exists"
+    ? getConstantItems(search, expression.bounds, scope).flatMap((inner) =>
+        getRecordGroups(search, expression.body, inner),
+      )
+    : [getNeededRecords(search, expression, scope)];
+
+const findRecordGroups = (program: Program, expression: Expression, frame: Frame) => {
+  if (
+    program.isRunOnce ||
+    frame.substitutions !== undefined ||
+    isExpressionImpure([expression], program.environment, "any") ||
+    isExpressionImpure([expression], program.environment, "replayed")
+  ) {
+    return undefined;
+  }
+  try {
+    const search: RecordGroupSearch = { program, frame, set: undefined, left: MAXIMUM_TABLE };
+    const loops: { name: string; binding: CodeBinding; keys: Value[] }[] = [];
+    const names = new Set<string>();
+    const visit = (inner: Expression) => {
+      const name = getReferencedName(inner);
+      if (name !== undefined) names.add(name);
+      for (const item of getChildren(inner)) visit(item);
+    };
+    visit(expression);
+    let scopes: TierScope[] = [new Map()];
+    for (const name of names) {
+      const outer = frame.scope.get(name);
+      if (outer === undefined) continue;
+      const binding = getClosedBinding(program, outer);
+      if (binding === undefined) return undefined;
+      const domain = binding.constant === undefined ? binding.domain : undefined;
+      if (domain === undefined) {
+        scopes = scopes.map((scope) => withBinding(scope, name, binding));
+        continue;
+      }
+      if (getSize(domain) * scopes.length > MAXIMUM_TABLE) return undefined;
+      const keys = getElements(domain);
+      loops.push({ name, binding, keys });
+      scopes = scopes.flatMap((scope) =>
+        keys.map((constant) => withBinding(scope, name, { ...binding, constant })),
+      );
+    }
+    const tables = scopes.map((scope) => getRecordGroups(search, expression, scope));
+    if (search.set === undefined) return undefined;
+    return { loops, tables, set: search.set };
+  } catch (error) {
+    if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
+    throw error;
+  }
+};
+
+const compileRecordGroups = (
+  program: Program,
+  expression: Expression & { kind: "Forall" | "Exists" },
+  frame: Frame,
+  isCounted: boolean,
+  compileLoops: () => Compiled,
+): Compiled => {
+  const loops = compileLoops();
+  const found = findRecordGroups(program, expression, frame);
+  if (found === undefined) return loops;
+  const count = found.tables[0].length;
+  if (found.tables.some((table) => table.length !== count)) return loops;
+  const set = compileValue(program, found.set, frame);
+  const element = getSetElement(set);
+  const known = new Set<Value>();
+  for (const table of found.tables) {
+    for (const group of table) {
+      for (const record of group) {
+        if (typeof record !== "object" || record.kind !== "Function") return loops;
+        known.add(record);
+      }
+    }
+  }
+  for (const record of known) unify(compileConstant(program, record).type, element);
+  const strides = found.loops.map((_loop, index) =>
+    found.loops.slice(index + 1).reduce((product, loop) => product * loop.keys.length, count),
+  );
+  const offsets = found.loops.map((loop, index) =>
+    compileApplication(
+      program,
+      compileConstant(
+        program,
+        createSortedFunction(
+          loop.keys,
+          loop.keys.map((_key, position) => position * strides[index]),
+        ),
+      ),
+      loop.binding.compiled,
+    ),
+  );
+  return {
+    type: loops.type,
+    emit: () => {
+      const isMasked = isMask(set.type, program.plains);
+      const words = isMasked
+        ? isRecMask(set.type, program.plains)
+          ? set.emit()
+          : undefined
+        : set.emitWords?.();
+      const pool = isMasked
+        ? words === undefined
+          ? undefined
+          : getRecPoolIndex(set.type, program.plains)
+        : getWidePoolIndex(set.type, program.plains);
+      if (words === undefined || pool === undefined) return loops.emit();
+      const members = found.tables.flatMap((table) =>
+        table.map((group) => {
+          const plains = new Map<string, Plain[]>();
+          for (const record of group) {
+            const plain = toPlain(record, element, program.plains);
+            if (!Array.isArray(plain)) throw UNSUPPORTED;
+            plains.set(JSON.stringify(plain), plain);
+          }
+          return [...plains.values()];
+        }),
+      );
+      const first = program.plains.recPoolList[pool].getGroups(members);
+      const start = [String(first), ...offsets.map((offset) => offset.emit())].join(" + ");
+      const code = `RP[${pool}].${isMasked ? "countMaskGroups" : "countGroups"}(${words}, ${start}, ${count})`;
+      return isCounted ? code : `(${code} !== 0)`;
+    },
+  };
+};
+
 const compileQuantifier = (
+  program: Program,
+  expression: Expression & { kind: "Forall" | "Exists" },
+  frame: Frame,
+): Compiled =>
+  compileRecordGroups(program, expression, frame, false, () =>
+    compileQuantifierLoops(program, expression, frame),
+  );
+
+const compileQuantifierLoops = (
   program: Program,
   expression: Expression & { kind: "Forall" | "Exists" },
   frame: Frame,
@@ -4970,7 +6470,19 @@ const compileQuantifier = (
       };
     }
   }
-  const bounds = compileBounds(program, expression.bounds, frame);
+  const condition =
+    isForall &&
+    expression.body.kind === "Apply" &&
+    isBuiltin(program, frame, expression.body.operator, "=>")
+      ? expression.body.args[0]
+      : undefined;
+  const bounds = compileBounds(
+    program,
+    expression.bounds,
+    frame,
+    false,
+    isForall ? condition : expression.body,
+  );
   const body = expectBool(compileValue(program, expression.body, bounds.frame));
   return {
     type: createBool(),
@@ -5655,6 +7167,7 @@ const compileMembership = (
               shape.map((field) => toPlain(field, atom, program.plains)),
             ),
           );
+          rejectClashingKeys(element.type);
           const shape = record.shapes.length > 1 ? `${name}r[0]` : "0";
           const test = `${names}[${shape}].includes(${name})`;
           // TLC fails to take the domain of a model value.
@@ -5719,7 +7232,7 @@ const compileMembership = (
         emit: () => {
           const bound = getBinding(program, "e", element.emit());
           const checks = [
-            ...(resolveType(element.type).kind === "Mix" ? [`${bound.name} < ${ATOM_BASE}`] : []),
+            ...getIntegerChecks(element.type, bound.name),
             ...(value.name === "Nat" ? [`${bound.name} >= 0`] : []),
           ];
           return bound.wrap(checks.length === 0 ? "true" : checks.join(" && "));
@@ -5732,7 +7245,12 @@ const compileMembership = (
         type: createBool(),
         emit: () => {
           const bound = getBinding(program, "e", element.emit());
-          return bound.wrap(`${bound.name} >= ${value.low} && ${bound.name} <= ${value.high}`);
+          return bound.wrap(
+            [
+              ...getIntegerChecks(element.type, bound.name),
+              `${bound.name} >= ${value.low} && ${bound.name} <= ${value.high}`,
+            ].join(" && "),
+          );
         },
       };
     }
@@ -5752,13 +7270,19 @@ const compileMembership = (
         type: createBool(),
         emit: () => {
           const bound = getBinding(program, "e", element.emit());
-          return bound.wrap(`${bound.name} >= ${bounds.low} && ${bound.name} <= ${bounds.high}`);
+          return bound.wrap(
+            [
+              ...getIntegerChecks(element.type, bound.name),
+              `${bound.name} >= ${bounds.low} && ${bound.name} <= ${bounds.high}`,
+            ].join(" && "),
+          );
         },
       };
     }
     const getTest = once((): ((name: string) => string) => {
       const type = closeType(element.type);
       const plains = elements.map((inner) => toPlain(inner, type, program.plains));
+      rejectClashingSets(type);
       const bitmap = getRecordBitmap(type, plains);
       if (bitmap) {
         const code = `B[${program.bitmaps.push(bitmap.bits) - 1}]`;
@@ -5780,6 +7304,18 @@ const compileMembership = (
         type.kind === "Mix" ||
         type.kind === "Bool" ||
         (type.kind === "Set" && isMask(type, program.plains));
+      if (isClashingScalar(type)) {
+        const hasInteger = elements.some((inner) => typeof inner === "number");
+        if (hasInteger && elements.some((inner) => typeof inner === "string")) throw UNSUPPORTED;
+        const isAtomExpected = typeof elements[0] !== "number";
+        const set = `S[${program.constantSets.push(new Map(plains.map((plain) => [Number(plain), [plain]]))) - 1}]`;
+        return (name) => `${getClashGuard(name, isAtomExpected)} && ${set}.has(${name})`;
+      }
+      if (isClashing(type)) {
+        const member = getComparerHelperCode(program, type, "member");
+        const set = addConstant(program, plains);
+        return (name) => `${member}(${set}, ${name})`;
+      }
       if (isScalar && plains.length <= MAXIMUM_COMPARISONS) {
         return (name) => plains.map((plain) => `${name} === ${plain}`).join(" || ");
       }
@@ -5894,7 +7430,7 @@ const compileFilterTest = (
       scope:
         pattern.kind === "Name"
           ? bindCode(frame.scope, pattern.name, element.type, name)
-          : bindPattern(program, frame.scope, pattern.names, item, element.type, name),
+          : bindPattern(frame.scope, pattern.names, item, element.type, name),
     }),
   );
   const getMatch = () =>
@@ -5983,6 +7519,7 @@ const compileMemberships = (
   return {
     type: createBool(),
     emit: () => {
+      rejectClashingKeys(element.type);
       const parameters = [name, ...built.map((value) => value.name)];
       const codes = [element.emit(), ...built.map((value) => value.value.emit())];
       return `((${parameters.join(", ")}) => ${format(tests.map((test) => test.emit()))})(${codes.join(", ")})`;
@@ -5992,13 +7529,25 @@ const compileMemberships = (
 
 const SIMPLE_EXPR = /^(?:[A-Za-z_$][A-Za-z0-9_$]*|-?\d+|true|false)$/;
 
+const getIntegerChecks = (type: Type, name: string) => {
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Mix") return [];
+  return [isClashingScalar(resolved) ? getClashGuard(name, false) : `${name} < ${ATOM_BASE}`];
+};
+
 const compileSetMembership = (program: Program, element: Compiled, set: Compiled): Compiled => {
   unify(set.type, { kind: "Set", element: element.type });
   return {
     type: createBool(),
     emit: () => {
+      rejectClashingSets(element.type);
       if (isMask(set.type, program.plains)) {
         return getMaskHasExpr(program, set.type, set.emit(), element);
+      }
+      const words = set.emitWords?.();
+      if (words !== undefined) {
+        const pool = getWidePoolIndex(set.type, program.plains);
+        return `RP[${pool}].hasRecord(${words}, ${element.emit()})`;
       }
       const memberFn = getComparerHelperCode(program, element.type, "member");
       const setCode = set.emit();
@@ -6019,7 +7568,10 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
         }
         if (updates.length > 0) {
           program.comparers.functions.push(`const ${scratch} = [${init.join(", ")}];`);
-          return `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`;
+          return withRule(
+            `${memberFn}(${setCode}, [${[...parts.prefix, ...parts.items].join(", ")}])`,
+            `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`,
+          );
         }
       }
       return `${memberFn}(${setCode}, ${element.emit()})`;
@@ -6030,10 +7582,12 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
 
 const compileSubset = (program: Program, left: Compiled, right: Compiled): Compiled => ({
   type: createBool(),
-  emit: () =>
-    isMask(left.type, program.plains)
+  emit: () => {
+    rejectClashingSets(left.type);
+    return isMask(left.type, program.plains)
       ? `((${left.emit()}) & ~(${right.emit()})) === 0`
-      : `${getComparerHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`,
+      : `${getComparerHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`;
+  },
 });
 
 const MAXIMUM_BITMAP = 1 << 20;
@@ -6080,6 +7634,7 @@ const isPrimitive = (type: Type) =>
   ["Int", "Mix", "Str", "Bool", "Opt"].includes(resolveType(type).kind);
 
 const getLookupCode = (program: Program, map: MapType, code: string, key: string) => {
+  rejectClashingKeys(map.keys);
   if (isMapKeyMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
   const helper = isPrimitive(map.keys.element) ? "lookupScanned" : "lookup";
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${code}, ${key})`;
@@ -6117,6 +7672,11 @@ const compileField = (program: Program, record: Compiled, field: string): Compil
       const resolved = resolveType(record.type);
       if (resolved.kind === "Fn") return compileFieldApplication(program, record, field).emit();
       const code = record.emit();
+      const id = program.recordIds.get(code);
+      if (id !== undefined && resolved.kind === "Rec") {
+        const column = getColumnCode(program, resolved, field, id);
+        if (column !== undefined) return column;
+      }
       if (resolved.kind === "Rec" && resolved.shapes.length === 1) {
         const position = resolved.shapes[0].indexOf(field);
         return position === -1 ? "H.deopt()" : `(${code})[${position}]`;
@@ -6298,6 +7858,23 @@ const compileApplication = (
   throw UNSUPPORTED;
 };
 
+// TLC goes on once for each way that the body of an applied function holds.
+const rejectSelfBranching = (
+  program: Program,
+  expression: Expression & { kind: "FunctionApplication" },
+  frame: Frame,
+) => {
+  if (expression.function.kind !== "Identifier") return;
+  const definition = getNamedFunction(program, expression.function.name, frame.scope);
+  if (
+    definition?.kind === "Function" &&
+    definition.isSelfReferential === true &&
+    isBranching(program, definition.body, frame.scope)
+  ) {
+    throw UNSUPPORTED;
+  }
+};
+
 const getFunctionExpansion = (
   program: Program,
   expression: Expression & { kind: "FunctionApplication" },
@@ -6319,7 +7896,8 @@ const getFunctionExpansion = (
       ? expandFunction(program, expression, frame, definition, construction)
       : undefined;
   }
-  if (definition.isSelfReferential || !isExpandable(definition.bounds, expression.args)) {
+  if (definition.isSelfReferential) return undefined;
+  if (!isExpandable(definition.bounds, expression.args)) {
     if (isBound) return undefined;
     throw UNSUPPORTED;
   }
@@ -6388,8 +7966,7 @@ const expandFunction = (
     const element: Type = createVar();
     unify(argument.type, { kind: "Seq", element });
     return {
-      bind: (scope: TierScope) =>
-        bindPattern(program, scope, pattern.names, element, argument.type, name),
+      bind: (scope: TierScope) => bindPattern(scope, pattern.names, element, argument.type, name),
       argument,
       name,
       // TLC fails to bind the names of a tuple to an argument of another length.
@@ -6419,12 +7996,24 @@ interface Step {
   index: string;
   isSparse: boolean;
   pack: FnPack | undefined;
+  /** How many items the container always has. */
+  size?: number;
 }
+
+const getBoundsCheck = (program: Program, step: Step, index: string, length: string) => {
+  const literal = /^\d+$/.test(step.index) ? Number(step.index) : undefined;
+  const range =
+    literal === undefined ? getIndexRange(program, step.index) : ([literal, literal] as const);
+  const isInside =
+    step.size !== undefined && range !== undefined && range[0] >= 0 && range[1] < step.size;
+  return isInside ? "" : ` if (${index} < 0 || ${index} >= ${length}) H.deopt();`;
+};
 
 const getFunctionStep = (program: Program, type: FnType, key: Compiled): Step => ({
   index: getIndexCode(program, type, key.emit()),
   isSparse: false,
   pack: getFnPack(type, program.plains),
+  size: type.domain.length,
 });
 
 const usesExceptAt = (expression: Expression): boolean => {
@@ -6435,6 +8024,34 @@ const usesExceptAt = (expression: Expression): boolean => {
     if (usesExceptAt(children[index])) return true;
   }
   return false;
+};
+
+const isSameRead = (left: Expression, right: Expression): boolean => {
+  if (left.kind === "Identifier" && right.kind === "Identifier") {
+    return left.name === right.name;
+  }
+  if (left.kind === "Number" && right.kind === "Number") return left.value === right.value;
+  if (left.kind === "String" && right.kind === "String") return left.value === right.value;
+  if (left.kind === "FieldAccess" && right.kind === "FieldAccess") {
+    return left.field === right.field && isSameRead(left.record, right.record);
+  }
+  return (
+    left.kind === "FunctionApplication" &&
+    right.kind === "FunctionApplication" &&
+    isSameRead(left.function, right.function) &&
+    left.args.length === right.args.length &&
+    left.args.every((argument, index) => isSameRead(argument, right.args[index]))
+  );
+};
+
+const isSamePathStep = (left: ExceptPathStep, right: ExceptPathStep) => {
+  if (left.kind === "Field" || right.kind === "Field") {
+    return left.kind === "Field" && right.kind === "Field" && left.name === right.name;
+  }
+  return (
+    left.args.length === right.args.length &&
+    left.args.every((argument, index) => isSameRead(argument, right.args[index]))
+  );
 };
 
 const compileExcept = (
@@ -6454,18 +8071,34 @@ const compileExcept = (
           resolved.kind === "Fn" ? resolved.range : getFieldType(expectRecord(type), field);
         steps.push((container) => {
           const current = resolveType(type);
-          return current.kind === "Fn"
-            ? getFunctionStep(program, current, compileConstant(program, field))
-            : {
-                index: getFieldIndexCode(program, type, field, container),
-                isSparse: false,
-                pack: undefined,
-              };
+          if (current.kind === "Fn") {
+            return getFunctionStep(program, current, compileConstant(program, field));
+          }
+          return {
+            index: getFieldIndexCode(program, type, field, container),
+            isSparse: false,
+            pack: undefined,
+            size:
+              current.kind === "Rec" && current.shapes.length === 1
+                ? current.shapes[0].length
+                : undefined,
+          };
         });
         return range;
       }
       if (step.kind === "Field") throw UNSUPPORTED;
       if (resolved.kind === "Var") guessFunction(program, type);
+      const place =
+        step.args.length === 1 && step.args[0].kind === "Number" ? step.args[0].value : 0;
+      if (resolved.kind === "Tup" && place >= 1 && place <= resolved.elements.length) {
+        steps.push(() => {
+          const tuple = resolveType(type);
+          if (tuple.kind === "Tup" && (tuple.isNullable || place > tuple.minimum))
+            throw UNSUPPORTED;
+          return { index: String(place - 1), isSparse: false, pack: undefined };
+        });
+        return resolved.elements[place - 1];
+      }
       const argument = compileValue(program, getArgument(step.args, expression.location), frame);
       if (resolved.kind === "Rec") {
         const range = compileRecordKey(type, argument.type);
@@ -6544,6 +8177,75 @@ const compileExcept = (
     );
     return { steps, old, value };
   });
+  const isShareable = !isExpressionImpure([expression], program.environment, "any");
+  const emitKept = () => {
+    const paths = expression.updates.map((update) => update.path);
+    const depth = paths[0].length - 1;
+    const isShared =
+      isShareable &&
+      expression.updates.every(
+        (update, position) =>
+          position === 0 ||
+          (!usesExceptAt(update.value) &&
+            update.path.length === depth + 1 &&
+            update.path.every(
+              (step, index) => index === depth || isSamePathStep(step, paths[0][index]),
+            )),
+      );
+    if (!isShared) return undefined;
+    const result = getName(program, "x");
+    const reads: string[] = [];
+    const copies: string[] = [];
+    const root = getName(program, "s");
+    let source = root;
+    let copied = `${root}.slice()`;
+    let slot: string | undefined;
+    reads.push(`const ${source} = (${base.emit()});`);
+    const enter = (located: Step) => {
+      const container = slot === undefined ? result : getName(program, "z");
+      copies.push(`const ${container} = ${copied};`);
+      if (slot !== undefined) copies.push(`${slot} = ${container};`);
+      if (!located.isSparse) return { values: source, target: container };
+      const values = getName(program, "y");
+      const target = getName(program, "y");
+      reads.push(`const ${values} = ${source}[1];`);
+      copies.push(`const ${target} = ${container}[1].slice(); ${container}[1] = ${target};`);
+      return { values, target };
+    };
+    for (const step of updates[0].steps.slice(0, depth)) {
+      const located = step(source);
+      if (located.pack !== undefined) return undefined;
+      const entered = enter(located);
+      const index = getName(program, "i");
+      const bounds = getBoundsCheck(program, located, index, `${entered.values}.length`);
+      reads.push(`const ${index} = ${located.index};${bounds}`);
+      source = getName(program, "z");
+      reads.push(`const ${source} = ${entered.values}[${index}];`);
+      slot = `${entered.target}[${index}]`;
+      copied = `${slot}.slice()`;
+    }
+    const tests: string[] = [];
+    const writes: string[] = [];
+    let entered: ReturnType<typeof enter> | undefined;
+    for (const [position, update] of updates.entries()) {
+      const located = update.steps[depth](source);
+      if (located.pack !== undefined) return undefined;
+      entered ??= enter(located);
+      const index = getName(program, "i");
+      const value = getName(program, "e");
+      const item = `${entered.values}[${index}]`;
+      const bounds = getBoundsCheck(program, located, index, `${entered.values}.length`);
+      const isOldRead = usesExceptAt(expression.updates[position].value);
+      reads.push(
+        `const ${index} = ${located.index};${bounds}`,
+        isOldRead ? `const ${update.old} = ${item};` : "",
+        `const ${value} = ${update.value.emit()};`,
+      );
+      tests.push(`${item} === ${value}`);
+      writes.push(`${entered.target}[${index}] = ${value};`);
+    }
+    return `(() => { ${reads.join(" ")} if (${tests.join(" && ")}) return ${root}; ${copies.join(" ")} ${writes.join(" ")} return ${result}; })()`;
+  };
   return {
     type: base.type,
     emit: () => {
@@ -6636,8 +8338,36 @@ const compileExcept = (
         });
         return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
       }
+      const kept = emitKept();
+      if (kept !== undefined) return kept;
       const result = getName(program, "x");
-      const statements = updates.map((update) => {
+      let shared: string | undefined;
+      const getOldCode = (position: number, target: string) =>
+        usesExceptAt(expression.updates[position].value)
+          ? `const ${updates[position].old} = ${target}; `
+          : "";
+      const statements: string[] = [];
+      for (const [position, update] of updates.entries()) {
+        const path = expression.updates[position].path;
+        const earlier = position > 0 ? expression.updates[position - 1].path : [];
+        const isShared =
+          shared !== undefined &&
+          path.length === earlier.length &&
+          path.every(
+            (step, index) => index === path.length - 1 || isSamePathStep(step, earlier[index]),
+          );
+        if (isShared && shared !== undefined) {
+          const located = update.steps[update.steps.length - 1](shared);
+          if (!located.isSparse && located.pack === undefined) {
+            const index = getName(program, "i");
+            const target = `${shared}[${index}]`;
+            const code = `{ const ${index} = ${located.index};${getBoundsCheck(program, located, index, `${shared}.length`)} ${getOldCode(position, target)}${target} = ${update.value.emit()}; }`;
+            const block = statements[statements.length - 1];
+            statements[statements.length - 1] = `${block.slice(0, -1)}${code} }`;
+            continue;
+          }
+        }
+        shared = undefined;
         const prefix = update.steps
           .slice(0, -1)
           .reduce<{ code: string; target: string | undefined }>(
@@ -6654,7 +8384,7 @@ const compileExcept = (
                 : "";
               const index = getName(program, "i");
               return {
-                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
+                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index};${getBoundsCheck(program, located, index, `${values}.length`)} `,
                 target: `${values}[${index}]`,
               };
             },
@@ -6668,11 +8398,18 @@ const compileExcept = (
           const index = getName(program, "i");
           const nextValue = getName(program, "e");
           if (pack.isBool) {
-            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
+            statements.push(
+              `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`,
+            );
+            continue;
           }
           const shift = getName(program, "k");
-          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+          statements.push(
+            `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`,
+          );
+          continue;
         }
+        if (isShareable && !located.isSparse && prefix.target !== undefined) shared = container;
         const copy =
           prefix.target === undefined
             ? ""
@@ -6683,8 +8420,10 @@ const compileExcept = (
           : "";
         const index = getName(program, "i");
         const target = `${values}[${index}]`;
-        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
-      });
+        statements.push(
+          `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index};${getBoundsCheck(program, located, index, `${values}.length`)} ${getOldCode(position, target)}${target} = ${update.value.emit()}; }`,
+        );
+      }
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
     emitEqualTo: (other) => {
@@ -6901,6 +8640,10 @@ const compileBuiltin = (
           : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
     };
   }
+  if ((operator === "Print" && args.length === 2) || (operator === "PrintT" && args.length === 1)) {
+    const type = operator === "Print" ? compileValue(program, args[1], frame).type : createBool();
+    return { type, emit: () => "H.deopt()" };
+  }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
     const element: Type = createVar();
@@ -7006,7 +8749,7 @@ const compileBuiltin = (
     const left = compileValue(program, set, frame);
     const element = getSetElement(left);
     const right = expectType(compileValue(program, singleton.elements[0], frame), element);
-    return binary(left, right, left.type, (leftCode) =>
+    return withWords(program, "withoutRecord", left, right, (leftCode) =>
       isMask(left.type, program.plains)
         ? `((${leftCode}) & ~${getMaskExcludeExpr(program, left.type, right)})`
         : `${getComparerHelperCode(program, element, "exclude")}(${leftCode}, ${right.emit()})`,
@@ -7017,7 +8760,7 @@ const compileBuiltin = (
       const left = compileValue(program, set, frame);
       const element = getSetElement(left);
       const item = expectType(compileValue(program, singleton.elements[0], frame), element);
-      return binary(left, item, left.type, (leftCode) =>
+      return withWords(program, "withRecord", left, item, (leftCode) =>
         isMask(left.type, program.plains)
           ? `((${leftCode}) | ${getMaskBitExpr(program, left.type, item)})`
           : `${getComparerHelperCode(program, element, "union")}Add(${leftCode}, ${item.emit()})`,
@@ -7027,7 +8770,7 @@ const compileBuiltin = (
       const right = compileValue(program, singleton, frame);
       const element = getSetElement(right);
       const item = expectType(compileValue(program, set.elements[0], frame), element);
-      return binary(item, right, right.type, (_itemCode, rightCode) =>
+      return withWords(program, "withRecord", right, item, (rightCode) =>
         isMask(right.type, program.plains)
           ? `(${getMaskBitExpr(program, right.type, item)} | (${rightCode}))`
           : `${getComparerHelperCode(program, element, "union")}Add(${rightCode}, ${item.emit()})`,
@@ -7134,7 +8877,9 @@ const compileBuiltin = (
             if (resolved.kind === "Set" && isMask(resolved, program.plains)) {
               return `(${other.emit()}) ${isEqual ? "===" : "!=="} 0`;
             }
-            return `(${other.emit()})${resolved.kind === "Map" ? "[1]" : ""}.length ${isEqual ? "===" : "!=="} 0`;
+            const size =
+              resolved.kind === "Map" ? `(${other.emit()})[1].length` : getSizeCode(other);
+            return `${size} ${isEqual ? "===" : "!=="} 0`;
           },
         };
       }
@@ -7151,6 +8896,16 @@ const compileBuiltin = (
             const resolved = closeType(other.type);
             rejectMixedKeys(resolved);
             const plain = toPlain(tuple, resolved, program.plains);
+            rejectClashingSets(resolved);
+            if (isClashing(resolved)) {
+              const same = getSameCode(
+                program,
+                resolved,
+                other.emit(),
+                getPlainCode(program, plain),
+              );
+              return `${isEqual ? "" : "!"}(${same})`;
+            }
             if (
               (resolved.kind !== "Seq" && resolved.kind !== "Tup") ||
               getMap(resolved) ||
@@ -7174,6 +8929,7 @@ const compileBuiltin = (
           const other = left.isUnheldAtom?.() ? right : right.isUnheldAtom?.() ? left : undefined;
           if (other) return `(${other.emit()}, ${!isEqual})`;
           const leftCode = left.emit();
+          rejectClashingSets(left.type);
           const same =
             right.emitEqualTo?.(leftCode) ??
             getSameCode(program, left.type, leftCode, right.emit());
@@ -7219,11 +8975,13 @@ const compileBuiltin = (
     if (setOperation) {
       const element = getSetElement(left);
       unify(right.type, left.type);
-      return binary(left, right, left.type, (leftCode, rightCode) =>
+      const combined = binary(left, right, left.type, (leftCode, rightCode) =>
         isMask(left.type, program.plains)
           ? `((${leftCode}) ${setOperation.mask} (${rightCode}))`
           : `${getComparerHelperCode(program, element, setOperation.helper)}(${leftCode}, ${rightCode})`,
       );
+      combined.emitWords = () => getCombinedWords(program, setOperation.helper, left, right);
+      return combined;
     }
     if (operator === "\\subseteq") {
       getSetElement(left);
@@ -7253,12 +9011,10 @@ const compileBuiltin = (
         const type = createText();
         unify(left.type, type);
         unify(right.type, type);
-        return binary(
-          left,
-          right,
-          type,
-          (leftCode, rightCode) => `H.join(TX, ${leftCode}, ${rightCode})`,
-        );
+        return binary(left, right, type, (leftCode, rightCode) => {
+          if (!isString(type)) throw UNSUPPORTED;
+          return `H.join(TX, ${leftCode}, ${rightCode})`;
+        });
       }
       unify(left.type, { kind: "Seq", element: createVar() });
       unify(right.type, left.type);
@@ -7285,7 +9041,13 @@ const compileBuiltin = (
     if (operator === "Len") {
       if (isString(operand.type)) {
         unify(operand.type, createText());
-        return { type: createInt(), emit: () => `H.textLength(TX, ${operand.emit()})` };
+        return {
+          type: createInt(),
+          emit: () => {
+            if (!isString(operand.type)) throw UNSUPPORTED;
+            return `H.textLength(TX, ${operand.emit()})`;
+          },
+        };
       }
       unify(operand.type, { kind: "Seq", element: sequence });
       return {
@@ -7338,7 +9100,7 @@ const compileBuiltin = (
         emit: () =>
           isMask(operand.type, program.plains)
             ? `H.count(${operand.emit()})`
-            : `(${operand.emit()}).length`,
+            : getSizeCode(operand),
       };
     }
     if (operator === "IsFiniteSet") {
@@ -7349,7 +9111,22 @@ const compileBuiltin = (
   throw UNSUPPORTED;
 };
 
+const getSelection = (program: Program, expression: Expression, scope: TierScope) => {
+  const read = expression.kind === "Apply" ? expression.args[0] : undefined;
+  if (read?.kind !== "FieldAccess" || read.record.kind !== "Identifier") return undefined;
+  const binding = scope.get(read.record.name);
+  const selection = binding && program.selections.get(binding);
+  return selection?.test === expression ? selection : undefined;
+};
+
 const compileValue = (program: Program, expression: Expression, frame: Frame): Compiled => {
+  const selection = getSelection(program, expression, frame.scope);
+  if (selection === undefined) return compileOperation(program, expression, frame);
+  const test = compileOperation(program, expression, frame);
+  return { ...test, emit: () => (selection.isDone ? "true" : test.emit()) };
+};
+
+const compileOperation = (program: Program, expression: Expression, frame: Frame): Compiled => {
   if (frame.isEnumerated) {
     return compileValue(program, expression, { ...frame, isEnumerated: false });
   }
@@ -7426,7 +9203,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       }
       const body =
         definition.kind === "Operator" && definition.isRecursive
-          ? compileRecursion(program, definition, expansion.scope, frame)
+          ? compileRecursion(program, definition, expansion.scope, frame, "value")
           : inline(program, definition, () =>
               compileValue(program, definition.body, { ...frame, scope: expansion.scope }),
             );
@@ -7501,6 +9278,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         program,
         [{ pattern: expression.pattern, set: expression.set }],
         frame,
+        false,
+        expression.body,
       );
       const predicate = expectBool(compileValue(program, expression.body, bounds.frame));
       const stop = isUniformPredicate(expression.pattern, expression.body, program.environment)
@@ -7537,7 +9316,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "SetFilter": {
       rejectHiddenKind(program, expression, frame);
-      const bounds = compileBounds(program, [expression.bound], frame);
+      const bounds = compileBounds(program, [expression.bound], frame, false, expression.predicate);
       const loop = bounds.loops[0];
       const predicate = expectBool(compileValue(program, expression.predicate, bounds.frame));
       const result = getName(program, "r");
@@ -7553,8 +9332,19 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         type,
         emit: () =>
           isMask(type, program.plains)
-            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`};${stop} } return ${result}; })()`
-            : `(() => { const ${result} = []; ${bounds.getHeaders()} { if (${predicate.emit()}) ${loop.isBounded ? `${result}.push(${loop.name})` : getBoundedPush(result, loop.name)};${stop} } return ${result}; })()`,
+            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${loop.getBitCode?.(loop.name) ?? (isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`)};${stop} } return ${result}; })()`
+            : getFilterCode(bounds, result, predicate.emit(), stop),
+        emitSize: () => getFilterSizeCode(bounds, result, predicate.emit(), stop),
+        emitLoop: (name) => {
+          const isFused =
+            stop === "" &&
+            loop.isBounded &&
+            !isMask(type, program.plains) &&
+            !isExpressionImpure([expression.predicate], program.environment, "varying");
+          if (!isFused) return undefined;
+          const header = `${bounds.getHeaders(false, true)} if (${predicate.emit()})`;
+          return header.replaceAll(new RegExp(`\\b${loop.name}\\b`, "gu"), name);
+        },
       };
     }
     case "SetMap": {
@@ -7744,7 +9534,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const bound = bounds[0];
       const pattern = bound.pattern;
       if (isRecursiveConstruction(expression)) {
-        return compileLambda(program, createLambda(), bounds, expression.body, frame);
+        return compileSelfLambda(program, expression, frame);
       }
       if (bounds.length === 1 && !isConstantExpression(program, bound.set, frame.scope)) {
         if (pattern.kind === "Name")
@@ -7800,7 +9590,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           scope:
             pattern.kind === "Name" && bounds.length === 1
               ? bindCode(frame.scope, pattern.name, type.key, name)
-              : bindPattern(program, frame.scope, names, element, type.key, name),
+              : bindPattern(frame.scope, names, element, type.key, name),
         }),
         range,
       );
@@ -7844,7 +9634,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       if (binding || global?.kind !== "Variable") throw UNSUPPORTED;
       const code = frame.primed[global.index];
       if (code === undefined) throw UNSUPPORTED;
-      return { type: getVariableType(program, global.index), emit: () => code };
+      return getVariableRead(program, global.index, code);
     }
     case "Unchanged":
       return compileUnchanged(program, expression.expression, frame);
@@ -7852,7 +9642,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       if (!frame.isNext) return compileValue(program, expression.substitution, frame);
       const index = program.environment.variableIndex.get(expression.name);
       if (index === undefined) throw UNSUPPORTED;
-      return { type: getVariableType(program, index), emit: () => frame.variables[index] };
+      return getVariableRead(program, index, frame.variables[index]);
     }
     case "Enabled": {
       if (
@@ -7900,7 +9690,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () =>
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${loop.header(element)} { ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${element})` : `H.bit(${element})`}; } return ${result}; })()`
-            : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return ${getComparerHelperCode(program, loop.element, "normalize")}(${result}); })()`,
+            : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return ${loop.isSorted === true ? result : `${getComparerHelperCode(program, loop.element, "normalize")}(${result})`}; })()`,
       };
     }
     default:
@@ -7947,7 +9737,7 @@ const compileLambda = (
     compileValue(program, body, {
       ...frame,
       scope: isTuple
-        ? bindPattern(program, frame.scope, names, element, type.argument, argument)
+        ? bindPattern(frame.scope, names, element, type.argument, argument)
         : bindCode(frame.scope, names[0], type.argument, argument),
     }),
     type.result,
@@ -7957,6 +9747,45 @@ const compileLambda = (
     emit: () =>
       `((${argument}) => ${isTuple ? `(${getTuple()}).length === ${names.length} && ` : ""}${memberships.map((membership) => `(${membership.emit()})`).join(" && ")} ? ${result.emit()} : H.deopt())`,
   };
+};
+
+const compileSelfLambda = (
+  program: Program,
+  construction: FunctionConstructionExpression,
+  frame: Frame,
+): Compiled => {
+  const definition = construction.definition;
+  if (definition === undefined) throw UNSUPPORTED;
+  const isHoisted =
+    frame.scope.size === 0 &&
+    frame.substitutions === undefined &&
+    isConstantLevel(definition, program.environment) &&
+    !isImpureDefinition(definition, program.environment);
+  const known = isHoisted ? program.lambdas.get(definition) : undefined;
+  if (known !== undefined) return known;
+  const name = getName(program, "r");
+  const type = createLambda();
+  const compiled: Compiled = { type, emit: () => name };
+  const lambda = compileLambda(program, type, construction.bounds, construction.body, {
+    ...frame,
+    scope: withBinding(frame.scope, definition.name, {
+      kind: "Code",
+      compiled,
+      source: undefined,
+      isSelf: true,
+    }),
+    loop: isHoisted ? undefined : frame.loop,
+  });
+  if (!isHoisted) return { type, emit: () => `((${name}) => (${name} = ${lambda.emit()}))()` };
+  const declare = once(() => {
+    const code = `const ${name} = ${lambda.emit()};`;
+    program.comparers.functions.push(code);
+    program.operators.push({ name, code });
+    return name;
+  });
+  const hoisted: Compiled = { type, emit: declare };
+  program.lambdas.set(definition, hoisted);
+  return hoisted;
 };
 
 const bindFunction = (
@@ -8060,7 +9889,11 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   return { names, scope, substitutions };
 };
 
-const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Compiled => {
+interface Unchanged extends Compiled {
+  getCompared: () => string[];
+}
+
+const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Unchanged => {
   const definition = getDefinitionBody(program, expression, frame);
   if (definition?.body.kind === "Tuple" || definition?.body.kind === "Let")
     return compileUnchanged(program, definition.body, { ...frame, scope: definition.scope });
@@ -8074,6 +9907,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
     return {
       type: createBool(),
       emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
+      getCompared: () => [],
     };
   }
   if (expression.kind === "Tuple") {
@@ -8082,6 +9916,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
     );
     return {
       type: createBool(),
+      getCompared: () => elements.flatMap((element) => element.getCompared()),
       emit: () =>
         elements.length === 0
           ? "true"
@@ -8094,6 +9929,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
   return {
     type: createBool(),
     emit: () => getSameCode(program, current.type, next.emit(), current.emit()),
+    getCompared: () => [next.emit()],
   };
 };
 
@@ -8205,6 +10041,9 @@ const bindActionLet = (program: Program, expression: LetExpression, frame: Frame
 
 const hasOneWay = (ways: Compiled) => ways.type.kind === "Bool";
 
+const getCount = (ways: Compiled): Compiled =>
+  hasOneWay(ways) ? { type: createInt(), emit: () => `(${ways.emit()} ? 1 : 0)` } : ways;
+
 const repeatStep = (program: Program, ways: Compiled, tail: () => string) => () => {
   if (hasOneWay(ways)) return `if (${ways.emit()}) { ${tail()} }`;
   const count = getName(program, "w");
@@ -8265,6 +10104,36 @@ const compileFunctionWays = (
 
 const canCall = (code: string) => /[\w$\])]\s*\(/.test(code);
 
+const compileQuantifierWays = (
+  program: Program,
+  expression: Expression & { kind: "Forall" | "Exists" },
+  frame: Frame,
+): Compiled => {
+  const bounds = compileBounds(program, expression.bounds, frame);
+  const body = compileWays(program, expression.body, { ...frame, scope: bounds.scope });
+  const total = getName(program, "t");
+  if (expression.kind === "Exists") {
+    return {
+      type: createInt(),
+      emit: () =>
+        `(() => { let ${total} = 0; ${bounds.getHeaders(false, true)} { ${total} += ${body.emit()}; } return ${total}; })()`,
+    };
+  }
+  // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
+  const isFirst = getName(program, "f");
+  return {
+    type: hasOneWay(body) ? createBool() : createInt(),
+    emit: () => {
+      const headers = bounds.getHeaders();
+      const code = body.emit();
+      const step = canCall(code)
+        ? `if (!(${total} *= ${code}) && ${isFirst}) return ${total}; ${isFirst} = false;`
+        : `if (!(${total} *= ${code})) return ${total};`;
+      return `(() => { let ${total} = 1, ${isFirst} = true; ${headers} { ${step} } return ${total}; })()`;
+    },
+  };
+};
+
 // The number of ways an action that assigns no variable holds, as TLC branches on it, or a boolean if it never branches.
 const compileWays = (program: Program, expression: Expression, frame: Frame): Compiled => {
   if (hasStep(program, expression, frame)) throw UNSUPPORTED;
@@ -8299,27 +10168,10 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       );
     }
     case "Exists":
-    case "Forall": {
-      const bounds = compileBounds(program, expression.bounds, frame);
-      const body = getWays(expression.body, bounds.scope);
-      const total = getName(program, "t");
-      if (expression.kind === "Exists") {
-        return counted(
-          () =>
-            `(() => { let ${total} = 0; ${bounds.getHeaders()} { ${total} += ${body.emit()}; } return ${total}; })()`,
-        );
-      }
-      // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
-      const isFirst = getName(program, "f");
-      return combine([body], () => {
-        const headers = bounds.getHeaders();
-        const code = body.emit();
-        const step = canCall(code)
-          ? `if (!(${total} *= ${code}) && ${isFirst}) return ${total}; ${isFirst} = false;`
-          : `if (!(${total} *= ${code})) return ${total};`;
-        return `(() => { let ${total} = 1, ${isFirst} = true; ${headers} { ${step} } return ${total}; })()`;
-      });
-    }
+    case "Forall":
+      return compileRecordGroups(program, expression, frame, expression.kind === "Exists", () =>
+        compileQuantifierWays(program, expression, frame),
+      );
     case "Let": {
       const bindings = bindActionLet(program, expression, frame);
       const body = getWays(expression.body, bindings.scope);
@@ -8355,6 +10207,9 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
     }
     case "Apply": {
       const expansion = getExpansion(program, expression, frame);
+      if (expansion?.definition.isRecursive === true) {
+        return compileRecursion(program, expansion.definition, expansion.scope, frame, "ways");
+      }
       if (expansion) {
         return inline(program, expansion.definition, () =>
           getWays(expansion.definition.body, expansion.scope),
@@ -8371,7 +10226,10 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       const letFunction = getBranchingFunction(program, expression, frame);
       if (letFunction) return compileFunctionWays(program, letFunction, expression, frame);
       const expansion = getFunctionExpansion(program, expression, frame);
-      if (!expansion) break;
+      if (!expansion) {
+        rejectSelfBranching(program, expression, frame);
+        break;
+      }
       const ways = inline(program, expansion.definition, () =>
         getWays(expansion.body, expansion.scope),
       );
@@ -8454,7 +10312,11 @@ const compileStep = (
     );
     const unchangedExpr = isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ");
     if (program.isScalarEmit) {
-      return `emit(${codes.map((code) => code ?? "undefined").join(", ")}, ${unchangedExpr});`;
+      const values = codes.map((code, index) => {
+        if (code === undefined) return "undefined";
+        return isNumberPlain(program.variableTypes[index], program.plains) ? `(${code}) | 0` : code;
+      });
+      return `emit(${values.join(", ")}, ${unchangedExpr});`;
     }
     const assigns = codes.map((code, index) => `S0[${index}] = ${code ?? "undefined"};`).join(" ");
     return `${assigns} emit(S0, ${unchangedExpr});`;
@@ -8480,12 +10342,7 @@ const compileStep = (
         type: createBool(),
         emit: () => {
           const checks = indexes.map((index) =>
-            getSameCode(
-              program,
-              getVariableType(program, index),
-              `${primed[index]}`,
-              frame.variables[index],
-            ),
+            getSameVariableCode(program, index, `${primed[index]}`, frame.variables[index]),
           );
           return checks.length === 0 ? "true" : `(${checks.join(" && ")} || H.deopt())`;
         },
@@ -8571,7 +10428,17 @@ const compileStep = (
       if (program.environment.runtime.version === "1.7.4") {
         for (const bound of expression.bounds) rejectStreamedBound(program, bound.set, frame.scope);
       }
-      const bounds = compileBounds(program, expression.bounds, frame, true);
+      if (
+        !hasStep(program, expression, frame) &&
+        findRecordGroups(program, expression, frame) !== undefined
+      ) {
+        return repeatStep(
+          program,
+          compileWays(program, expression, frame),
+          compileStep(program, rest, primed, mode),
+        );
+      }
+      const bounds = compileBounds(program, expression.bounds, frame, true, expression.body);
       const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
@@ -8653,7 +10520,10 @@ const compileStep = (
         );
       }
       const expansion = getFunctionExpansion(program, expression, frame);
-      if (!expansion) break;
+      if (!expansion) {
+        rejectSelfBranching(program, expression, frame);
+        break;
+      }
       const body = continueInto(expansion.definition, expansion.body, expansion.scope);
       return () => `{ ${expansion.declare()} ${body()} }`;
     }
@@ -8667,6 +10537,16 @@ const compileStep = (
     }
     case "Apply": {
       const expansion = getExpansion(program, expression, frame);
+      if (
+        expansion?.definition.isRecursive === true &&
+        !isAction(program, expression, frame.scope)
+      ) {
+        return repeatStep(
+          program,
+          compileRecursion(program, expansion.definition, expansion.scope, frame, "ways"),
+          compileStep(program, rest, primed, mode),
+        );
+      }
       if (expansion) {
         return continueInto(expansion.definition, expansion.definition.body, expansion.scope);
       }
@@ -8753,14 +10633,9 @@ const compileStep = (
       });
       return () => {
         const checks = checked.map((check) =>
-          getSameCode(
-            program,
-            getVariableType(program, check.index),
-            check.code,
-            getCurrent(check.index),
-          ),
+          getSameVariableCode(program, check.index, check.code, getCurrent(check.index)),
         );
-        return `{ ${values.map((value) => getConstantStatement(value.name, value.value.emit())).join(" ")} ${
+        return `{ ${values.map((value) => getConstantStatement(value.name, getStoredCode(program, value.index, value.value))).join(" ")} ${
           checks.length === 0 ? tail() : `if (${checks.join(" && ")}) { ${tail()} } else H.deopt();`
         } }`;
       };
@@ -8936,7 +10811,8 @@ const compileAssignment = (
   if (expression.operator === "=") {
     const value = expectType(compileValue(program, expression.args[1], frame), type);
     const tail = compileStep(program, rest, assigned, mode);
-    return () => `{ ${getConstantStatement(name, value.emit())} ${tail()} }`;
+    return () =>
+      `{ ${getConstantStatement(name, getStoredCode(program, index, value))} ${tail()} }`;
   }
   rejectStreamedBound(program, expression.args[1], frame.scope);
   const loop = (mode === "Init" ? compileInitialBound : compileBound)(
@@ -8946,7 +10822,12 @@ const compileAssignment = (
   );
   unify(loop.element, type);
   const tail = compileStep(program, rest, assigned, mode);
-  return () => `${loop.header(name)} { ${tail()} }`;
+  return () => {
+    const pool = getWidePoolIndex(type, program.plains);
+    if (pool === undefined) return `${loop.header(name)} { ${tail()} }`;
+    const records = getName(program, "q");
+    return `${loop.header(records)} { const ${name} = RP[${pool}].pack(${records}); ${tail()} }`;
+  };
 };
 
 type Projection = number | Projection[];
@@ -9015,10 +10896,28 @@ const growBytes = (bytes: Bytes) => {
 };
 
 const FINGERPRINT_PAGE_SIZE = 1 << 18;
-const FINGERPRINT_RUNS = 256;
+
+const copyPairs = (
+  lows: Int32Array,
+  highs: Int32Array,
+  count: number,
+  target: Int32Array,
+  start: number,
+) => {
+  let place = start | 0;
+  for (let index = 0; index < count; index++) {
+    target[place] = lows[index] | 0;
+    target[place + 1] = highs[index] | 0;
+    place = (place + 2) | 0;
+  }
+};
+const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
+const SMALL_TABLE_MASK = (1 << 18) - 1;
+const LEAST_RESERVED_SLOTS = 1 << 22;
 const EMPTY_PAGE = new Uint8Array(0);
+const NO_STATE: Plain[] = [];
 
 const writeScalar = (bytes: Bytes, scalar: number) => {
   if (bytes.size + MAXIMUM_SCALAR_BYTES > bytes.data.length) growBytes(bytes);
@@ -9131,7 +11030,7 @@ const getPlainReader = (
       return (cursor) => {
         const isAtom = readScalar(cursor) === 1;
         const scalar = readScalar(cursor);
-        return isAtom ? getMixedAtom(plains, plains.values[scalar]) : scalar;
+        return isAtom ? getMixedAtom(resolved, plains, plains.values[scalar]) : scalar;
       };
     case "Map": {
       const readKey = getPlainReader(resolved.keys.element, plains, readers);
@@ -9275,32 +11174,57 @@ const getPlainReader = (
   }
 };
 
-const pushFinds = (bits: Words, count: number) => {
-  const start = bits.size;
-  const end = start + count + 1;
-  while (end > bits.data.length * 32) growWords(bits);
-  if (count > 0) {
-    const data = bits.data;
-    let word = start >> 5;
-    const offset = start & 31;
-    let remaining = count;
-    if (offset !== 0) {
-      const take = 32 - offset;
-      if (remaining <= take) {
-        data[word] |= (remaining === 32 ? -1 : (1 << remaining) - 1) << offset;
-        bits.size = end;
-        return;
-      }
-      data[word++] |= -1 << offset;
-      remaining -= take;
-    }
-    while (remaining >= 32) {
-      data[word++] = -1;
-      remaining -= 32;
-    }
-    if (remaining > 0) data[word] |= (1 << remaining) - 1;
+const setBits = (data: Int32Array, start: number, count: number) => {
+  let word = start >>> 5;
+  let offset = start & 31;
+  let remaining = count | 0;
+  while (remaining > 0) {
+    const space = (32 - offset) | 0;
+    const taken = remaining < space ? remaining : space;
+    data[word] = data[word] | ((-1 >>> (32 - taken)) << offset);
+    remaining = (remaining - taken) | 0;
+    word = (word + 1) | 0;
+    offset = 0;
   }
+};
+
+const pushFinds = (bits: Words, count: number) => {
+  const end = bits.size + count + 1;
+  while (end > bits.data.length * 32) growWords(bits);
+  setBits(bits.data, bits.size, count);
   bits.size = end;
+};
+
+const pushAllFinds = (bits: Words, freshEnds: Int32Array, parents: number) => {
+  const total = bits.size + freshEnds[parents - 1] + parents;
+  while (total > bits.data.length * 32) growWords(bits);
+  const data = bits.data;
+  let start = bits.size | 0;
+  let first = 0;
+  for (let parent = 0; parent < parents; parent++) {
+    const end = freshEnds[parent] | 0;
+    const count = (end - first) | 0;
+    const offset = start & 31;
+    if (count + offset < 32) {
+      const word = start >>> 5;
+      data[word] = data[word] | (((1 << count) - 1) << offset);
+    } else {
+      setBits(data, start, count);
+    }
+    start = (start + count + 1) | 0;
+    first = end;
+  }
+  bits.size = total;
+};
+
+const countOutDegrees = (outDegrees: number[], freshEnds: Int32Array, parents: number) => {
+  let first = 0;
+  for (let parent = 0; parent < parents; parent++) {
+    const end = freshEnds[parent] | 0;
+    const count = (end - first) | 0;
+    outDegrees[count < OUT_DEGREE_BUCKETS ? count : OUT_DEGREE_BUCKETS - 1]++;
+    first = end;
+  }
 };
 
 const pushWord = (words: Words, word: number) => {
@@ -9309,8 +11233,6 @@ const pushWord = (words: Words, word: number) => {
 };
 
 const MAXIMUM_WRITTEN_SIZE = 16;
-const INTEGER_ESCAPE = 254;
-const ATOM_ESCAPE = 255;
 const MAXIMUM_SCALAR_BYTES = 6;
 
 const hasVariableSize = (type: Type): boolean => {
@@ -9503,6 +11425,48 @@ const getReader = (codec: Codec, type: Type): string => {
     .join(", ")}]`;
 };
 
+const getStatePlan = (codec: Codec, type: Type, plans: Map<Type, StatePlan>): StatePlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const pack = getFnPack(resolved, codec.plains);
+  const plan: StatePlan = {
+    kind: PlanKind.Fixed,
+    byteCount: pack === undefined ? 0 : (pack.len * pack.bits + 7) >> 3,
+    isRecursive: false,
+    items: [],
+    shapes: [],
+  };
+  plans.set(resolved, plan);
+  const getInner = (inner: Type) => getStatePlan(codec, inner, plans);
+  if (resolved.kind === "Bool") {
+    plan.kind = PlanKind.Boolean;
+  } else if (resolved.kind === "Opt") {
+    plan.kind = PlanKind.Option;
+  } else if (pack !== undefined) {
+    plan.kind = PlanKind.Packed;
+  } else if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved)) {
+    plan.kind = PlanKind.Scalar;
+  } else if (resolved.kind === "Mix") {
+    plan.kind = PlanKind.Mixed;
+  } else if (resolved.kind === "Seq" || resolved.kind === "Set") {
+    plan.kind = PlanKind.List;
+    plan.items = [getInner(resolved.element)];
+  } else if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
+    plan.kind = PlanKind.Tagged;
+    plan.isRecursive = isRecursive(resolved);
+    plan.shapes = resolved.shapes.map((shape) =>
+      shape.map((field) => getInner(getFieldType(resolved, field))),
+    );
+  } else if (resolved.kind === "Tup" && !isFixedTuple(resolved)) {
+    plan.kind = PlanKind.Tuple;
+    plan.items = resolved.elements.map(getInner);
+  } else {
+    plan.items = getParts(resolved).map(getInner);
+  }
+  return plan;
+};
+
 const getMovedPositions = (images: Images[], domain: Value[]) => {
   const positions = images.map((table) =>
     Int32Array.from(domain, (key) => {
@@ -9515,6 +11479,15 @@ const getMovedPositions = (images: Images[], domain: Value[]) => {
   return positions.some((table) => table.some((position, index) => position !== index))
     ? positions
     : undefined;
+};
+
+const getSources = (targets: Int32Array) => {
+  const sources = new Int32Array(targets.length);
+  for (let source = 0; source < targets.length; source++) {
+    const target = targets[source];
+    sources[target] = source;
+  }
+  return sources;
 };
 
 const isPermutable = (images: Images[], type: Type, visited = new Set<Type>()): boolean => {
@@ -9620,17 +11593,7 @@ const getKeyWriter = (
         return `{ const ${name} = ${code}; ${resolved.domain.map((_value, index) => getInner(resolved.range, `${name}[${index}]`)).join(" ")} }`;
       }
       const base = program.indexes.length;
-      program.indexes.push(
-        ...positions.map((table) => {
-          const sources = new Int32Array(table.length);
-          for (let index = 0; index < table.length; index++) {
-            const position = table[index];
-
-            sources[position] = index;
-          }
-          return sources;
-        }),
-      );
+      program.indexes.push(...positions.map(getSources));
       const sources = getName(program, "s");
       return `{ const ${name} = ${code}; const ${sources} = D[${base} + G]; ${resolved.domain.map((_value, index) => getInner(resolved.range, `${name}[${sources}[${index}]]`)).join(" ")} }`;
     }
@@ -9641,6 +11604,146 @@ const getKeyWriter = (
     default:
       throw UNSUPPORTED;
   }
+};
+
+const getKeyPlan = (
+  codec: Codec,
+  images: Images[],
+  type: Type,
+  statePlans: Map<Type, StatePlan>,
+  plans: Map<Type, KeyPlan>,
+): KeyPlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const plan: KeyPlan = {
+    kind: KeyKind.Fixed,
+    plain: undefined,
+    items: [],
+    shapes: [],
+    sources: undefined,
+  };
+  plans.set(resolved, plan);
+  const getInner = (inner: Type) => getKeyPlan(codec, images, inner, statePlans, plans);
+  if (images.length === 0 || !isPermutable(images, resolved)) {
+    plan.kind = KeyKind.Plain;
+    plan.plain = getStatePlan(codec, resolved, statePlans);
+  } else if (resolved.kind === "Str") {
+    plan.kind = KeyKind.Atom;
+  } else if (resolved.kind === "Opt") {
+    plan.kind = KeyKind.Option;
+  } else if (resolved.kind === "Mix") {
+    plan.kind = KeyKind.Mixed;
+  } else if (resolved.kind === "Seq" || resolved.kind === "Set") {
+    plan.kind = resolved.kind === "Seq" ? KeyKind.List : KeyKind.Set;
+    plan.items = [getInner(resolved.element)];
+  } else if (resolved.kind === "Map" && isPermutable(images, resolved.keys)) {
+    plan.kind = KeyKind.Map;
+    plan.items = [getInner(resolved.keys.element), getInner(resolved.values.element)];
+  } else if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
+    plan.kind = KeyKind.Tagged;
+    plan.shapes = resolved.shapes.map((shape) =>
+      shape.map((field) => getInner(getFieldType(resolved, field))),
+    );
+  } else {
+    plan.items = getParts(resolved).map(getInner);
+    const positions =
+      resolved.kind === "Fn" ? getMovedPositions(images, resolved.domain) : undefined;
+    plan.sources = positions?.map(getSources);
+  }
+  return plan;
+};
+
+const getImagePlan = (
+  program: Program,
+  images: Images[],
+  type: Type,
+  orders: Map<Type, PlainOrder>,
+  plans: Map<Type, ImagePlan>,
+): ImagePlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const plan: ImagePlan = {
+    kind: ImageKind.Same,
+    order: getPlainOrder(resolved, program.plains, orders),
+    items: [],
+    shapes: [],
+    positions: [],
+    sources: undefined,
+  };
+  plans.set(resolved, plan);
+  if (!isPermuted(program, images, resolved)) return plan;
+  const getInner = (inner: Type) => getImagePlan(program, images, inner, orders, plans);
+  switch (resolved.kind) {
+    case "Str":
+      plan.kind = ImageKind.Atom;
+      break;
+    case "Opt":
+      plan.kind = ImageKind.Option;
+      break;
+    case "Mix":
+      plan.kind = ImageKind.Mixed;
+      break;
+    case "Seq":
+      plan.kind = ImageKind.List;
+      plan.items = [getInner(resolved.element)];
+      break;
+    case "Set":
+      plan.kind = closeType(resolved.element).kind === "Str" ? ImageKind.AtomSet : ImageKind.Set;
+      plan.items = [getInner(resolved.element)];
+      break;
+    case "Fn":
+      plan.kind = ImageKind.Function;
+      plan.items = [getInner(resolved.range)];
+      plan.sources = getMovedPositions(images, resolved.domain)?.map(getSources);
+      break;
+    case "Tup":
+      plan.kind = isFixedTuple(resolved) ? ImageKind.Fields : ImageKind.Tuple;
+      plan.items = resolved.elements.map(getInner);
+      plan.positions = resolved.elements.map((_element, position) => position);
+      break;
+    case "Map":
+      plan.kind = isPermuted(program, images, resolved.keys) ? ImageKind.Map : ImageKind.Values;
+      plan.items = [getInner(resolved.keys), getInner(resolved.values)];
+      plan.positions = [0, 1];
+      break;
+    case "Rec":
+      if (resolved.shapes.length > 1) {
+        plan.kind = ImageKind.Tagged;
+        plan.shapes = resolved.shapes.map((shape) =>
+          shape.map((field) => getInner(getFieldType(resolved, field))),
+        );
+        break;
+      }
+      plan.kind = ImageKind.Fields;
+      plan.items = resolved.shapes[0].map((field) => getInner(getFieldType(resolved, field)));
+      plan.positions = resolved.shapes[0]
+        .toSorted((left, right) => compareValues(left, right))
+        .map((field) => resolved.shapes[0].indexOf(field));
+      break;
+    default:
+      throw UNSUPPORTED;
+  }
+  return plan;
+};
+
+const getStateImagePlan = (
+  program: Program,
+  images: Images[],
+  variableOrder: number[],
+): StateImagePlan => {
+  const variables = variableOrder.filter((index) =>
+    isPermuted(program, images, program.variableTypes[index]),
+  );
+  const orders = new Map<Type, PlainOrder>();
+  const plans = new Map<Type, ImagePlan>();
+  return {
+    variables,
+    plans: variables.map((index) =>
+      getImagePlan(program, images, program.variableTypes[index], orders, plans),
+    ),
+  };
 };
 
 const getPermuteCode = (
@@ -9813,16 +11916,7 @@ const getImageCompareCode = (
     const positions = getMovedPositions(images, resolved.domain);
     if (!positions) return getLoop("", index, resolved.range);
     const base = program.indexes.length;
-    program.indexes.push(
-      ...positions.map((targets) => {
-        const sources = new Int32Array(targets.length);
-        for (let source = 0; source < targets.length; source++) {
-          const target = targets[source];
-          sources[target] = source;
-        }
-        return sources;
-      }),
-    );
+    program.indexes.push(...positions.map(getSources));
     const sources = getName(program, "s");
     return getLoop(`const ${sources} = D[${base} + G];`, `${sources}[${index}]`, resolved.range);
   }
@@ -10113,6 +12207,93 @@ const getSignatureCode = (
   }
 };
 
+const getSignaturePlan = (
+  program: Program,
+  sites: { count: number },
+  type: Type,
+): SignaturePlan | undefined => {
+  const resolved = resolveType(type);
+  const getWeight = () => Math.imul(++sites.count, 0x9e3779b1);
+  const createPlan = (kind: number, fields: Partial<SignaturePlan>): SignaturePlan => ({
+    kind,
+    weight: 0,
+    positions: [],
+    items: [],
+    shapes: [],
+    atoms: [],
+    ...fields,
+  });
+  const isScalar = (scalar: Type) => {
+    const resolvedScalar = resolveType(scalar);
+    return (
+      resolvedScalar.kind === "Bool" ||
+      resolvedScalar.kind === "Int" ||
+      (resolvedScalar.kind === "Set" && isMask(resolvedScalar, program.plains))
+    );
+  };
+  const getInner = (inner: Type) => getSignaturePlan(program, sites, inner);
+  switch (resolved.kind) {
+    case "Str":
+      return createPlan(SignatureKind.Atom, { weight: getWeight() });
+    case "Mix":
+      return createPlan(SignatureKind.Mixed, { weight: getWeight() });
+    case "Opt":
+      return createPlan(SignatureKind.Option, { weight: getWeight() });
+    case "Seq":
+    case "Set": {
+      if (resolved.kind === "Set" && isMask(resolved, program.plains)) return undefined;
+      const item = getInner(resolved.element);
+      return item && createPlan(SignatureKind.List, { items: [item] });
+    }
+    case "Rec": {
+      const offset = resolved.shapes.length === 1 ? 0 : 1;
+      const shapes = resolved.shapes.map((shape) => {
+        const types = shape.map((field) => getFieldType(resolved, field));
+        const signatures = types.map(getInner);
+        const kept = types.flatMap((_field, index) =>
+          signatures[index] === undefined ? [] : [index + offset],
+        );
+        return {
+          scalars: types.flatMap((field, index) => (isScalar(field) ? [index + offset] : [])),
+          positions: kept,
+          items: signatures.filter((signature) => signature !== undefined),
+        };
+      });
+      if (shapes.every((shape) => shape.items.length === 0)) return undefined;
+      return createPlan(SignatureKind.Record, { shapes });
+    }
+    case "Fn": {
+      const weight = getWeight();
+      const atoms: number[] = [];
+      const positions: number[] = [];
+      for (const [position, key] of resolved.domain.entries()) {
+        const isAtom = typeof key === "object" && key.kind === "ModelValue";
+        const id = isAtom ? program.plains.ids.get(key) : undefined;
+        if (id === undefined || !isScalar(resolved.range)) continue;
+        atoms.push(id);
+        positions.push(position);
+      }
+      const values = getInner(resolved.range);
+      if (atoms.length === 0 && values === undefined) return undefined;
+      return createPlan(SignatureKind.Function, {
+        weight,
+        atoms,
+        positions,
+        items: values === undefined ? [] : [values],
+      });
+    }
+    case "Map": {
+      const parts = [getInner(resolved.keys), getInner(resolved.values)];
+      const items = parts.filter((part) => part !== undefined);
+      if (items.length === 0) return undefined;
+      const positions = parts.flatMap((part, position) => (part === undefined ? [] : [position]));
+      return createPlan(SignatureKind.Map, { items, positions });
+    }
+    default:
+      return undefined;
+  }
+};
+
 const getBoundValues = (program: Program, scope: Scope | undefined) => {
   const bound = new Map<string, BoundValue>();
   for (let current = scope; current !== undefined; current = current.parent) {
@@ -10121,7 +12302,8 @@ const getBoundValues = (program: Program, scope: Scope | undefined) => {
     if (
       binding.kind === "Thunk" &&
       binding.control === "Clear" &&
-      ((isUnassigned(binding.state) && isUnassigned(binding.next)) ||
+      (binding.cache !== undefined ||
+        (isUnassigned(binding.state) && isUnassigned(binding.next)) ||
         getLevel(binding.expression, binding.scope, program.environment) === CONSTANT_LEVEL)
     ) {
       bound.set(current.name, { name: current.name, value: undefined, thunk: binding });
@@ -10312,6 +12494,32 @@ const compileInit = (program: Program, check: TypedCheck, unprimed: undefined[])
   }
 };
 
+const isVariableList = (program: Program, view: Expression) => {
+  try {
+    return getProjectedVariables(program, view, new Map()).length > 0;
+  } catch (error) {
+    if (error === UNSUPPORTED) return false;
+    throw error;
+  }
+};
+
+const compileView = (program: Program, view: Expression, unprimed: undefined[]) => {
+  if (
+    isExpressionImpure([view], program.environment, "any") ||
+    isExpressionImpure([view], program.environment, "replayed")
+  ) {
+    throw UNSUPPORTED;
+  }
+  const compiled = compileValue(program, view, {
+    scope: new Map(),
+    primed: unprimed,
+    variables: getVariableCodes(program),
+    isNext: false,
+  });
+  program.viewType = compiled.type;
+  return compiled;
+};
+
 const compileSpec = (
   program: Program,
   check: TypedCheck,
@@ -10355,6 +12563,11 @@ const compileSpec = (
       ? body.operands.flatMap((operand) => compilePredicate(operand, definition?.scope ?? scope))
       : [expectBool(compileValue(program, expression, frame))];
   };
+  const isViewListed = check.view !== undefined && isVariableList(program, check.view);
+  const view =
+    check.view === undefined || isViewListed
+      ? undefined
+      : compileView(program, check.view, unprimed);
   const invariants = check.invariants.map((expression) => compilePredicate(expression));
   const constraints = check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
@@ -10442,11 +12655,21 @@ const compileSpec = (
       atom.expression.name === check.next.name &&
       !isExpressionImpure([check.next], program.environment, "any") &&
       !isExpressionImpure([check.next], program.environment, "replayed");
-    if (unchanged && isNext) return { stateFunctions, emit: () => `!(${unchanged.emit()})` };
+    const emitUnchanged = unchanged?.emit;
+    if (unchanged && isNext) {
+      return {
+        stateFunctions,
+        emitUnchanged,
+        emit: (code = unchanged.emit()) => `!(${code})`,
+      };
+    }
     const action = expectBool(compileValue(program, atom.expression, frame));
     return {
       stateFunctions,
-      emit: () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit()),
+      emitUnchanged,
+      emitAction: () => action.emit(),
+      emit: (code = unchanged?.emit()) =>
+        code === undefined ? action.emit() : `!(${code}) && (${action.emit()})`,
     };
   };
   const boundValues = temporalAtoms.map((atom) => getBoundValues(program, atom.scope));
@@ -10519,52 +12742,101 @@ const compileSpec = (
       }
     }
   }
+  const storedTypes = program.variableTypes.map((type) => getStoredType(type, program.plains));
+  const widePools = program.variableTypes.map((type) => getWidePoolIndex(type, program.plains));
+  for (const [index, pool] of widePools.entries()) {
+    const type = resolveType(program.variableTypes[index]);
+    if (pool === undefined || type.kind !== "Set") continue;
+    program.plains.recPoolList[pool].shape = getRuleShapes([type], program.plains)[0];
+  }
   const parameters = program.variableTypes.map((_value, index) => `v${index}`);
   // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
   const getReads = (body: string, names: string[], source: string) => {
-    const used = new Set(body.match(/\b[nv]\d+\b/g));
-    const reads = names.flatMap((name, index) =>
-      used.has(name) ? [`${name} = ${source}[${index}]`] : [],
+    const used = new Set(
+      body.match(/\b[nvV]\d+(?:_\d+)?\b/g)?.map((name) => name.replace("V", "v").split("_")[0]),
     );
+    const reads = names.flatMap((name, index) => {
+      if (!used.has(name)) return [];
+      const read = `${source}[${index}]`;
+      const isAssigned = source === "state";
+      return [
+        `${name} = ${isAssigned ? castPlain(storedTypes[index], read, program.plains) : read}`,
+      ];
+    });
+    if (source === "state") {
+      const wideReads = [...body.matchAll(/\bV(\d+)(?:_(\d+))?\b/g)];
+      for (const [index, pool] of widePools.entries()) {
+        const found = wideReads.filter((match) => Number(match[1]) === index);
+        const filters = new Set<string | undefined>(found.map((match) => match[2]));
+        if (filters.delete(undefined)) reads.push(`V${index} = RP[${pool}].expand(v${index})`);
+        for (const filter of filters) {
+          reads.push(`V${index}_${filter} = RP[${pool}].selectIds(v${index}, ${filter})`);
+        }
+      }
+    }
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
-  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
+  const getReadVariables = (body: string) => {
+    if (/\b(state|parent|J)\b/.test(body)) return undefined;
     const reads = new Set(
-      [...body.matchAll(/\bv(\d+)\b/g)]
+      [...body.matchAll(/\b[vV](\d+)(?:_\d+)?\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
-    const parentCheck = hasParentVar ?? "parent !== undefined";
-    return /\b(state|parent|J)\b/.test(body)
-      ? undefined
-      : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
+    return [...reads];
   };
+  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
+    const reads = getReadVariables(body);
+    const parentCheck = hasParentVar ?? "parent !== undefined";
+    return reads === undefined
+      ? undefined
+      : `${parentCheck}${reads.map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
+  };
+  const getAddedCheck = (body: string, hasParent: string) => {
+    const read = /^\(*[vV](\d+)\.every\(/.exec(body);
+    if (read === null || getUnchanged(body) === undefined) return body;
+    if (body.match(/\b[vV]\d+(?:_\d+)?\b/g)?.length !== 1) return body;
+    const start = read[0].length;
+    if (!/^\)*$/.test(body.slice(findClosing(body, start) + 1))) return body;
+    const index = Number(read[1]);
+    if (!body.includes("V")) {
+      const type = program.variableTypes[index];
+      const shorter = skipSameItems(body, type, `parent[${index}]`, program.plains);
+      return shorter === body ? body : `(${hasParent} ? ${shorter} : ${body})`;
+    }
+    const pool = `RP[${widePools[index]}]`;
+    const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;
+    return body.replace(`V${index}.`, () => `${records}.`);
+  };
+  const predicateReads: (number[] | undefined)[] = [];
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
     const joined = bodies.join(" ");
     const unchanged = getUnchanged(joined);
+    predicateReads.push(getReadVariables(joined));
     if (bodies.length === 1) {
       const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
-      const body = bodies[0];
+      const body = getAddedCheck(bodies[0], "parent !== undefined");
       const unwrapped = unwrapIife(body);
       return unwrapped !== undefined
-        ? `(state, parent) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
-        : `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
+        ? `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(unwrapped)} ${unchanged === undefined ? unwrapped : skipSameRows(unwrapped)} }`
+        : `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(body)} return ${body}; }`;
     }
-    const unpacked = unpack(joined);
     const guard =
       unchanged === undefined
         ? ""
         : `const _hp = parent !== undefined; if (${getUnchanged(joined, "_hp", true)}) return true;`;
+    const checks =
+      unchanged === undefined ? bodies : bodies.map((body) => getAddedCheck(body, "_hp"));
     const body = bodies
-      .map((inner) => {
+      .map((inner, index) => {
         const kept = getUnchanged(inner, unchanged !== undefined ? "_hp" : undefined, true);
-        return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
+        return kept === undefined ? `(${inner})` : `(${kept} || (${checks[index]}))`;
       })
       .join(" && ");
-    return `(state, parent) => { ${unpacked} ${guard} return ${body}; }`;
+    return `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${unpack(`${joined.replaceAll("V", "v")} ${checks.join(" ")}`)} ${guard} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
@@ -10574,10 +12846,10 @@ const compileSpec = (
     readers: new Map(),
     keyWriters: [new Map(), new Map()],
   };
-  const writers = program.variableTypes.map((type, index) => getWriter(codec, type, `v${index}`));
-  const readers = program.variableTypes.map((type) => getReader(codec, type));
+  const writers = storedTypes.map((type, index) => getWriter(codec, type, `v${index}`));
+  const readers = storedTypes.map((type) => getReader(codec, type));
   let isStateSliceUsed = false;
-  const stateWriterCode = program.variableTypes
+  const stateWriterCode = storedTypes
     .map((type, index) => {
       const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
       if (
@@ -10589,7 +12861,7 @@ const compileSpec = (
       isStateSliceUsed = true;
       const from = `X[${index}]`;
       const target = `X[${index + 1}]`;
-      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
+      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W, t + ${RESERVED_BYTES}); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
     })
     .join(" ");
   const getInlineScalar = (type: Type, value: string): string | undefined => {
@@ -10662,10 +12934,26 @@ const compileSpec = (
     }
     return undefined;
   };
+  const getHashKind = (type: Type) => {
+    if (getInlineScalar(type, "") !== undefined) return HashKind.Word;
+    const resolved = resolveType(type);
+    if (
+      resolved.kind === "Rec" &&
+      resolved.shapes.length === 1 &&
+      resolved.shapes[0].length <= 16 &&
+      resolved.shapes[0].every(
+        (field) => getInlineScalar(getFieldType(resolved, field), "") !== undefined,
+      )
+    ) {
+      return HashKind.Fields;
+    }
+    const helper = getDirectHashHelper(resolved);
+    if (helper === "hashIntArray") return HashKind.Integers;
+    if (helper === "hashBoolArray") return HashKind.Booleans;
+    return helper === "hashIntMatrix" ? HashKind.Matrix : HashKind.Bytes;
+  };
   let isHashUsingArena = false;
-  const allInlineScalars = program.variableTypes.map((type, index) =>
-    getInlineScalar(type, `v${index}`),
-  );
+  const allInlineScalars = storedTypes.map((type, index) => getInlineScalar(type, `v${index}`));
   const isAllScalarHash =
     allInlineScalars.length > 0 &&
     allInlineScalars.every((item): item is string => item !== undefined);
@@ -10696,7 +12984,7 @@ const compileSpec = (
             const word = getName(program, "w");
             return `{ const ${word} = ${scalar}; t = Math.imul(${word} ^ ${firstSeed}, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); a = (a + (t ^ (t >>> 16))) | 0; t = Math.imul(${word} ^ ${secondSeed}, 0x27d4eb2d); t = Math.imul(t ^ (t >>> 15), 0x165667b1); b = (b + (t ^ (t >>> 16))) | 0; }`;
           }
-          const resolved = resolveType(program.variableTypes[index]);
+          const resolved = resolveType(storedTypes[index]);
           isStateSliceUsed = true;
           if (
             resolved.kind === "Rec" &&
@@ -10751,7 +13039,9 @@ const compileSpec = (
       : (hasVariableSize(program.variableTypes[index]) ? MAXIMUM_INTEGER : 0) +
         getFixedSize(program.variableTypes[index]);
   const keyOrder = check.view
-    ? [...new Set(getProjectedVariables(program, check.view, new Map()))]
+    ? isViewListed
+      ? [...new Set(getProjectedVariables(program, check.view, new Map()))]
+      : []
     : program.variableTypes
         .map((_value, index) => index)
         .sort((left, right) => getKeyCost(left) - getKeyCost(right));
@@ -10780,9 +13070,15 @@ const compileSpec = (
       `{ const b = n - W.start - m; ${writer} if (c === 0) { c = H.compareBytes(d, W.start + m + b, n, d, W.start + b); if (c > 0) continue images; } }`,
   );
   const smallest = program.variableTypes.map(() => getName(program, "u"));
-  const viewWriters = keyOrder.map((index) =>
-    getWriter(codec, program.variableTypes[index], smallest[index]),
-  );
+  const viewCode = view?.emit();
+  const viewBody =
+    viewCode === undefined ? undefined : `${unpack(viewCode)} emit([${viewCode}], false);`;
+  const represented = `[${smallest.join(", ")}]`;
+  const viewed = getName(program, "w");
+  const viewWriters =
+    view === undefined
+      ? keyOrder.map((index) => getWriter(codec, program.variableTypes[index], smallest[index]))
+      : [`const ${viewed} = getView(${represented}); ${getWriter(codec, view.type, viewed)}`];
   const pending = program.variableTypes.map(() => getName(program, "g"));
   const built = getName(program, "b");
   const imageComparisons = (images.length === 0 ? [] : check.variableOrder).map((index) => {
@@ -10862,11 +13158,16 @@ const compileSpec = (
   const isAllScalarWords =
     program.variableTypes.length > 0 &&
     !isStateSliceUsed &&
-    program.variableTypes.every((type) => isIntLikeType(type) || resolveType(type).kind === "Bool");
+    storedTypes.every((type) => isIntLikeType(type) || resolveType(type).kind === "Bool");
   const scalarWordBytes = program.variableTypes.length * 4;
   const isScalarEmit = isAllScalarWords && program.variableTypes.length <= 8 && !isHashUsingArena;
   program.isScalarEmit = isScalarEmit;
   const scalarParams = program.variableTypes.map((_type, index) => `v${index}`).join(", ");
+  const typedScalarParams = program.variableTypes
+    .map((type, index) =>
+      resolveType(type).kind === "Bool" ? `v${index}/*: boolean*/` : `v${index}/*: int32*/`,
+    )
+    .join(", ");
   const scalarToS0 = program.variableTypes
     .map((_type, index) => `S0[${index}] = v${index};`)
     .join(" ");
@@ -10886,10 +13187,17 @@ const compileSpec = (
   const scalarDecodeExpr = (index: number) =>
     resolveType(program.variableTypes[index]).kind === "Bool"
       ? `(_lw[_i + ${index}] !== 0)`
-      : `_lw[_i + ${index}]`;
+      : `(_lw[_i + ${index}] | 0)`;
   const initCode = init?.();
-  const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
-  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
+  const getChosenStep = (start: number, end: number): string => {
+    if (end - start === 1) return `{ ${next[start]()} }`;
+    const middle = (start + end) >> 1;
+    return `if (C[0] < ${middle}) { ${getChosenStep(start, middle)} } else { ${getChosenStep(middle, end)} }`;
+  };
+  const stepCode = check.isActionChosen
+    ? getChosenStep(0, next.length)
+    : next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const nextCode = dropUnusedRecords(`${getDeclarations(nextFunctions.names)} ${stepCode}`);
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
@@ -10905,10 +13213,35 @@ const compileSpec = (
     }),
     ...stepPositions.map(
       (position) =>
-        `(state, next) => { const results = new Int8Array(${temporalAtoms.length}); ${liveStep}(state, next, results); return results[${position}] === 1; }`,
+        `(state, next) => { const results = new Int8Array(${temporalAtoms.length}).fill(${UNDECIDED}); ${liveStep}(state, next, results); return results[${position}] === 1; }`,
     ),
   ];
-  const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepPositions.map((position, index) => `results[${position}] = (${stepAtoms[index].emit()}) ? 1 : 0;`).join(" ")}`)} }`;
+  const unchangedNames = new Map<string, string>();
+  const stepCodes = stepPositions.map((position, index) => {
+    const atom = stepAtoms[index];
+    const unchanged = atom.emitUnchanged?.();
+    const guard = stepPositions.length > 1 ? `if (results[${position}] > 1) ` : "";
+    const start = `${guard}results[${position}] =`;
+    if (unchanged === undefined) return `${start} (${atom.emit()}) ? 1 : 0;`;
+    const known = unchangedNames.get(unchanged);
+    const name = known ?? getName(program, "u");
+    unchangedNames.set(unchanged, name);
+    return `${known === undefined ? `const ${name} = ${unchanged}; ` : ""}${start} (${atom.emit(name)}) ? 1 : 0;`;
+  });
+  const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepCodes.join(" ")}`)} }`;
+  const emitStepBits = () => {
+    if (stepPositions.length === 0 || stepPositions.length > MAXIMUM_KNOWN_ATOMS) return undefined;
+    const checks = stepAtoms.map((atom, bit) => {
+      const unchanged = atom.emitUnchanged?.();
+      const holds = [
+        `(known & ${1 << bit}) === 0`,
+        ...(atom.emitAction === undefined ? [] : [`(${atom.emitAction()})`]),
+        ...(unchanged === undefined ? [] : [`!(${unchanged})`]),
+      ];
+      return `if (${holds.join(" && ")}) bits |= ${1 << bit};`;
+    });
+    return `(state, next, known) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} let bits = 0; ${checks.join(" ")} return bits;`)} }`;
+  };
   const liveChangeCodes = liveChanges.map(
     (change) => `(state, next) => { ${getStep(`return ${change()};`)} }`,
   );
@@ -10916,16 +13249,54 @@ const compileSpec = (
     (constraint) =>
       `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()};`)} }`,
   );
-  const getActionPropertyCode = (declarations: string, step: string) =>
-    `(state) => { ${unpack(`${declarations} ${step}`)} ${declarations} return (next) => { ${getReads(step, successor, "next")} ${step} }; }`;
-  const actionPropertyCode =
+  const getPropertyChecks = () =>
+    actionProperties
+      .map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`)
+      .join(" && ");
+  const [propertyDeclarations, propertyStep] =
     actionProperties.length === 0
-      ? "undefined"
-      : getActionPropertyCode(
+      ? ["", ""]
+      : [
           getDeclarations(propertyFunctions[0].names),
-          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
-        );
-  const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
+          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${getPropertyChecks()};`,
+        ];
+  const propertySource = `${unpack(`${propertyDeclarations} ${propertyStep}`)} ${propertyDeclarations}`;
+  const propertyCheck = `${getReads(propertyStep, successor, "next")} ${propertyStep}`;
+  const hasActionProperties = actionProperties.length > 0;
+  const actionPropertyCode = hasActionProperties
+    ? `(state) => { ${propertySource} return (next) => { ${propertyCheck} }; }`
+    : "undefined";
+  const nextFunctionsRead = [
+    ...propertyFunctions[1].names,
+    ...actionProperties.flatMap((property) => property.names),
+  ];
+  const nextDefinitions = new Map(nextFunctionsRead.map((item) => [item.name, item]));
+  const isSteady = (code: string, compared: Set<string>): boolean =>
+    [...new Set(code.match(/\b[a-zA-Z]\w*/g))].every((name) => {
+      if (compared.has(name)) return true;
+      if (name === "next" || successor.includes(name)) return false;
+      const definition = nextDefinitions.get(name);
+      return definition === undefined || isSteady(definition.value.emit(), compared);
+    });
+  const isPropertySteady = actionProperties.every((property) => {
+    const compared = property.unchanged
+      .getCompared()
+      .map((code) => /^\(*([a-zA-Z]\w*)(?: \?\?= \1f\(\))?\)*$/.exec(code)?.[1])
+      .filter((name) => name !== undefined);
+    return isSteady(property.action.emit(), new Set(compared));
+  });
+  const getPropertyRule = () => {
+    const unchanged = actionProperties.map((property) => property.unchanged.emit()).join(" && ");
+    const rejection = `if (!(${getPropertyChecks()})) return false;`;
+    const checkOnce = `const isKept = ${unchanged}; if (!isKept || isUnchecked) { ${rejection} if (isKept) isUnchecked = false; }`;
+    const body = `${getDeclarations(nextFunctionsRead)} ${isPropertySteady ? checkOnce : rejection}`;
+    return `let isUnchecked = true; for (let place = 0, listed = successors, next; place < listed.length && ((next = listed[place]), true); place++) { ${getReads(body, successor, "next")} ${body} } return true;`;
+  };
+  const actionPropertyRule = hasActionProperties
+    ? `(state, successors) => { ${propertySource} ${getPropertyRule()} }`
+    : undefined;
+  const keyCode =
+    view !== undefined || (check.view && images.length > 0) ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
   const isFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
@@ -10951,8 +13322,7 @@ const compileSpec = (
       const _growSent = _ctx.growSent;
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _ctx.successors++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
@@ -10963,12 +13333,12 @@ const compileSpec = (
           _sent.hasZero = true;
         } else {
           const _ch = _ctx.coordHashes;
-          if (_ch !== undefined && (a | b) !== 0) {
+          if (_ch !== undefined && a !== 0 && b !== 0) {
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
-            for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
-              const _cl = _ch[_cb];
-              const _chv = _ch[_cb + 1];
+            for (let _cb = (a & _cm) << 1, _step = 2; ; _cb = (_step & 15) === 0 ? (_cb + _step) & _cm2 : (_cb & -16) | ((_cb + 2) & 15), _step = (_step + 2) | 0) {
+              const _cl = _ch[_cb] | 0;
+              const _chv = _ch[_cb + 1] | 0;
               if (_cl === a && _chv === b) return;
               if ((_cl | _chv) === 0) break;
             }
@@ -10977,8 +13347,8 @@ const compileSpec = (
           const _smask = _sent.mask;
           const _smask2 = (_smask << 1) | 1;
           for (let _sb = (a & _smask) << 1; ; _sb = (_sb + 2) & _smask2) {
-            const _sl = _slots[_sb];
-            const _sh = _slots[_sb + 1];
+            const _sl = _slots[_sb] | 0;
+            const _sh = _slots[_sb + 1] | 0;
             if (_sl === a && _sh === b) return;
             if ((_sl | _sh) === 0) {
               _slots[_sb] = a;
@@ -10991,13 +13361,7 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
-                invariantCodes.length === 1
-                  ? `if (!_inv0(state, _ctx.parent)) H.deopt();`
-                  : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) H.deopt();`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _ctx.parent)) H.deopt();`
-              }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${`if (${invariantCodes.map((_code, index) => `!_inv${index}(state, _ctx.parent)`).join(" || ")}) H.deopt();`}`
         }
         ${
           isAllScalarWords
@@ -11028,11 +13392,11 @@ const compileSpec = (
   const workerEmitCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(false)} return _emit; }`;
+      : `(_ctx/*: WorkerEmitContext*/) => {${buildWorkerEmitBody(false)} return _emit; }`;
   const workerNextCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`;
+      : `(_ctx/*: WorkerEmitContext*/) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`;
   const nextMethodCode = isScalarEmit
     ? `(state, _cb) => { ${unpack(nextCode)} const emit = (${scalarParams}, _u) => { ${scalarToS0} _cb(S0, _u); }; ${nextCode} }`
     : `(state, emit) => { ${unpack(nextCode)} ${nextCode} }`;
@@ -11048,8 +13412,7 @@ const compileSpec = (
       let _mask = _table.mask;
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _onNew = (${isScalar ? scalarParams : "state"}, _distinct) => {
+      const _onNew = (${isScalar ? typedScalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
         if (++_stats.distinct > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
@@ -11075,18 +13438,11 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
-                invariantCodes.length === 1
-                  ? `if (!_inv0(state, _cur.state)) _stop(state, _distinct);`
-                  : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _stop(state, _distinct);`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _cur.state)) _stop(state, _distinct);`
-              }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${`if (${invariantCodes.map((_code, index) => `!_inv${index}(state, _cur.state)`).join(" || ")}) _stop(state, _distinct);`}`
         }
       };
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _exp.successors++;
-        _stats.generated++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(hashWriterCode)}
         ${hashInitCode}
@@ -11098,21 +13454,23 @@ const compileSpec = (
           _onNew(${isScalar ? scalarParams : "state"}, _distinct);
           return;
         }
-        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
-          const _storedLow = _hashes[_base];
-          const _storedHigh = _hashes[_base + 1];
+        const _slots = _hashes;
+        const _wrap = _mask2;
+        for (let _base = (a & _mask) << 1, _step = 2; ; _base = (_step & 15) === 0 ? (_base + _step) & _wrap : (_base & -16) | ((_base + 2) & 15), _step = (_step + 2) | 0) {
+          const _storedLow = _slots[_base] | 0;
+          const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
           if ((_storedLow | _storedHigh) === 0) {
             const _distinct = _stats.distinct;
-            _hashes[_base] = a;
-            _hashes[_base + 1] = b;
+            _slots[_base] = a;
+            _slots[_base + 1] = b;
             _onNew(${isScalar ? scalarParams : "state"}, _distinct);
             return;
           }
         }
       };`;
-  const preamble = `let d, n, i, t, W, Y, _ld, _lw, _wld, _wlw, E = new Array(${program.variableTypes.length}), e = 0;
-  const S0 = new Array(${program.variableTypes.length});
+  const preamble = `let d/*: Uint8Array*/, n = 0, i = 0, t, W/*: Arena*/, Y, _ld/*: Uint8Array*/, _lw/*: Int32Array*/, _wld/*: Uint8Array*/, _wlw/*: Int32Array*/, E/*: Plain[]*/ = new Array(${program.variableTypes.length}), e = 0;
+  const S0/*: Plain[]*/ = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
   const N = new Int32Array(${program.variableTypes.length});
@@ -11125,7 +13483,9 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
-  const _invs = [${invariantCodes.join(", ")}];`;
+  ${viewCode === undefined ? "" : `const getView = (state) => { ${unpack(viewCode)} return ${viewCode}; };`}
+  ${invariantCodes.map((invariant, index) => `const _inv${index} = ${invariant};`).join("\n  ")}
+  const _invs = [${invariantCodes.map((_code, index) => `_inv${index}`).join(", ")}];`;
   const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
   return {
@@ -11140,7 +13500,7 @@ const compileSpec = (
     composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
-    encode: (state, arena) => {
+    encode: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
       ${
         isAllScalarWords
@@ -11155,7 +13515,7 @@ const compileSpec = (
       arena.size = n;`
       }
     },
-    hash: (state, arena, hash) => {
+    hash: (state/*: Plain[]*/, arena/*: Arena*/, hash/*: Int32Array*/) => {
       ${unpack(hashWriterCode)}
       ${
         isHashUsingArena
@@ -11168,14 +13528,14 @@ const compileSpec = (
       hash[0] = a;
       hash[1] = b;
     },
-    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(false)} return _emit; }`},
-    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`},
-    decode: (cursor) => {
+    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(false)} return _emit; }`},
+    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { _hashes = _table.hashes; _mask = _table.mask; _mask2 = (_mask << 1) | 1; _capacity = _table.capacity; ${unpack(nextCode)} ${nextCode} }; }`},
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
     },
-    writeKey: (state, arena) => {
+    writeKey: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
@@ -11189,8 +13549,9 @@ const compileSpec = (
     represent: (state) => {
       ${unpack(smallestCode)}
       ${smallestCode}
-      return [${smallest.join(", ")}];
+      return ${view === undefined ? represented : `[getView(${represented})]`};
     },
+    ${viewBody === undefined ? "" : `view: (state, emit) => { ${viewBody} },`}
   };`;
   const isMinimalWorker =
     isFastWorkerEmit &&
@@ -11213,7 +13574,7 @@ const compileSpec = (
     actionConstraints: [],
     createWorkerEmit: ${workerEmitCode},
     createWorkerNext: ${workerNextCode},
-    decode: (cursor) => {
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
@@ -11228,7 +13589,7 @@ const compileSpec = (
     composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
-    encode: (state, arena) => {
+    encode: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
       ${
         isAllScalarWords
@@ -11243,7 +13604,7 @@ const compileSpec = (
       arena.size = n;`
       }
     },
-    hash: (state, arena, hash) => {
+    hash: (state/*: Plain[]*/, arena/*: Arena*/, hash/*: Int32Array*/) => {
       ${unpack(hashWriterCode)}
       ${
         isHashUsingArena
@@ -11258,12 +13619,12 @@ const compileSpec = (
     },
     createWorkerEmit: ${workerEmitCode},
     createWorkerNext: ${workerNextCode},
-    decode: (cursor) => {
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
     },
-    writeKey: (state, arena) => {
+    writeKey: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
@@ -11277,8 +13638,9 @@ const compileSpec = (
     represent: (state) => {
       ${unpack(smallestCode)}
       ${smallestCode}
-      return [${smallest.join(", ")}];
+      return ${view === undefined ? represented : `[getView(${represented})]`};
     },
+    ${viewBody === undefined ? "" : `view: (state, emit) => { ${viewBody} },`}
   };`;
   const atoms = images.map((table) =>
     Int32Array.from(program.plains.values, (value, id) => {
@@ -11298,12 +13660,116 @@ const compileSpec = (
     moved,
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
-  const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
+  const code = {
+    source: dropUnusedRecords(source),
+    inputs: getCodeInputs(program, atoms, preimages),
+  };
+  const unit = runSource<CompiledSpec>(code, program.level, program.plains.recPoolList);
+  const createFastNext = unit.createFastNext;
+  const engine = areRulesUsed(getSpecUnit(code)) ? check.engine : undefined;
+  const isInterpreted = engine !== undefined;
+  const isRuled =
+    createFastNext !== undefined &&
+    isScalarEmit &&
+    isAllScalarHash &&
+    isInterpreted &&
+    !nextCode.includes("G[0]");
+  const plans = new Map<Type, StatePlan>();
+  const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
+  const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
+  const codecPlan: CodecPlan | undefined = isCodecGenerated
+    ? undefined
+    : {
+        areWordsBooleans: isAllScalarWords ? areWordsBooleans : undefined,
+        variables: isAllScalarWords
+          ? []
+          : storedTypes.map((type) => ({
+              plan: getStatePlan(codec, type, plans),
+              hashKind: getHashKind(type),
+            })),
+        isInPlace: isDecodeInPlace,
+      };
+  const isKeyWritten = images.length > 0 || check.view !== undefined;
+  const keyPlans = new Map<Type, KeyPlan>();
+  const planSites = { count: 0 };
+  const keyPlan: StateKeyPlan | undefined =
+    !isInterpreted || !isKeyWritten
+      ? undefined
+      : {
+          variables: view === undefined ? keyOrder : [0],
+          plans: (view === undefined
+            ? keyOrder.map((index) => program.variableTypes[index])
+            : [view.type]
+          ).map((type) => getKeyPlan(codec, isSymmetricKey ? images : [], type, plans, keyPlans)),
+          signatures: isSymmetricKey
+            ? program.variableTypes.map((type) => getSignaturePlan(program, planSites, type))
+            : [],
+          isSymmetric: isSymmetricKey,
+        };
+  const level = new RuleLevel(program.level);
+  const rules: SpecRules = {
+    init: initCode,
+    next: `${unpack(nextCode)} ${nextCode}`,
+    invariants: invariantCodes,
+    invariantReads: predicateReads.slice(0, invariants.length),
+    constraints: constraintCodes,
+    constraintReads: predicateReads.slice(invariants.length),
+    actionConstraints: actionConstraintCodes,
+    actionProperties: actionPropertyRule,
+    liveAtoms: liveAtomCodes,
+    liveStep: liveStepCode,
+    liveStepBits: isInterpreted ? emitStepBits() : undefined,
+    stepPositions,
+    liveChanges: liveChangeCodes,
+    liveChangeReads: temporalAtoms.map((atom) =>
+      atom.kind === "Action" && !program.variableTypes.some(isClashing)
+        ? atom.subscriptVariables
+        : undefined,
+    ),
+    areWordsBooleans,
+    isWordSearch: isRuled,
+    fasterRules: [],
+    shapes: getRuleShapes(storedTypes, program.plains),
+    functions: isInterpreted ? getPlainFunctions(program) : [],
+    operators: program.operators,
+    codec: codecPlan,
+    rows: undefined,
+    key: keyPlan,
+    view:
+      view === undefined || viewBody === undefined
+        ? undefined
+        : { source: viewBody, shapes: getRuleShapes([view.type], program.plains) },
+    image:
+      isInterpreted && images.length > 0
+        ? getStateImagePlan(program, images, check.variableOrder)
+        : undefined,
+  };
+  const spec =
+    engine?.createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level) ?? unit;
+  const rows = program.plains.rows;
+  const packed =
+    rows &&
+    engine?.createPackedSearch(rules, code.inputs, program.plains.recPoolList, spec, level, rows);
   return {
-    ...runSource(code, program.level, program.plains.recPoolList),
+    ...spec,
+    ...(isRuled && {
+      createFastNext,
+      createWordNext: (context: FastEmitContext) =>
+        engine?.createRuleNext(
+          rules,
+          code.inputs,
+          program.plains.recPoolList,
+          unit,
+          level,
+          context,
+        ),
+    }),
     liveBindings,
     code,
     workerSource,
+    rules: isInterpreted ? { ...rules, rows: packed && rows } : undefined,
+    stateBytes: isAllScalarWords ? scalarWordBytes : undefined,
+    ...packed,
   };
 };
 
@@ -11312,7 +13778,7 @@ const getCodeInputs = (
   atoms: Int32Array[],
   preimages: Int32Array[],
 ): CodeInputs => {
-  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
+  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw STR_WIDE;
   const ranks = getRanks(program.plains.values);
   return {
     constants: program.constants,
@@ -11328,18 +13794,178 @@ const getCodeInputs = (
   };
 };
 
+const MINIMUM_RECORD_WORDS = 2;
+const MAXIMUM_RECORD_WORDS = 4;
+
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
+const MAXIMUM_STEP_BITS = 32;
+const MAXIMUM_KNOWN_ATOMS = 30;
+const MAXIMUM_SOURCE_BITS = 16;
+
+const getLivePlan = (
+  solutions: Solution[],
+  atoms: LiveAtom[],
+  bindings: LiveBinding[],
+  sharedAtoms: number[],
+  takers: { position: number; change: number }[][],
+  isTakingSteps: boolean,
+  isStepDecided: boolean,
+  isIndexExact: boolean,
+): LivePlan | undefined => {
+  const successorAtoms = getSuccessorAtoms(solutions);
+  const stateAtoms: number[] = [];
+  const sourceAtoms: number[] = [];
+  const stepAtoms: number[] = [];
+  const takenAtoms: number[] = [];
+  const taken = new Set(isTakingSteps ? takers.flat().map((taker) => taker.position) : []);
+  for (let position = 0; position < atoms.length; position++) {
+    const atom = atoms[position];
+    if (atom.kind === "Action") {
+      if (successorAtoms.has(atom)) return undefined;
+      if (!sharedAtoms.includes(position)) stepAtoms.push(position);
+    } else if (atom.kind === "State" || successorAtoms.has(atom)) {
+      stateAtoms.push(position);
+    } else if (taken.has(position)) {
+      takenAtoms.push(position);
+    } else {
+      sourceAtoms.push(position);
+    }
+  }
+  if (
+    stateAtoms.length > MAXIMUM_STEP_BITS ||
+    stepAtoms.length + sharedAtoms.length > MAXIMUM_STEP_BITS ||
+    sourceAtoms.length > MAXIMUM_SOURCE_BITS ||
+    takenAtoms.length > MAXIMUM_SOURCE_BITS
+  ) {
+    return undefined;
+  }
+  return {
+    isIndexExact,
+    bindings,
+    stateAtoms,
+    sourceAtoms,
+    takenAtoms,
+    stepAtoms,
+    sharedAtoms,
+    takers: isTakingSteps
+      ? takers.map((action) =>
+          action.flatMap((taker) => {
+            const bit = takenAtoms.indexOf(taker.position);
+            return bit === -1 ? [] : [{ bit, change: taker.change }];
+          }),
+        )
+      : [],
+    isStepDecided,
+    isStutterFalse:
+      isStepDecided &&
+      [...stepAtoms, ...sharedAtoms].every((position) => {
+        const atom = atoms[position];
+        return atom.kind === "Action" && atom.subscriptVariables !== undefined;
+      }),
+  };
+};
+
+interface LiveWords {
+  states: Words;
+  /** What holds in the step from the expanded state to each of its successors. */
+  steps: Int32Array;
+  /** What holds in each successor and what tells it from the others, if its index doesn't. */
+  successorStates: Int32Array;
+  identities: Int32Array;
+  successors: Plain[][] | undefined;
+  expanded: number;
+  source: number;
+  /** The index of the first state in each page. */
+  pageFirsts: number[];
+  starts: Words;
+}
+
+const LEAST_LOOKED_UP_STATES = 4;
+
+const keepUnknown = (
+  table: StateTable,
+  hashes: Int32Array,
+  places: Int32Array,
+  count: number,
+): number => {
+  const slots = table.hashes;
+  const mask = table.mask | 0;
+  const wrap = (mask << 1) | 1;
+  let touched = 0;
+  for (let place = 0; place < count; place = (place + 1) | 0) {
+    touched ^= slots[(hashes[place << 1] & mask) << 1];
+  }
+  table.touched = touched;
+  let kept = 0;
+  for (let place = 0; place < count; place = (place + 1) | 0) {
+    const low = hashes[place << 1] | 0;
+    const high = hashes[(place << 1) | 1] | 0;
+    let isKnown = false;
+    if ((low | high) === 0) {
+      isKnown = table.zeroIndex !== -1;
+    } else {
+      for (
+        let base = (low & mask) << 1, step = 2;
+        ;
+        base = getNextSlot(base, step, wrap), step = (step + 2) | 0
+      ) {
+        const storedLow = slots[base] | 0;
+        const storedHigh = slots[base + 1] | 0;
+        isKnown = storedLow === low && storedHigh === high;
+        if (isKnown || (storedLow | storedHigh) === 0) break;
+      }
+    }
+    if (isKnown) continue;
+    hashes[kept << 1] = low;
+    hashes[(kept << 1) | 1] = high;
+    places[kept] = places[place] | 0;
+    kept = (kept + 1) | 0;
+  }
+  return kept;
+};
+
+const touchSlots = (
+  records: Int32Array,
+  count: number,
+  headWords: number,
+  stepWords: number,
+  hashes: Int32Array,
+  mask: number,
+) => {
+  let touched = 0;
+  let record = 0;
+  for (let index = 0; index < count; index++) {
+    const end = (record + headWords + Math.imul(records[record + 3], stepWords)) | 0;
+    for (record = (record + headWords) | 0; record < end; record = (record + stepWords) | 0) {
+      touched ^= hashes[(records[record + 1] & mask) << 1];
+    }
+  }
+  return touched;
+};
+
 const growTable = (table: StateTable) => {
+  const grown = table.memory && growSlots(table.memory, table.mask);
+  if (grown !== undefined) {
+    table.hashes = grown;
+    if (table.sharedHashes !== undefined) table.sharedHashes = grown;
+    table.mask = table.mask * 2 + 1;
+    table.capacity = getTableCapacity(table.mask);
+    return;
+  }
+  const growth = table.mask < SMALL_TABLE_MASK ? 4 : 2;
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
+  const count = (table.mask + 1) * growth;
+  const isReserved = oldIndices === undefined && count >= LEAST_RESERVED_SLOTS;
+  table.memory = isReserved ? reserveSlots(count) : undefined;
+  const reserved = getSharedSlots(table.memory);
   const sharedHashes =
-    table.sharedHashes !== undefined
-      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
-      : undefined;
-  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
-  const indices = oldIndices && new Int32Array(oldIndices.length * 2);
-  const mask = table.mask * 2 + 1;
+    table.sharedHashes &&
+    (reserved ?? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth)));
+  const hashes = sharedHashes ?? reserved ?? new Int32Array(oldHashes.length * growth);
+  const indices = oldIndices && new Int32Array(oldIndices.length * growth);
+  const mask = count - 1;
   const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
@@ -11351,13 +13977,138 @@ const growTable = (table: StateTable) => {
     const high = oldHashes[position + 1];
     if (low === 0 && high === 0) continue;
     let base = (low & mask) << 1;
-    while (hashes[base] !== 0 || hashes[base + 1] !== 0) base = (base + 2) & mask2;
+    for (let step = 2; hashes[base] !== 0 || hashes[base + 1] !== 0; step += 2) {
+      base = getNextSlot(base, step, mask2);
+    }
     hashes[base] = low;
     hashes[base + 1] = high;
     if (oldIndices && indices) indices[base >> 1] = oldIndices[position >> 1];
   }
   if (oldIndices) freeArray(oldIndices);
   freeArray(oldHashes);
+};
+
+const SUMMARY_WORDS = 4;
+
+const findFreeSlot = (
+  hashes: Int32Array,
+  low: number,
+  high: number,
+  first: number,
+  wrap: number,
+): number => {
+  let base = first | 0;
+  for (let step = 2; ; step = (step + 2) | 0) {
+    const storedLow = hashes[base] | 0;
+    const storedHigh = hashes[(base + 1) | 0] | 0;
+    if (storedLow === low && storedHigh === high) return -1;
+    if ((storedLow | storedHigh) === 0) return base;
+    base = getNextSlot(base, step, wrap);
+  }
+};
+
+const countRecords = (records: Int32Array, count: number, stepWords: number): number => {
+  let total = 0;
+  let record = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    const steps = records[(record + 3) | 0] | 0;
+    total = (total + steps) | 0;
+    record = (record + 4 + Math.imul(steps, stepWords)) | 0;
+  }
+  return total;
+};
+
+const reserveWords = (words: Words, count: number) => {
+  while (words.size + count > words.data.length) growWords(words);
+};
+
+const addPageFirst = (pageFirsts: number[], page: number, index: number) => {
+  while (pageFirsts.length <= page) pageFirsts.push(index);
+};
+
+const findStatePage = (pageFirsts: number[], from: number, index: number): number => {
+  let page = from;
+  while (page + 1 < pageFirsts.length && pageFirsts[page + 1] <= index) page++;
+  return page;
+};
+
+const mergeStates = (
+  records: Int32Array,
+  count: number,
+  source: Int32Array,
+  table: StateTable,
+  keys: Arena,
+  starts: Words,
+  pageFirsts: number[],
+  known: number,
+  summaries: Int32Array,
+) => {
+  const total = countRecords(records, count, 3) | 0;
+  reserveWords(starts, total);
+  const startData = starts.data;
+  let limit = (keys.data.length - RESERVED_BYTES) >> 2;
+  let hashes = table.hashes;
+  let mask = table.mask | 0;
+  let wrap = (mask << 1) | 1;
+  let capacity = table.capacity | 0;
+  let target = keys.words;
+  let size = keys.size >> 2;
+  addPageFirst(pageFirsts, keys.pages.length - 1, known);
+  let stored = starts.size | 0;
+  let distinct = known | 0;
+  let record = 0;
+  let position = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    const summary = index << 2;
+    const before = distinct;
+    summaries[(summary + 1) | 0] = records[(record + 2) | 0];
+    summaries[(summary + 2) | 0] = records[record];
+    summaries[(summary + 3) | 0] = records[(record + 1) | 0];
+    const end = (record + 4 + Math.imul(records[(record + 3) | 0], 3)) | 0;
+    for (record = (record + 4) | 0; record < end; record = (record + 3) | 0) {
+      const low = records[(record + 1) | 0] | 0;
+      const high = records[(record + 2) | 0] | 0;
+      const length = records[record] >> 2;
+      const from = position;
+      position = (position + length) | 0;
+      if ((low | high) === 0) {
+        if (table.zeroIndex !== -1) continue;
+        table.zeroIndex = distinct;
+      } else {
+        const base = findFreeSlot(hashes, low, high, (low & mask) << 1, wrap) | 0;
+        if (base === -1) continue;
+        hashes[base] = low;
+        hashes[(base + 1) | 0] = high;
+      }
+      distinct = (distinct + 1) | 0;
+      if (distinct > capacity) {
+        growTable(table);
+        hashes = table.hashes;
+        mask = table.mask | 0;
+        wrap = (mask << 1) | 1;
+        capacity = table.capacity | 0;
+      }
+      if (((size + length) | 0) > limit) {
+        keys.size = size << 2;
+        keys.start = keys.size;
+        addPage(keys, (length << 2) + RESERVED_BYTES);
+        target = keys.words;
+        limit = (keys.data.length - RESERVED_BYTES) >> 2;
+        size = 0;
+        addPageFirst(pageFirsts, keys.pages.length - 1, distinct - 1);
+      }
+      startData[stored] = size << 2;
+      stored = (stored + 1) | 0;
+      for (let word = 0; word < length; word = (word + 1) | 0) {
+        target[(size + word) | 0] = source[(from + word) | 0];
+      }
+      size = (size + length) | 0;
+    }
+    summaries[summary] = (distinct - before) | 0;
+  }
+  keys.size = size << 2;
+  starts.size = stored;
+  return distinct;
 };
 
 const createProgram = (
@@ -11369,6 +14120,8 @@ const createProgram = (
 ): Program => {
   typing.isSparse = plains.isSparse;
   typing.isVaried = plains.isVaried;
+  typing.isMixed = plains.isMixed;
+  typing.isMixWanted = false;
   return {
     environment,
     plains,
@@ -11384,13 +14137,18 @@ const createProgram = (
     names: { count: 0 },
     inlining: [],
     inlineCount: 0,
-    recursions: new Map(),
-    hoisted: new Map(),
+    recursions: { value: new Map(), ways: new Map() },
+    hoisted: { value: new Map(), ways: new Map() },
+    lambdas: new Map(),
+    operators: [],
     ways: new Map(),
+    viewType: undefined,
     isGuessing: plains.isGuessed,
     level: { value: 1 },
     isRunOnce,
     intRanges: new Map(),
+    selections: new Map(),
+    recordIds: new Map(),
     isScalarEmit: false,
   };
 };
@@ -11439,8 +14197,9 @@ const runPasses = <Result>(
     try {
       return runUnsorted(plains);
     } catch (error) {
-      const retry = (flags: Partial<Plains>) =>
-        run({
+      const retry = (flags: Partial<Plains>) => {
+        if (plains.statistics.distinct >= LEAST_DISCARDED_STATES) collectGarbage();
+        return run({
           ...plains,
           ids: new Map(),
           values: [],
@@ -11450,7 +14209,18 @@ const runPasses = <Result>(
           statistics: createSearchCounts(),
           ...flags,
         });
+      };
       if (error === INIT) return retry({});
+      if (error instanceof PackedRowsFound) {
+        const rows = error.rows;
+        const states = error.states;
+        return retry({
+          rows,
+          packedStates: states,
+          packings: plains.packings + 1,
+          isInitCompiled: plains.isInitCompiled,
+        });
+      }
       if (error instanceof NewString) {
         const states = plains.statistics.distinct;
         const discardedStates = plains.discardedStates + states;
@@ -11462,12 +14232,24 @@ const runPasses = <Result>(
         }
       }
       if (error === FN_WIDE && plains.isPackedFnUsed) return retry({ isPackedFnUsed: false });
-      if (error === REC_WIDE && plains.isRecMaskUsed) return retry({ isRecMaskUsed: false });
-      if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
+      if (error === REC_WIDE && plains.isRecMaskUsed) {
+        return retry({ isRecMaskUsed: false, recordWords: MINIMUM_RECORD_WORDS });
+      }
+      if (error === REC_WIDE && plains.recordWords > 0) {
+        const words = 2 * plains.recordWords;
+        return retry({ recordWords: words > MAXIMUM_RECORD_WORDS ? 0 : words });
+      }
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
+      const isStringWide = error === STR_WIDE || error === WIDE;
+      if (isStringWide && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
-      if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
-      if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
+      if (error === UNSUPPORTED) {
+        const isMixWanted = plains.isMixWanted || typing.isMixWanted;
+        if (!plains.isTupled && !plains.isMixed) return retry({ isTupled: true, isMixWanted });
+        if (plains.isTupled && !plains.isVaried) return retry({ isVaried: true, isMixWanted });
+        if (!plains.isMixed && isMixWanted) return retry({ isVaried: false, isMixed: true });
+        if (plains.isTupled && plains.isMixed) return retry({ isTupled: false, isVaried: false });
+      }
       if (error === UNKNOWN && !plains.isGuessed) return retry({ isGuessed: true });
       throw error;
     }
@@ -11482,14 +14264,20 @@ const runPasses = <Result>(
       isMaskUsed: true,
       isStrMaskUsed: true,
       isRecMaskUsed: true,
+      recordWords: 0,
       isPackedFnUsed: true,
       recPools: new Map(),
       recPoolList: [],
       isSparse: false,
       isTupled: false,
       isVaried: false,
+      isMixed: false,
+      isMixWanted: false,
       isGuessed: false,
       isInitCompiled: true,
+      rows: undefined,
+      packedStates: [],
+      packings: 0,
     });
   } catch (error) {
     if (
@@ -11510,21 +14298,29 @@ const runPasses = <Result>(
   }
 };
 
+const getLazyFunctions = (environment: Environment) =>
+  environment.startupValues.flatMap((value) =>
+    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
+  );
+
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
-  const lazyFunctions = environment.startupValues.flatMap((value) =>
-    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
-  );
-  const workers =
-    check.workers > 1 && check.liveness === undefined
-      ? createTypedWorkers(check.workers)
-      : undefined;
+  const lazyFunctions = getLazyFunctions(environment);
+  const threads =
+    check.workers === 1 || check.liveness ? getLiveHelperThreads(check.workers) : check.workers;
+  const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
       search(environment, check, plains, workers, lazyFunctions),
     );
+    if (workers !== undefined && result !== undefined && !(result instanceof TlaError)) {
+      const isFailed = result.deadlock ?? result.violation ?? result.lasso;
+      if (check.isFingerprintDistanceTaken && isFailed === undefined) {
+        result.fingerprintDistance = result.findFingerprintDistance(workers);
+      }
+    }
     if (result !== undefined) return result;
   } finally {
     workers?.stop();
@@ -11532,6 +14328,551 @@ export const runTypedSearch = (
   // The interpreter searches again from the start, where TLC hasn't enumerated a lazy function yet.
   for (const value of lazyFunctions) value.enumerated = undefined;
   return undefined;
+};
+
+const isKeptOrder = (left: Value[], right: Value[]) =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+
+/** Whether evaluating an expression leaves a value as it prints, since TLC sorts a set or a function in place when it reads one. */
+const isPrintedSorted = (value: Value): boolean => {
+  if (typeof value !== "object") return true;
+  switch (value.kind) {
+    case "ModelValue":
+    case "Interval":
+    case "InfiniteSet":
+      return true;
+    case "Set":
+      return isPrintedSet(value) && value.elements.every(isPrintedSorted);
+    case "Function":
+      return (
+        isPrintedFunction(value) &&
+        value.domain.every(isPrintedSorted) &&
+        value.range.every(isPrintedSorted)
+      );
+    default:
+      return false;
+  }
+};
+
+const isPrintedSet = (value: SetValue) =>
+  value.writtenElements === undefined ||
+  isNormalizedSet(value) ||
+  isKeptOrder(value.writtenElements, value.elements);
+
+const isPrintedFunction = (value: FunctionValue) =>
+  (value.flags & (VALUE_UNSORTED | VALUE_LAZY_RANGE)) === 0 &&
+  (value.writtenKeys === undefined || isKeptOrder(value.writtenKeys, value.domain));
+
+type PlainEncoder = (value: Value) => Plain;
+
+const getKnownAtom = (plains: Plains, value: string | ModelValue) => {
+  const atom = plains.ids.get(value);
+  if (atom === undefined) throw UNSUPPORTED;
+  return atom;
+};
+
+const getPrintedElements = (value: Value) => {
+  if (typeof value !== "object") throw UNSUPPORTED;
+  if (value.kind === "Interval") return getElements(value);
+  if (value.kind !== "Set" || !isPrintedSet(value)) throw UNSUPPORTED;
+  return value.elements;
+};
+
+const getPrintedFunction = (value: Value) => {
+  if (typeof value !== "object" || value.kind !== "Function" || !isPrintedFunction(value)) {
+    throw UNSUPPORTED;
+  }
+  return value;
+};
+
+const encodeItems = (items: Value[], encode: PlainEncoder) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const encoded = new Array<Plain>(items.length);
+  for (let index = 0; index < items.length; index++) encoded[index] = encode(items[index]);
+  return encoded;
+};
+
+const encodeBits = (items: Value[], encode: PlainEncoder) => {
+  let mask = 0;
+  for (let index = 0; index < items.length; index++) {
+    mask |= HELPERS.bit(Number(encode(items[index])));
+  }
+  return mask;
+};
+
+/** Reads the interpreter's values as a compiled type holds them, or throws for a value that doesn't fit or that TLC would sort. Unlike toPlain, it changes neither the type nor the value. */
+const getPlainEncoder = (
+  type: Type,
+  plains: Plains,
+  encoders: Map<Type, PlainEncoder>,
+): PlainEncoder => {
+  const resolved = resolveType(type);
+  const known = encoders.get(resolved);
+  if (known) return known;
+  switch (resolved.kind) {
+    case "Bool":
+      return (value) => {
+        if (typeof value !== "boolean") throw UNSUPPORTED;
+        return value;
+      };
+    case "Int":
+      return (value) => {
+        if (typeof value !== "number") throw UNSUPPORTED;
+        return value;
+      };
+    case "Opt":
+      return (value) => {
+        if (typeof value === "boolean") return value;
+        if (typeof value !== "object" || value.kind !== "ModelValue") throw UNSUPPORTED;
+        if (value.type !== undefined) throw UNSUPPORTED;
+        return getKnownAtom(plains, value);
+      };
+    case "Str":
+      return (value) => {
+        if (typeof value === "string") {
+          if (!resolved.hasString) throw UNSUPPORTED;
+          return getKnownAtom(plains, value);
+        }
+        if (typeof value !== "object" || value.kind !== "ModelValue") throw UNSUPPORTED;
+        if (value.type !== undefined && !resolved.modelValueTypes.has(value.type)) {
+          throw UNSUPPORTED;
+        }
+        return getKnownAtom(plains, value);
+      };
+    case "Mix":
+      return (value) => {
+        if (typeof value === "number") return value;
+        if (typeof value === "string") {
+          if (!resolved.hasString) throw UNSUPPORTED;
+          return ATOM_BASE + getKnownAtom(plains, value);
+        }
+        if (typeof value !== "object" || value.kind !== "ModelValue") throw UNSUPPORTED;
+        if (value.type !== undefined) throw UNSUPPORTED;
+        return ATOM_BASE + getKnownAtom(plains, value);
+      };
+    case "Set": {
+      const encodeElement = getPlainEncoder(resolved.element, plains, encoders);
+      if (!isMask(resolved, plains)) {
+        return (value) => encodeItems(getPrintedElements(value), encodeElement);
+      }
+      if (!isRecMask(resolved, plains)) {
+        return (value) => encodeBits(getPrintedElements(value), encodeElement);
+      }
+      const pool = getRecPool(resolved, plains);
+      return (value) => {
+        const elements = getPrintedElements(value);
+        let mask = 0;
+        for (let index = 0; index < elements.length; index++) {
+          const record = encodeElement(elements[index]);
+          if (!Array.isArray(record)) throw UNSUPPORTED;
+          mask |= pool.bit(record);
+        }
+        return mask;
+      };
+    }
+    case "Map": {
+      const encodeKey = getPlainEncoder(resolved.keys.element, plains, encoders);
+      const encodeValue = getPlainEncoder(resolved.values.element, plains, encoders);
+      const encodeKeys = isMapKeyMask(resolved.keys, plains) ? encodeBits : encodeItems;
+      return (value) => {
+        const finite = getPrintedFunction(value);
+        return [encodeKeys(finite.domain, encodeKey), encodeItems(finite.range, encodeValue)];
+      };
+    }
+    case "Seq": {
+      const encodeElement = getPlainEncoder(resolved.element, plains, encoders);
+      return (value) => {
+        const finite = getPrintedFunction(value);
+        if (!isSequenceKeys(finite.domain)) throw UNSUPPORTED;
+        return encodeItems(finite.range, encodeElement);
+      };
+    }
+    case "Fn": {
+      const encodeRange = getPlainEncoder(resolved.range, plains, encoders);
+      const pack = getFnPack(resolved, plains);
+      const domain = resolved.domain;
+      return (value) => {
+        const finite = getPrintedFunction(value);
+        if (!isSameDomain(finite.domain, domain) || !finite.domain.every(isPrintedSorted)) {
+          throw UNSUPPORTED;
+        }
+        const range = finite.range;
+        if (pack === undefined) return encodeItems(range, encodeRange);
+        let packed = 0;
+        for (let index = 0; index < range.length; index++) {
+          const scalar = Number(encodeRange(range[index]));
+          if (scalar < 0 || scalar > pack.mask) throw FN_WIDE;
+          packed |= scalar << (index * pack.bits);
+        }
+        return packed;
+      };
+    }
+    case "Tup": {
+      const itemEncoders = resolved.elements.map((element) =>
+        getPlainEncoder(element, plains, encoders),
+      );
+      return (value) => {
+        if (typeof value === "object" && value.kind === "ModelValue") {
+          if (!resolved.isNullable || value.type !== undefined) throw UNSUPPORTED;
+          return getKnownAtom(plains, value);
+        }
+        const finite = getPrintedFunction(value);
+        const range = finite.range;
+        if (
+          finite.functionClass !== "tuple" ||
+          range.length < resolved.minimum ||
+          range.length > itemEncoders.length
+        ) {
+          throw UNSUPPORTED;
+        }
+        return range.map((item, index) => itemEncoders[index](item));
+      };
+    }
+    case "Rec": {
+      const shapes: { tag: number; names: string[]; encoders: PlainEncoder[] }[] = [];
+      const nullTag = getShapeIndex(resolved, [NULL_FIELD]);
+      const isTagged = resolved.shapes.length > 1;
+      const encode: PlainEncoder = (value) => {
+        if (typeof value === "object" && value.kind === "ModelValue") {
+          if (nullTag === -1 || value.type !== undefined) throw UNSUPPORTED;
+          const atom = getKnownAtom(plains, value);
+          return isTagged ? [nullTag, atom] : [atom];
+        }
+        const finite = getPrintedFunction(value);
+        const domain = finite.domain;
+        for (const shape of shapes) {
+          if (shape.names.length !== domain.length) continue;
+          const fields: Plain[] = isTagged ? [shape.tag] : [];
+          for (let index = 0; index < domain.length; index++) {
+            const position = domain.indexOf(shape.names[index]);
+            if (position === -1) break;
+            fields.push(shape.encoders[index](finite.range[position]));
+          }
+          if (fields.length === domain.length + (isTagged ? 1 : 0)) return fields;
+        }
+        throw UNSUPPORTED;
+      };
+      encoders.set(resolved, encode);
+      for (let tag = 0; tag < resolved.shapes.length; tag++) {
+        if (tag === nullTag) continue;
+        const names = resolved.shapes[tag];
+        shapes.push({
+          tag,
+          names,
+          encoders: names.map((name) =>
+            getPlainEncoder(getFieldType(resolved, name), plains, encoders),
+          ),
+        });
+      }
+      return encode;
+    }
+    default:
+      throw UNSUPPORTED;
+  }
+};
+
+const getLastName = (name: string) => name.slice(name.lastIndexOf("!") + 1);
+
+/** Whether the definitions only ever apply a function, which leaves it as TLC first evaluated it. */
+const isOnlyApplied = (
+  definition: Definition,
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+) => {
+  const name = getLastName(definition.name);
+  const isRead = (node: Expression): boolean => {
+    if (node.kind === "FunctionApplication" && node.function.kind === "Identifier") {
+      return node.args.some(isRead);
+    }
+    const read = getReferencedName(node);
+    if (read !== undefined) {
+      const target = environment.substitutions.get(read) ?? read;
+      if (getLastName(read) === name || getLastName(target) === name) return true;
+    }
+    return someChild(node, isRead);
+  };
+  for (const reader of reached) if (isRead(reader.body)) return false;
+  return true;
+};
+
+/** Whether TLC's evaluation leaves every constant that a simulation can print as it is. */
+const areReachedSorted = (environment: Environment, reached: ReadonlySet<Definition>) => {
+  const isShownSorted = (definition: Definition) => {
+    const value =
+      environment.bodyValues.get(definition.body) ?? getStartupValue(definition, environment);
+    return (
+      value === undefined ||
+      isPrintedSorted(value) ||
+      (typeof value === "object" &&
+        value.kind === "LazyFunction" &&
+        value.enumerated === undefined &&
+        isOnlyApplied(definition, environment, reached))
+    );
+  };
+  return (
+    [...environment.constants.values()].every(isPrintedSorted) && [...reached].every(isShownSorted)
+  );
+};
+
+const createStepProgram = (environment: Environment, plains: Plains, states: Value[][]) => {
+  const program = createProgram(
+    environment,
+    plains,
+    environment.variables.map(createVar),
+    Array.from(
+      { length: environment.variableIndex.size - environment.variables.length },
+      createVar,
+    ),
+  );
+  for (const state of states) {
+    for (let index = 0; index < state.length; index++) {
+      unifyValue(program.variableTypes[index], state[index], plains);
+    }
+  }
+  return program;
+};
+
+export type HoldsStep = (state: Value[], next: Value[]) => boolean;
+
+export type StepExpressions = Pick<TypedCheck, "invariants" | "actionProperties">;
+
+/** Compiles the invariants and the action properties for a search that expands states in the interpreter. The result is true only if they all hold in a step and TLC's evaluation would change nothing it prints. */
+export const compileStepChecks = (
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+  checks: StepExpressions,
+  steps: Value[][][],
+  engine: RuleEngine | undefined,
+): HoldsStep | undefined => {
+  if (!areReachedSorted(environment, reached)) return undefined;
+  const never = createIdentifier("FALSE");
+  return runPasses(environment, (plains) => {
+    if (plains.isInitCompiled) throw INIT;
+    if (plains.recordWords > 0) throw REC_WIDE;
+    const program = createStepProgram(environment, plains, steps.flat());
+    const compiled = compileSpec(
+      program,
+      {
+        invariants: checks.invariants,
+        actionProperties: checks.actionProperties,
+        constraints: [],
+        actionConstraints: [],
+        holdsInitialPredicates: undefined,
+        acceptsInitialState: () => true,
+        init: never,
+        initPredicates: new Map(),
+        next: never,
+        scope: undefined,
+        isDeadlockChecked: false,
+        isFingerprintDistanceTaken: false,
+        symmetry: undefined,
+        view: undefined,
+        variableOrder: environment.variables.map((_name, index) => index),
+        liveness: undefined,
+        actions: undefined,
+        livenessCheck: "off",
+        workers: 1,
+        engine,
+        captureInitialOutput: () => {},
+        reportInitialStates: () => {},
+        reportProgress: undefined,
+      },
+      [],
+      [],
+      undefined,
+    );
+    const encoders = new Map<Type, PlainEncoder>();
+    const variableEncoders = program.variableTypes.map((type) =>
+      getPlainEncoder(type, plains, encoders),
+    );
+    const encodeState = (state: Value[]) =>
+      variableEncoders.map((encode, index) => encode(state[index]));
+    let source: Value[] | undefined;
+    let plainSource: Plain[] = [];
+    const holds: HoldsStep = (state, next) => {
+      if (state !== source) {
+        source = undefined;
+        plainSource = encodeState(state);
+        source = state;
+      }
+      const plainNext = encodeState(next);
+      for (let index = 0; index < compiled.invariants.length; index++) {
+        if (!compiled.invariants[index](plainNext)) return false;
+      }
+      return compiled.actionProperties?.(plainSource)(plainNext) !== false;
+    };
+    for (const step of steps) holds(step[0], step[1]);
+    return holds;
+  });
+};
+
+export type SteppedCheck = Omit<
+  TypedCheck,
+  | "isActionChosen"
+  | "isDeadlockChecked"
+  | "isFingerprintDistanceTaken"
+  | "livenessCheck"
+  | "workers"
+  | "engine"
+  | "captureInitialOutput"
+  | "reportInitialStates"
+  | "reportProgress"
+>;
+
+/** Takes the steps of a behavior, which a simulation picks one by one. Every method may throw where only the interpreter can go on. */
+export interface CompiledSteps {
+  start: (initial: number) => void;
+  /** Finds the successors of the current state by an action. The result is false if one breaks a property. */
+  expand: (action: number, level: number) => boolean;
+  /** The states that the last call of `expand` generated, and those of them in the model. */
+  counts: { generated: number; kept: number };
+  take: (position: number) => void;
+  readState: () => Value[];
+  /** Absent if the interpreter checks the temporal properties. */
+  trace?: {
+    /** Adds the current state, unless it repeats the last one, and returns whether it did. */
+    addState: () => boolean;
+    getLength: () => number;
+    /** Whether the states since `start` break a temporal property. */
+    hasLasso: () => boolean;
+  };
+}
+
+/** Compiles the steps of a simulation, or returns undefined if TLC's evaluation could change what it prints. */
+export const compileSteps = (
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+  checks: SteppedCheck,
+  initialStates: Value[][],
+  tryBehaviors: (steps: CompiledSteps) => void,
+  engine: RuleEngine | undefined,
+): CompiledSteps | undefined => {
+  if (!areReachedSorted(environment, reached) || environment.variables.length === 0) {
+    return undefined;
+  }
+  const lazyFunctions = getLazyFunctions(environment);
+  const compiledSteps = runPasses(environment, (plains) => {
+    if (plains.isInitCompiled) throw INIT;
+    if (plains.recordWords > 0) throw REC_WIDE;
+    const program = createStepProgram(environment, plains, initialStates);
+    const solutions = checks.liveness ?? [];
+    const atoms = getLiveAtoms(solutions);
+    const compiled = compileSpec(
+      program,
+      {
+        ...checks,
+        symmetry: undefined,
+        view: solutions.length === 0 ? undefined : checks.view,
+        isActionChosen: true,
+        isDeadlockChecked: false,
+        isFingerprintDistanceTaken: false,
+        livenessCheck: "off",
+        workers: 1,
+        engine,
+        captureInitialOutput: () => {},
+        reportInitialStates: () => {},
+        reportProgress: undefined,
+      },
+      atoms,
+      [],
+      checks.actions,
+    );
+    const encoders = new Map<Type, PlainEncoder>();
+    const variableEncoders = program.variableTypes.map((type) =>
+      getPlainEncoder(type, plains, encoders),
+    );
+    const plainInitials = initialStates.map((state) =>
+      variableEncoders.map((encode, index) => encode(state[index])),
+    );
+    const readers = program.variableTypes.map((type) => createValueReader(type, plains));
+    const width = readers.length;
+    const counts = { generated: 0, kept: 0 };
+    const kept: Plain[][] = [];
+    let current: Plain[] = [];
+    let holdsProperties: ((next: Plain[]) => boolean) | undefined;
+    let isHeld = true;
+    const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
+      if (!isHeld) return;
+      counts.generated++;
+      const state = isUnchanged ? current : successor;
+      if (
+        !holdsInvariants(compiled, state, current) ||
+        (holdsProperties !== undefined && !holdsProperties(state))
+      ) {
+        isHeld = false;
+        return;
+      }
+      if (!isInModel(compiled, state, current)) return;
+      const target = (kept[counts.kept++] ??= []);
+      for (let index = 0; index < width; index++) target[index] = state[index];
+    };
+    const positions = new Map(atoms.map((atom, position) => [atom, position]));
+    const holdsAtom = (atom: LiveAtom, state: Plain[], next: Plain[]) => {
+      const position = positions.get(atom);
+      if (position === undefined) throw DEOPT;
+      const binding = compiled.liveBindings[position];
+      return compiled.liveAtoms[binding.template](state, next, binding.bound);
+    };
+    const liveAtoms: LiveAtoms<Plain[]> = {
+      holdsState: (atom, state) => holdsAtom(atom, state, state),
+      holdsAction: holdsAtom,
+    };
+    const trace: Plain[][] = [];
+    const arena = createArena();
+    const hash = new Int32Array(2);
+    const getHash = (state: Plain[]) => {
+      hashState(compiled, checks.view === undefined, state, arena, hash);
+      return (BigInt(hash[0]) << 32n) | BigInt.asUintN(32, BigInt(hash[1]));
+    };
+    const steps: CompiledSteps = {
+      start: (initial) => {
+        current = plainInitials[initial].slice();
+        trace.length = 0;
+      },
+      expand: (action, level) => {
+        counts.generated = 0;
+        counts.kept = 0;
+        isHeld = true;
+        program.level.value = level + 1;
+        compiled.taken[0] = action;
+        const runtime = environment.runtime;
+        const warn = runtime.warn;
+        runtime.warn = HELPERS.deopt;
+        try {
+          holdsProperties = compiled.actionProperties?.(current);
+          compiled.next(current, onSuccessor);
+        } finally {
+          runtime.warn = warn;
+        }
+        return isHeld;
+      },
+      counts,
+      take: (position) => {
+        const taken = kept[position];
+        kept[position] = current;
+        current = taken;
+      },
+      readState: () => readers.map((read, index) => read(current[index])),
+      ...(solutions.length > 0 && {
+        trace: {
+          addState: () => {
+            if (trace.length > 0 && isSame(trace[trace.length - 1], current)) return false;
+            trace.push(current.slice());
+            return true;
+          },
+          getLength: () => trace.length,
+          hasLasso: () =>
+            findTraceLasso(trace, getHash, isSame, solutions, liveAtoms, true, undefined) !==
+            undefined,
+        },
+      }),
+    };
+    tryBehaviors(steps);
+    return steps;
+  });
+  // The interpreter goes on where TLC hasn't enumerated a lazy function yet.
+  for (const value of lazyFunctions) value.enumerated = undefined;
+  return compiledSteps;
 };
 
 const isCompiledConstant = (environment: Environment, expression: Expression) =>
@@ -11544,7 +14885,7 @@ const isCompiledConstant = (environment: Environment, expression: Expression) =>
 const compileConstantExpression = (program: Program, expression: Expression) =>
   compileValue(program, expression, { scope: new Map(), primed: [], variables: [], isNext: false });
 
-const runConstant = (program: Program, compiled: Compiled) => {
+const runConstant = (program: Program, compiled: Compiled, engine?: RuleEngine) => {
   const body = compiled.emit();
   const source = `let d, n, i, t, W, Y, E = [], e = 0;
   const U = new Int32Array(2);
@@ -11553,18 +14894,31 @@ const runConstant = (program: Program, compiled: Compiled) => {
   const V = new Int32Array(R.length);
   ${program.comparers.functions.join("\n")}
   return ${body};`;
-  return runSource<Plain>(
-    { source, inputs: getCodeInputs(program, [], []) },
-    program.level,
-    program.plains.recPoolList,
-  );
+  const code = { source, inputs: getCodeInputs(program, [], []) };
+  const recPools = program.plains.recPoolList;
+  const holds =
+    engine !== undefined && areRulesUsed(getSpecUnit(code))
+      ? engine.evaluateRule(
+          `return ${body};`,
+          { functions: getPlainFunctions(program), operators: program.operators },
+          code.inputs,
+          recPools,
+          new RuleLevel(program.level),
+        )
+      : undefined;
+  return holds ?? runSource<Plain>(code, program.level, recPools);
 };
 
-export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
+export const holdsTypedAssumption = (
+  environment: Environment,
+  expression: Expression,
+  engine: RuleEngine | undefined,
+): boolean =>
   isCompiledConstant(environment, expression) &&
   runPasses(environment, (plains): unknown => {
     const program = createProgram(environment, plains, [], [], true);
-    return runConstant(program, expectBool(compileConstantExpression(program, expression)));
+    const compiled = expectBool(compileConstantExpression(program, expression));
+    return runConstant(program, compiled, engine);
   }) === true;
 
 export const enumerateTypedFilter = (
@@ -11580,21 +14934,49 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = 2048;
-const WORKER_HANDOFF_CHUNK = 512;
+type ChunkExpander = ReturnType<typeof createChunkExpander>;
+
+const CHUNK_STATES = 512;
+const WORKER_HANDOFF_CHUNK = 128;
+const MINIMUM_MERGING_WORKERS = 4;
 const MAXIMUM_PENDING_CHUNKS = 4;
+const NEAR_GROWTH_STATES = 8 * CHUNK_STATES;
+const GROWTH_STATE_MS = 8e-5;
+const MAXIMUM_GROWTH_CHUNKS = 64;
+const SECOND_THREAD_HANDOFF = 512;
+const LEAST_MS_BEFORE_THREADS = isBun ? 300 : 0;
+const SECOND_THREAD_PENDING_CHUNKS = 2;
+const SECOND_THREAD_HANDOFF_MS = 20;
+const SHARED_ROWS_HANDOFF = 1 << 15;
+const SHARED_ROW_MS = 2e-3;
+const LONG_SEARCH_MS = 30;
+const LONG_SEARCH_HANDOFF = 256;
+const LIVE_HANDOFF_MS = 5;
+const SECOND_THREAD_CHUNK_MS = 8;
+const GROWTH_STEPS = 2;
+const MINIMUM_PREPARED_WORKERS = 3;
+const MINIMUM_CHUNK_STATES = 8;
+const MINIMUM_CHUNK_MS = 0.1;
+const WAITING_CHUNK_MS = 1;
+const WAITING_EXPANDER_MS = 40;
+const MINIMUM_OWN_SHARE = 0.05;
+const MAXIMUM_OWN_SHARE = 8;
+const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
+const LEAST_DISCARDED_STATES = 1 << 10;
 
 const search = (
   environment: Environment,
   check: TypedCheck,
   plains: Plains,
-  workers: TypedWorkers | undefined,
+  startedWorkers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
 ): TypedResult | TlaError => {
   if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
-  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
+  const isKeyMade = (check.symmetry?.length ?? 0) > 0 || check.view !== undefined;
+  if (isKeyMade && plains.recordWords > 0) throw REC_WIDE;
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw STR_WIDE;
   // TLC's permute can swap a model value for one of another type, whose comparisons with the state's other values throw.
   for (const images of check.symmetry ?? []) {
     for (const [name, image] of images) {
@@ -11619,23 +15001,26 @@ const search = (
     const isInterpreterStart = lazyFunctions.every((value) => value.enumerated === undefined);
     let isStateVisited = false;
     try {
-      forEachInitialState(
-        check.init,
-        environment,
-        (state) => {
-          isStateVisited = true;
-          if (!check.acceptsInitialState(state)) throw DEOPT;
-          pushWord(initialStarts, initialBytes.size);
-          for (let index = 0; index < state.length; index++) {
-            const value = state[index];
+      check.captureInitialOutput((markState) =>
+        forEachInitialState(
+          check.init,
+          environment,
+          (state) => {
+            isStateVisited = true;
+            markState();
+            if (!check.acceptsInitialState(state)) throw DEOPT;
+            pushWord(initialStarts, initialBytes.size);
+            for (let index = 0; index < state.length; index++) {
+              const value = state[index];
 
-            unifyValue(program.variableTypes[index], value, program.plains);
-            writeValue(initialBytes, value, program.plains);
-          }
-          return false;
-        },
-        check.scope,
-        check.initPredicates,
+              unifyValue(program.variableTypes[index], value, program.plains);
+              writeValue(initialBytes, value, program.plains);
+            }
+            return false;
+          },
+          check.scope,
+          check.initPredicates,
+        ),
       );
     } catch (error) {
       if (
@@ -11677,6 +15062,7 @@ const search = (
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
       position: taker.position,
+      change: atoms.indexOf(taker.atom),
       changes: compiled.liveChanges[atoms.indexOf(taker.atom)],
     })),
   );
@@ -11690,7 +15076,11 @@ const search = (
     // eslint-disable-next-line unicorn/no-new-array
     const state = new Array<Plain>(variableReaders.length);
     for (let variable = 0; variable < state.length; variable++) {
-      state[variable] = variableReaders[variable](cursor);
+      state[variable] = packRecords(
+        program.variableTypes[variable],
+        program.plains,
+        variableReaders[variable](cursor),
+      );
     }
     return state;
   };
@@ -11702,10 +15092,47 @@ const search = (
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
-  const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
+  const noFingerprints: Int32Array = new Int32Array(0);
+  const fingerprints = { pages: new Array<Int32Array>(), current: noFingerprints, size: 0 };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
+  const isRepresented = isImaged || program.viewType !== undefined;
+  const projection =
+    check.view !== undefined && program.viewType === undefined
+      ? getProjection(program, check.view, new Map())
+      : undefined;
+  const isIndexExact =
+    isEncoded ||
+    (!isImaged &&
+      projection !== undefined &&
+      new Set(getVariables(projection)).size === program.variableTypes.length);
+  const isMainExpanding =
+    check.workers === 1 ||
+    check.liveness !== undefined ||
+    (compiled.rules !== undefined &&
+      getHelperThreads() > 0 &&
+      check.workers < MINIMUM_MERGING_WORKERS);
+  const livePlan =
+    check.liveness && startedWorkers
+      ? getLivePlan(
+          check.liveness,
+          atoms,
+          compiled.liveBindings,
+          stepPositions,
+          stepTakers.map((action) =>
+            action.map((taker) => ({ position: taker.position, change: taker.change })),
+          ),
+          isTakingSteps,
+          // TLC evaluates an action again on its own step, and fails to compare values of other types.
+          !program.variableTypes.some(isClashing),
+          isIndexExact,
+        )
+      : undefined;
+  const workers =
+    (isMainExpanding && compiled.rules === undefined) || (check.liveness && livePlan === undefined)
+      ? undefined
+      : startedWorkers;
   const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
   const initialSharedHashes = isSharedHashes
     ? new Int32Array(new SharedArrayBuffer((INITIAL_TABLE_MASK + 1) * 8))
@@ -11717,11 +15144,14 @@ const search = (
     mask: INITIAL_TABLE_MASK,
     capacity: getTableCapacity(INITIAL_TABLE_MASK),
     zeroIndex: -1,
+    touched: 0,
+    memory: undefined,
   };
   const keyHash = new Int32Array(2);
   const statistics = plains.statistics;
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
+  let isStutterHeld = false;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
   const stopOnViolation = (state: Plain[], distinct: number): never => {
     violations.push({
@@ -11743,17 +15173,21 @@ const search = (
     }
     const hashes = table.hashes;
     const mask = table.mask;
-    for (let slot = low & mask; ; slot = (slot + 1) & mask) {
-      const base = slot << 1;
+    const wrap = (mask << 1) | 1;
+    for (
+      let base = (low & mask) << 1, step = 2;
+      ;
+      base = getNextSlot(base, step, wrap), step = (step + 2) | 0
+    ) {
       const storedLow = hashes[base];
       if (storedLow === low && hashes[base + 1] === high) {
-        return table.indices ? table.indices[slot] : 0;
+        return table.indices ? table.indices[base >> 1] : 0;
       }
       if (storedLow === 0 && hashes[base + 1] === 0) {
         if (!isAdded) return -1;
         hashes[base] = low;
         hashes[base + 1] = high;
-        if (table.indices) table.indices[slot] = statistics.distinct;
+        if (table.indices) table.indices[base >> 1] = statistics.distinct;
         if (++statistics.distinct > table.capacity) growTable(table);
         return -1;
       }
@@ -11761,14 +15195,22 @@ const search = (
   };
   // TLC fingerprints the view of a state in place of the state.
   const stateFingerprinter = createStateFingerprinter(
-    program.variableTypes,
-    check.view ? [getProjection(program, check.view, new Map())] : check.variableOrder,
+    program.viewType === undefined ? program.variableTypes : [program.viewType],
+    program.viewType !== undefined
+      ? [0]
+      : projection === undefined
+        ? check.variableOrder
+        : [projection],
     program.plains,
+    check.engine,
   );
   const addFingerprintWords = (low: number, high: number) => {
     const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
     if (offset === 0) {
-      fingerprints.current = new Int32Array(FINGERPRINT_PAGE_SIZE);
+      fingerprints.current =
+        workers === undefined
+          ? new Int32Array(FINGERPRINT_PAGE_SIZE)
+          : new Int32Array(new SharedArrayBuffer(4 * FINGERPRINT_PAGE_SIZE));
       fingerprints.pages.push(fingerprints.current);
     }
     fingerprints.current[offset] = low;
@@ -11776,17 +15218,107 @@ const search = (
     fingerprints.size += 2;
   };
   const fingerprintState = (state: Plain[]) =>
-    stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
+    stateFingerprinter.fingerprint(isRepresented ? compiled.represent(state) : state);
   const addFingerprint = (state: Plain[]) => {
     fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
   };
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
-  let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
-  let isPoolLoaded = false;
+  const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
+  const isPackedAlone = compiled.packedStates !== undefined && check.liveness !== undefined;
+  let pool = isWorkerUsed && !isPackedAlone ? workers : undefined;
+  let workerProgram: TypedWorkerProgram | undefined;
+  const createWorkerProgram = (): TypedWorkerProgram => ({
+    code: {
+      source:
+        compiled.rules === undefined
+          ? (compiled.workerSource ?? compiled.code.source)
+          : compiled.code.source,
+      inputs: compiled.code.inputs,
+    },
+    rules: compiled.rules,
+    hasRecords: program.plains.recPoolList.length > 0,
+    fingerprinter: workerFingerprinter,
+    isEncoded,
+    isRepresented,
+    isDeadlockChecked: check.isDeadlockChecked,
+    live: livePlan,
+    maximumSetSize: getMaximumSetSize(),
+  });
   let isFingerprintedOnRead = false;
+  let isPageKept = pool !== undefined && livePlan !== undefined;
+  const releasePage = (page: number) => {
+    if (isPageKept) return;
+    keys.spares.push(keys.pages[page]);
+    keys.pages[page] = EMPTY_PAGE;
+  };
+  const fingerprinterCode = stateFingerprinter.code;
+  const stateWords =
+    compiled.packedStates !== undefined && compiled.stateBytes !== undefined
+      ? compiled.stateBytes / 4
+      : program.variableTypes.length;
+  const fingerprintRow = (states: Int32Array, start: number) => {
+    const data = new Uint8Array(states.buffer, states.byteOffset, states.byteLength);
+    fingerprintState(compiled.decode({ data, position: start << 2 }));
+    return stateFingerprinter.words;
+  };
+  const getWordFingerprinter = () => {
+    if (compiled.createWordNext === undefined || isRepresented) return undefined;
+    const steps = fingerprinterCode?.steps;
+    if (fingerprinterCode === undefined || steps === undefined) {
+      return undefined;
+    }
+    if (compiled.packedStates === undefined) {
+      return check.engine?.createWordFingerprinter(
+        steps,
+        fingerprinterCode,
+        program.plains.recPoolList,
+        stateWords,
+      );
+    }
+    return check.engine?.createRowFingerprinter(
+      steps,
+      fingerprinterCode,
+      program.plains.recPoolList,
+      compiled.packedStates,
+      fingerprintRow,
+    );
+  };
+  const wordFingerprinter = getWordFingerprinter();
+  let wordPage = keys.data;
+  let pageWords = keys.words;
+  const readWords = () => {
+    if (wordPage !== reader.data) {
+      wordPage = reader.data;
+      pageWords = new Int32Array(wordPage.buffer, wordPage.byteOffset, wordPage.byteLength >>> 2);
+    }
+    return pageWords;
+  };
+  const addWordFingerprints = (states: Int32Array, start: number, count: number) => {
+    if (wordFingerprinter === undefined) return;
+    wordFingerprinter.fingerprint(states, start, count);
+    const lows = wordFingerprinter.lows;
+    const highs = wordFingerprinter.highs;
+    const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
+    if (offset === 0 || offset + 2 * count > FINGERPRINT_PAGE_SIZE) {
+      for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
+      return;
+    }
+    copyPairs(lows, highs, count, fingerprints.current, offset);
+    fingerprints.size += 2 * count;
+  };
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
+    if (wordFingerprinter !== undefined) {
+      const states = readWords();
+      while (reader.position < end) {
+        const place = reader.position >>> 2;
+        const count = Math.min(((end >>> 2) - place) / stateWords, 64);
+        addWordFingerprints(states, place, count);
+        reader.position += (count * stateWords) << 2;
+      }
+      return;
+    }
     while (reader.position < end) addFingerprint(compiled.decode(reader));
   };
   const liveFingerprints = { data: new Int32Array(check.liveness ? 1024 : 0), size: 0 };
@@ -11799,6 +15331,7 @@ const search = (
     fingerprintState(state);
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
+  let ahead: ReturnType<typeof createAhead> | undefined;
   const pendingIndexes = new Map<bigint, number>();
   const pendingFingerprints: number[] = [];
   const getKeyHash = () => (BigInt(keyHash[1]) << 32n) | BigInt(keyHash[0] >>> 0);
@@ -11813,7 +15346,6 @@ const search = (
     return pending;
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
-    statistics.generated++;
     if (!isInModel(compiled, state, parent)) return -1;
     if (isUnchanged) return expanding.index;
     hashState(compiled, isEncoded, state, keys, keyHash);
@@ -11825,13 +15357,13 @@ const search = (
       if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
     }
     compiled.encode(state, keys);
+    ahead?.addStart();
     return statistics.distinct - 1;
   };
   const readState = () => {
     if (reader.position === keys.ends[reader.page]) {
       if (isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
-      keys.spares.push(keys.pages[reader.page]);
-      keys.pages[reader.page] = EMPTY_PAGE;
+      releasePage(reader.page);
       reader.page++;
       reader.data = keys.pages[reader.page];
       reader.position = 0;
@@ -11898,22 +15430,92 @@ const search = (
     }
     return path;
   };
+  let liveWords: LiveWords | undefined;
+  const livePlaces = Int32Array.from(atoms, (_atom, position) => {
+    if (livePlan === undefined) return LIVE_STATE_WORD;
+    const state = livePlan.stateAtoms.indexOf(position);
+    if (state !== -1) return (isIndexExact ? LIVE_STATE_WORD : LIVE_SUCCESSOR_WORD) | state;
+    const source = livePlan.sourceAtoms.indexOf(position);
+    if (source !== -1) return LIVE_SOURCE_WORD | (source + MAXIMUM_SOURCE_BITS);
+    const taken = livePlan.takenAtoms.indexOf(position);
+    if (taken !== -1) return LIVE_SOURCE_WORD | taken;
+    const shared = livePlan.sharedAtoms.indexOf(position);
+    const step = livePlan.sharedAtoms.length + livePlan.stepAtoms.indexOf(position);
+    return LIVE_STEP_WORD | (shared === -1 ? step : shared);
+  });
+  const isLiveBitSet = (words: LiveWords, position: number, index: number) => {
+    const place = livePlaces[position] | 0;
+    const kind = place & LIVE_WORD_KINDS;
+    let word = words.source | 0;
+    if (kind === LIVE_STEP_WORD) word = words.steps[index] | 0;
+    else if (kind === LIVE_STATE_WORD) word = words.states.data[index] | 0;
+    else if (kind === LIVE_SUCCESSOR_WORD) word = words.successorStates[index] | 0;
+    return ((word >>> (place & 31)) & 1) === 1;
+  };
+  const readKeptState = (index: number) => {
+    if (liveWords === undefined) throw DEOPT;
+    return compiled.decode({
+      data: keys.pages[findStatePage(liveWords.pageFirsts, 0, index)],
+      position: liveWords.starts.data[index],
+    });
+  };
+  const getSuccessorState = (position: number) => {
+    if (liveWords === undefined) throw DEOPT;
+    if (liveWords.successors === undefined) {
+      const state = readKeptState(liveWords.expanded);
+      const successors: Plain[][] = [];
+      program.level.value = getDepth(liveWords.expanded) + 1;
+      compiled.next(state, (successor) => {
+        if (isInModel(compiled, successor, state)) successors.push(successor.slice());
+      });
+      successors.push(state);
+      liveWords.successors = successors;
+    }
+    return liveWords.successors[position];
+  };
+  const isSameState = (left: Plain[] | number, right: Plain[] | number) => {
+    if (typeof left !== "number" && typeof right !== "number") return isSame(left, right);
+    if (typeof left !== "number" || typeof right !== "number") throw DEOPT;
+    if (liveWords === undefined) throw DEOPT;
+    const identities = liveWords.identities;
+    return (
+      identities[2 * left] === identities[2 * right] &&
+      identities[2 * left + 1] === identities[2 * right + 1]
+    );
+  };
   const live =
     check.liveness &&
-    createLiveGraph<Plain[]>(
+    createLiveGraph<Plain[] | number>(
       check.liveness,
       {
         holds: (position, state, next) => {
+          if (typeof next === "number") {
+            return liveWords !== undefined && isLiveBitSet(liveWords, position, next);
+          }
+          if (typeof state === "number") throw DEOPT;
           if (isTaken && state === expanding.state && takers[position].length > 0) {
             return enabled[position] === 1;
           }
           const binding = compiled.liveBindings[position];
           return compiled.liveAtoms[binding.template](state, next, binding.bound);
         },
-        holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
+        holdsStep:
+          stepPositions.length > 0
+            ? (state, next, results) => {
+                if (typeof state !== "number" && typeof next !== "number") {
+                  results.fill(UNDECIDED);
+                  compiled.liveStep(state, next, results);
+                }
+              }
+            : undefined,
         isShared: true,
         isLevelRead: false,
-        isSame: isEncoded ? () => true : isSame,
+        isIndexExact,
+        evaluated:
+          livePlan !== undefined && isIndexExact
+            ? { places: livePlaces, readState: readKeptState }
+            : undefined,
+        isSame: isIndexExact ? () => true : isSameState,
         setSource: () => {},
       },
       {
@@ -11922,9 +15524,14 @@ const search = (
             ? pendingFingerprints[-2 - successor.index]
             : liveFingerprints.data[successor.index],
         getLevel: (index) => getDepth(index),
+        readState: (index, state) => {
+          if (typeof state !== "number") return state;
+          return isIndexExact ? readKeptState(index) : getSuccessorState(state);
+        },
         forEachActionSuccessors: (source, onSuccessors) => {
           const state = source.state;
-          const successors: LiveSuccessor<Plain[]>[] = [];
+          if (typeof state === "number") throw DEOPT;
+          const successors: LiveSuccessor<Plain[] | number>[] = [];
           program.level.value = source.level + 1;
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
@@ -11940,22 +15547,52 @@ const search = (
     );
   const holdsInitialPredicates = compiled.init ? check.holdsInitialPredicates : undefined;
   const valueReaders = holdsInitialPredicates
-    ? program.variableTypes.map((type) => createValueReader(type, program.plains))
+    ? program.variableTypes.map((type) => createStoredReader(type, program.plains))
     : [];
+  const areChecksShared =
+    pool !== undefined &&
+    isEncoded &&
+    compiled.invariants.length > 0 &&
+    program.plains.recPoolList.length === 0;
+  const initialProgram = areChecksShared ? createWorkerProgram() : undefined;
+  const initialsStartedAt = initialProgram === undefined ? 0 : performance.now();
+  const initialChecks =
+    pool &&
+    initialProgram &&
+    createInitialChecks(pool, initialProgram, {
+      keys,
+      decode: compiled.decode,
+      check: (state) => {
+        if (!holdsInvariants(compiled, state)) throw STOP;
+      },
+      isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
+    });
   program.level.value = 1;
+  let collectInitialAt = COLLECTION_STATES;
   try {
     forEachInitial((state) => {
       const values =
         holdsInitialPredicates && state.map((plain, index) => valueReaders[index](plain));
       if (values && !holdsInitialPredicates(values)) throw DEOPT;
       const distinct = statistics.distinct;
+      statistics.generated++;
       const stateIndex = visit(state);
       const isNew = statistics.distinct > distinct;
-      if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw STOP;
+      const isChecked = isNew ? initialChecks?.add() !== true : stateIndex === -1;
+      if (isChecked && !holdsInvariants(compiled, state)) throw STOP;
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
+      if (statistics.distinct >= collectInitialAt) {
+        collectGarbage();
+        collectInitialAt += COLLECTION_STATES;
+      }
     });
+    initialChecks?.finish();
+    if (initialChecks?.isLoaded() === true) {
+      workerProgram = initialProgram;
+      collectGarbage();
+    }
   } catch (error) {
     if (error === STOP) throw DEOPT;
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
@@ -11970,16 +15607,14 @@ const search = (
     live && {
       branches: live.branches,
       getStateCounts: live.getStateCounts,
-      findViolation: () => {
-        const lasso = live.findViolation();
-        if (lasso && !check.isHandedOver) throw DEOPT;
-        return lasso;
-      },
+      findViolation: live.findViolation,
     },
   );
   const level = { depth: 1, end: statistics.distinct };
   const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
+    const last = (depthEnds.size - 1) | 0;
+    if (last >= 0 && index >= depthEnds.data[last]) return last + 2;
     let low = 0;
     let high = depthEnds.size;
     while (low < high) {
@@ -11990,10 +15625,10 @@ const search = (
     return low + 1;
   };
   const expansion = { successors: 0, newStates: 0 };
-  const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
+  const liveSuccessors: LiveSuccessor<Plain[] | number>[] = [];
   let isSuccessorSeen = false;
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
-    if (isTakingSteps) {
+    if (isTakingSteps && !isUnchanged) {
       const takersOfStep = stepTakers[compiled.taken[0]];
       for (let position = 0; position < takersOfStep.length; position++) {
         const taker = takersOfStep[position];
@@ -12011,28 +15646,25 @@ const search = (
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
     isSuccessorSeen = !isNew && index !== -1;
+    const isStepChecked = holdsActionProperties !== undefined && !(isUnchanged && isStutterHeld);
     const isViolated =
       (!isSuccessorSeen && !holdsInvariants(compiled, successor, expanding.state)) ||
-      (holdsActionProperties !== undefined && !holdsActionProperties(successor));
+      (isStepChecked && holdsActionProperties?.(successor) === false);
+    if (isUnchanged) isStutterHeld = true;
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
   };
-  const useFastSuccessor =
+  const canExpandWords =
     isEncoded &&
     !isTakingSteps &&
     live === undefined &&
-    compiled.constraints.length === 0 &&
     compiled.actionConstraints.length === 0 &&
     compiled.actionProperties === undefined;
+  const useFastSuccessor =
+    canExpandWords && (compiled.constraints.length === 0 || compiled.packedStates !== undefined);
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
-  const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
-    expansion.successors++;
-    statistics.generated++;
-    if (isUnchanged) return;
-    compiled.hash(successor, keys, keyHash);
-    const low = keyHash[0];
-    const high = keyHash[1];
+  const addSuccessor = (successor: Plain[], low: number, high: number, isChecked: boolean) => {
     let distinct: number;
     if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
@@ -12042,8 +15674,12 @@ const search = (
     } else {
       const hashes = table.hashes;
       const mask = table.mask;
-      for (let slot = low & mask; ; slot = (slot + 1) & mask) {
-        const base = slot << 1;
+      const wrap = (mask << 1) | 1;
+      for (
+        let base = (low & mask) << 1, step = 2;
+        ;
+        base = getNextSlot(base, step, wrap), step = (step + 2) | 0
+      ) {
         const storedLow = hashes[base];
         const storedHigh = hashes[base + 1];
         if (storedLow === low && storedHigh === high) return;
@@ -12059,17 +15695,62 @@ const search = (
     expansion.newStates++;
     if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
     compiled.encode(successor, keys);
+    ahead?.addStart();
     const isOk =
-      invariantCount === 0
+      isChecked || invariantCount === 0
         ? true
         : firstInvariant !== undefined
           ? firstInvariant(successor, expanding.state)
           : holdsInvariants(compiled, successor, expanding.state);
     if (!isOk) stopOnViolation(successor, distinct);
   };
+  const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
+    expansion.successors++;
+    if (isUnchanged) return;
+    compiled.hash(successor, keys, keyHash);
+    addSuccessor(successor, keyHash[0], keyHash[1], false);
+  };
+  const holdInAll = invariantCount === 0 ? undefined : compiled.holdInAll;
+  let batchHashes = new Int32Array(128);
+  let batchPlaces = new Int32Array(64);
+  const fastOnSuccessors: EmitStates = (states, unchanged, count) => {
+    if (count < LEAST_LOOKED_UP_STATES) {
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        fastOnSuccessor(states[index], unchanged[index] !== 0);
+      }
+      return;
+    }
+    if (batchPlaces.length < count) {
+      batchHashes = new Int32Array(2 * count);
+      batchPlaces = new Int32Array(count);
+    }
+    const hashes = batchHashes;
+    const places = batchPlaces;
+    let size = 0;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) continue;
+      compiled.hash(states[index], keys, keyHash);
+      hashes[size << 1] = keyHash[0];
+      hashes[(size << 1) | 1] = keyHash[1];
+      places[size] = index;
+      size = (size + 1) | 0;
+    }
+    const kept = keepUnknown(table, hashes, places, size) | 0;
+    const isChecked =
+      kept > 0 && holdInAll !== undefined && holdInAll(states, places, kept, expanding.state);
+    const before = expansion.successors;
+    for (let place = 0; place < kept; place = (place + 1) | 0) {
+      const index = places[place] | 0;
+      expansion.successors = before + index + 1;
+      addSuccessor(states[index], hashes[place << 1], hashes[(place << 1) | 1], isChecked);
+    }
+    expansion.successors = before + count;
+  };
   const fastEmitCtx =
     useFastSuccessor &&
-    (compiled.createFastNext !== undefined || compiled.createFastEmit !== undefined)
+    (compiled.createFastNext !== undefined ||
+      compiled.createFastEmit !== undefined ||
+      compiled.createWordNext !== undefined)
       ? {
           table,
           keys,
@@ -12081,8 +15762,12 @@ const search = (
           growTable,
         }
       : undefined;
+  const wordExpander = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
+  if (useFastSuccessor && compiled.constraints.length > 0 && wordExpander === undefined) {
+    throw DEOPT;
+  }
   const fastNext =
-    fastEmitCtx !== undefined && compiled.createFastNext !== undefined
+    wordExpander === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
       ? compiled.createFastNext(fastEmitCtx)
       : undefined;
   const stepEmit = useFastSuccessor
@@ -12090,14 +15775,75 @@ const search = (
       ? compiled.createFastEmit(fastEmitCtx)
       : fastOnSuccessor
     : onSuccessor;
+  const holdPropertiesInAll = compiled.holdPropertiesInAll;
+  let stepPlaces = new Int32Array(64);
+  const arePropertiesHeld = (states: Plain[][], unchanged: Int32Array, count: number) => {
+    if (holdPropertiesInAll === undefined) return false;
+    if (stepPlaces.length < count) stepPlaces = new Int32Array(count);
+    let size = 0;
+    let isStutterListed = isStutterHeld;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) {
+        if (isStutterListed) continue;
+        isStutterListed = true;
+      }
+      stepPlaces[size] = index;
+      size = (size + 1) | 0;
+    }
+    try {
+      return holdPropertiesInAll(states, stepPlaces, size, expanding.state);
+    } catch {
+      // HACK: the search tests these steps one at a time next, which raises the error in order
+      return false;
+    }
+  };
+  const onSuccessors: EmitStates = (states, unchanged, count, taken) => {
+    const holdsProperties = holdsActionProperties;
+    if (arePropertiesHeld(states, unchanged, count)) holdsActionProperties = undefined;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      compiled.taken[0] = taken[index] | 0;
+      onSuccessor(states[index], unchanged[index] !== 0);
+    }
+    holdsActionProperties = holdsProperties;
+  };
+  const getStepEmitAll = () => {
+    if (stepEmit === fastOnSuccessor) return fastOnSuccessors;
+    return stepEmit === onSuccessor && holdPropertiesInAll !== undefined ? onSuccessors : undefined;
+  };
+  const stepEmitAll = getStepEmitAll();
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
-      isSame(toPlain(value, program.variableTypes[variable], program.plains), plain[variable]),
+      isSame(
+        packRecords(
+          program.variableTypes[variable],
+          program.plains,
+          toPlain(value, program.variableTypes[variable], program.plains),
+        ),
+        plain[variable],
+      ),
     );
   const getTypedPath = (path: Plain[][]): TypedPath => ({
     length: path.length,
     isPathState: (position, values) => isPlainState(path[position], values),
   });
+  let isWaitingForDistance = false;
+  const finishThreads = (threads: TypedWorkers, merged: number) => {
+    isWaitingForDistance =
+      check.isFingerprintDistanceTaken &&
+      live === undefined &&
+      merged === statistics.distinct &&
+      merged >= LEAST_SHARED_FINGERPRINTS &&
+      isActualProbabilityShown(merged, statistics.generated);
+    if (!isWaitingForDistance) threads.stop();
+  };
+  const addLastFingerprints = () => {
+    for (let page = reader.page; page < keys.pages.length; page++) {
+      const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
+      reader.data = keys.pages[page];
+      addFingerprints(start, keys.ends[page] ?? keys.size);
+    }
+    reader.page = keys.pages.length;
+  };
   const getResult = (
     queued: number,
     paths: Pick<TypedResult, "deadlock" | "violation" | "lasso">,
@@ -12110,144 +15856,474 @@ const search = (
     outDegrees,
     graphStates: live?.getStateCounts().reduce((sum, count) => sum + count, 0) ?? 0,
     ...paths,
+    findFingerprintDistance: (threads) => {
+      if (!isWaitingForDistance) return undefined;
+      addLastFingerprints();
+      const isMerging = threads.count >= MINIMUM_MERGING_WORKERS;
+      const shared = divideFingerprints(fingerprints, threads.count + (isMerging ? 0 : 1));
+      return joinRanges(threads.searchFingerprints(shared, !isMerging));
+    },
     forEachFingerprintRun: (innerVisit) => {
-      for (let page = reader.page; page < keys.pages.length; page++) {
-        const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
-        reader.data = keys.pages[page];
-        addFingerprints(start, keys.ends[page] ?? keys.size);
-      }
+      addLastFingerprints();
       freeArray(table.hashes);
-      const sizes = new Int32Array(FINGERPRINT_RUNS);
-      for (let position = 0; position < fingerprints.size; position += 2) {
-        const page = fingerprints.pages[Math.floor(position / FINGERPRINT_PAGE_SIZE)];
-        sizes[(page[(position & (FINGERPRINT_PAGE_SIZE - 1)) + 1] >>> 24) ^ 128] += 2;
-      }
-      const runs = Array.from(sizes, (size) => new BigInt64Array(size >> 1));
-      const words = runs.map((run) => new Int32Array(run.buffer));
-      const ends = new Int32Array(FINGERPRINT_RUNS);
-      for (let index = 0; index < fingerprints.pages.length; index++) {
-        const page = fingerprints.pages[index];
-        const size = Math.min(
-          FINGERPRINT_PAGE_SIZE,
-          fingerprints.size - index * FINGERPRINT_PAGE_SIZE,
-        );
-        for (let offset = 0; offset < size; offset += 2) {
-          const run = (page[offset + 1] >>> 24) ^ 128;
-          const end = ends[run];
-          words[run][end] = page[offset];
-          words[run][end + 1] = page[offset + 1];
-          ends[run] = end + 2;
-        }
-        freeArray(page);
-      }
-      for (const run of runs) {
-        innerVisit(run);
-        freeArray(run);
-      }
+      visitRuns(fingerprints, innerVisit);
     },
   });
-  const searchInWorkers = (first: number, active: TypedWorkers) => {
-    if (isFingerprinted && !isFingerprintedOnRead) {
-      addFingerprints(0, reader.position);
-      isFingerprintedOnRead = true;
-    }
-    const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const cursor = { data: reader.data, position: reader.position };
-    for (let page = reader.page; starts.size < statistics.distinct - first;) {
+  const readLiveWords = (plan: LivePlan): LiveWords => {
+    const evaluator = createLiveEvaluator(compiled, plan);
+    const words: LiveWords = {
+      states: { data: new Int32Array(1 << 12), size: 0 },
+      steps: new Int32Array(1 << 12),
+      successorStates: new Int32Array(isIndexExact ? 0 : 1 << 12),
+      identities: new Int32Array(isIndexExact ? 0 : 1 << 13),
+      successors: undefined,
+      expanded: -1,
+      source: 0,
+      pageFirsts: [0],
+      starts: { data: new Int32Array(1 << 12), size: 0 },
+    };
+    const cursor = { data: keys.pages[0], position: 0 };
+    for (let index = 0, page = 0; index < statistics.distinct; index++) {
       if (cursor.position === keys.ends[page]) {
         page++;
         cursor.data = keys.pages[page];
         cursor.position = 0;
+        addPageFirst(words.pageFirsts, page, index);
       }
-      pushWord(starts, cursor.position);
-      pushWord(pageIndexes, page);
-      compiled.decode(cursor);
+      pushWord(words.starts, cursor.position);
+      pushWord(words.states, evaluator.getStateBits(compiled.decode(cursor)));
     }
-    const startDepth = first < level.end ? level.depth : level.depth + 1;
-    const levelStarts =
-      first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
+    return words;
+  };
+  const findSentState = (records: Int32Array, record: number) => {
+    if (records[record] === MERGED_LENGTH) return records[record + 1] | 0;
+    keyHash[0] = records[record + 1];
+    keyHash[1] = records[record + 2];
+    const target = findState(false);
+    if (target === -1) throw DEOPT;
+    return target;
+  };
+  const addLiveState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (words.steps.length < statistics.distinct) {
+      words.steps = new Int32Array(2 * Math.max(words.steps.length, statistics.distinct));
+    }
+    const steps = words.steps;
+    words.source = records[start + 4];
+    steps[index] = records[start + 5];
+    liveSuccessors.length = 0;
+    for (let step = 0, record = start + LIVE_HEAD_WORDS; step < count; step++) {
+      const isUnchanged = records[record] === UNCHANGED_LENGTH;
+      let target = index;
+      if (!isUnchanged) {
+        target = findSentState(records, record);
+        steps[target] = records[record + 3];
+      }
+      liveSuccessors.push({ index: target, state: target });
+      record += LIVE_STEP_WORDS;
+    }
+    if (graph.addState(index, index, liveSuccessors)) throw DEOPT;
+  };
+  const setSuccessorWords = (
+    words: LiveWords,
+    position: number,
+    step: number,
+    state: number,
+    first: number,
+    second: number,
+  ) => {
+    words.steps[position] = step;
+    words.successorStates[position] = state;
+    words.identities[2 * position] = first;
+    words.identities[2 * position + 1] = second;
+  };
+  const addSharedLiveState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (words.steps.length <= count) {
+      words.steps = new Int32Array(2 * count);
+      words.successorStates = new Int32Array(2 * count);
+      words.identities = new Int32Array(4 * count);
+    }
+    words.source = records[start + 4];
+    words.expanded = index;
+    words.successors = undefined;
+    const ownStep = records[start + 5];
+    const ownState = words.states.data[index];
+    const ownFirst = records[start + LIVE_HEAD_WORDS];
+    const ownSecond = records[start + LIVE_HEAD_WORDS + 1];
+    setSuccessorWords(words, count, ownStep, ownState, ownFirst, ownSecond);
+    liveSuccessors.length = 0;
+    let record = start + LIVE_HEAD_WORDS + IDENTITY_WORDS;
+    for (let step = 0; step < count; step++) {
+      let target = index;
+      if (records[record] === UNCHANGED_LENGTH) {
+        setSuccessorWords(words, step, ownStep, ownState, ownFirst, ownSecond);
+      } else {
+        target = findSentState(records, record);
+        setSuccessorWords(
+          words,
+          step,
+          records[record + 3],
+          records[record + 4],
+          records[record + LIVE_STEP_WORDS],
+          records[record + LIVE_STEP_WORDS + 1],
+        );
+      }
+      liveSuccessors.push({ index: target, state: step });
+      record += LIVE_STEP_WORDS + IDENTITY_WORDS;
+    }
+    if (graph.addState(index, count, liveSuccessors)) throw DEOPT;
+  };
+  const evaluated: EvaluatedState = {
+    index: 0,
+    source: 0,
+    targets: new Int32Array(64),
+    steps: new Int32Array(64),
+    successors: 0,
+  };
+  const addEvaluatedState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (graph.addEvaluatedState === undefined) {
+      addLiveState(words, graph, index, records, start, count);
+      return;
+    }
+    if (evaluated.targets.length <= count) {
+      evaluated.targets = new Int32Array(2 * count);
+      evaluated.steps = new Int32Array(2 * count);
+    }
+    const targets = evaluated.targets;
+    const steps = evaluated.steps;
+    const ownSteps = records[start + 5] | 0;
+    targets[count] = index;
+    steps[count] = ownSteps;
+    let record = (start + LIVE_HEAD_WORDS) | 0;
+    for (let step = 0; step < count; step = (step + 1) | 0) {
+      const isUnchanged = records[record] === UNCHANGED_LENGTH;
+      targets[step] = isUnchanged ? index : findSentState(records, record);
+      steps[step] = isUnchanged ? ownSteps : records[record + 3] | 0;
+      record = (record + LIVE_STEP_WORDS) | 0;
+    }
+    evaluated.index = index;
+    evaluated.source = records[start + 4] | 0;
+    evaluated.successors = count;
+    if (graph.addEvaluatedState(evaluated, words.states.data, liveFingerprints.data)) throw DEOPT;
+  };
+  const addWorkerState = isIndexExact ? addEvaluatedState : addSharedLiveState;
+  const startedAt = workers === undefined ? 0 : performance.now();
+  let stateMs = 0;
+  let isHandoffRetried = false;
+  let earliestHandoff = 0;
+  let mergeAt = -1;
+  const periodic: { lasso: Lasso | undefined } = { lasso: undefined };
+  const getRecordCount = () =>
+    program.plains.recPoolList.reduce((count, recPool) => count + recPool.count, 0);
+  let sentRules = 0;
+  const sendRecords = (active: TypedWorkers) => {
+    const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
+    const fasterRules = compiled.rules?.fasterRules.slice(sentRules) ?? [];
+    sentRules += fasterRules.length;
+    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
+    return recPools;
+  };
+  const shareFasterRules = (active: TypedWorkers) => {
+    const fasterRules = compiled.rules?.fasterRules;
+    if (fasterRules === undefined) return;
+    if (fasterRules.length > sentRules) sendRecords(active);
+    const received = active.takeFasterRules();
+    fasterRules.push(...received);
+    if (active.count === 1) sentRules += received.length;
+  };
+  const createAhead = (
+    first: number,
+    active: TypedWorkers,
+    mainExpander: ChunkExpander | undefined,
+    createWaitExpander: () => ChunkExpander,
+  ) => {
+    const room = Math.max(1 << 12, Math.ceil(1.25 * (statistics.distinct - first)));
+    const starts: Words = { data: new Int32Array(room), size: 0 };
+    const pageFirsts: number[] = [];
+    addPageFirst(pageFirsts, reader.page, 0);
+    const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
+    let slots = 0;
+    let summaries = new Int32Array(SUMMARY_WORDS * CHUNK_STATES);
+    const claims = createStateClaims();
+    const words = liveWords;
+    const identityWords = isIndexExact ? 0 : IDENTITY_WORDS;
+    const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS + identityWords;
+    const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS + identityWords;
+    const lead = isImaged ? 1 : FINGERPRINT_LEAD;
+    const parties = isMainExpanding ? active.count + 1 : active.count;
+    const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
+    let unmergedLimit = MAXIMUM_UNMERGED_CHUNKS;
+    let recordCount = getRecordCount();
     let base = first;
     let dispatched = first;
-    let dispatchLevel = 0;
-    let recycled = reader.page;
-    const dispatch = (isForced: boolean) => {
-      while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
-        let worker = 0;
-        for (let other = 1; other < active.count; other++) {
-          if (active.getPending(other) < active.getPending(worker)) worker = other;
+    let ownShare = 1;
+    let ownFirst = -1;
+    let ownStartedAt = 0;
+    let waits = 0;
+    let waitedMs = 0;
+    let waitExpander: ChunkExpander | undefined;
+    const addStart = () => {
+      addPageFirst(pageFirsts, keys.pages.length - 1, base + starts.size);
+      pushWord(starts, keys.start);
+    };
+    const readStarts = () => {
+      while (base + starts.size < statistics.distinct) {
+        if (unread.position === keys.ends[unread.page]) {
+          unread.page++;
+          unread.data = keys.pages[unread.page];
+          unread.position = 0;
+          addPageFirst(pageFirsts, unread.page, base + starts.size);
         }
-        if (active.getPending(worker) >= MAXIMUM_PENDING_CHUNKS) return;
-        while (
-          dispatchLevel + 1 < levelStarts.length &&
-          levelStarts[dispatchLevel + 1] <= dispatched
-        ) {
-          dispatchLevel++;
-        }
-        const levelEnd =
-          dispatchLevel + 1 < levelStarts.length
-            ? levelStarts[dispatchLevel + 1]
-            : statistics.distinct;
-        const size = isForced
-          ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / active.count))
-          : CHUNK_STATES;
-        const chunkPage = pageIndexes.data[dispatched - base];
-        let end = dispatched + 1;
-        while (
-          end < levelEnd &&
-          end - dispatched < size &&
-          pageIndexes.data[end - base] === chunkPage
-        ) {
-          end++;
-        }
-        if (!isForced && end - dispatched < size && end === statistics.distinct) return;
-        const byteStart = starts.data[dispatched - base];
-        const byteEnd =
-          end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
-            ? starts.data[end - base]
-            : chunkPage === keys.pages.length - 1
-              ? keys.size
-              : keys.ends[chunkPage];
-        const byteLength = byteEnd - byteStart;
-        const buffers = freeChunks.pop();
-        let inputBytes = buffers?.inputBytes;
-        if (inputBytes === undefined || inputBytes.length < byteLength) {
-          let capacity = 1 << 14;
-          while (capacity < byteLength) capacity *= 2;
-          inputBytes = new Uint8Array(new SharedArrayBuffer(capacity));
-        }
-        inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
-        active.send(worker, {
-          kind: "chunk",
-          first: dispatched,
-          count: end - dispatched,
-          depth: startDepth + dispatchLevel,
-          bytes: inputBytes,
-          coordHashes: table.sharedHashes,
-          coordMask: table.mask,
-          recycledRecords: buffers?.records,
-          recycledBytes: buffers?.bytes,
-        });
-        chunks.set(dispatched, end);
-        dispatched = end;
+        pushWord(starts, unread.position);
+        if (compiled.stateBytes === undefined) compiled.decode(unread);
+        else unread.position += compiled.stateBytes;
       }
     };
-    let merged = first;
-    while (merged < statistics.distinct) {
-      dispatch(merged === dispatched);
-      const chunkEnd = chunks.get(merged);
-      if (chunkEnd === undefined) break;
-      const result = active.receive(merged, () => dispatch(false));
-      if (result.isFailed) break;
+    const moveReader = (merged: number) => {
+      const isQueueEmpty = merged >= statistics.distinct;
+      const page = isQueueEmpty
+        ? keys.pages.length - 1
+        : findStatePage(pageFirsts, reader.page, merged);
+      const position = isQueueEmpty ? keys.size : starts.data[merged - base];
+      const isDue =
+        page > reader.page ||
+        isActualProbabilityShown(statistics.distinct * lead, statistics.generated * lead);
+      const isFingerprintedNow = isFingerprinted && !isFingerprintedOnRead && isDue;
+      while (reader.page < page) {
+        if (isFingerprintedNow) addFingerprints(0, keys.ends[reader.page]);
+        releasePage(reader.page);
+        reader.page++;
+        reader.data = keys.pages[reader.page];
+      }
+      if (isFingerprintedNow) {
+        addFingerprints(0, position);
+        isFingerprintedOnRead = true;
+      }
+      reader.position = position;
+      if (merged - base <= starts.size >> 1) return;
+      starts.data.copyWithin(0, merged - base, starts.size);
+      starts.size -= merged - base;
+      base = merged;
+    };
+    const getLevelEnd = () => (dispatched < level.end ? level.end : statistics.distinct);
+    const getStatesIn = (milliseconds: number) =>
+      Math.min(CHUNK_STATES, Math.ceil(milliseconds / Math.max(stateMs, 1e-4)));
+    const chunkStates = () =>
+      isMainExpanding
+        ? Math.max(MINIMUM_CHUNK_STATES, getStatesIn(SECOND_THREAD_CHUNK_MS))
+        : CHUNK_STATES;
+    const takeChunk = (size: number, isPartial: boolean): TypedChunk | undefined => {
+      if (dispatched >= statistics.distinct || chunks.size >= unmergedLimit) {
+        return undefined;
+      }
+      const levelEnd = getLevelEnd();
+      const chunkPage = findStatePage(pageFirsts, reader.page, dispatched);
+      const pageEnd = pageFirsts[chunkPage + 1] ?? statistics.distinct;
+      const end = Math.min(levelEnd, dispatched + size, pageEnd);
+      if (!isPartial && end - dispatched < size && end === statistics.distinct) return undefined;
+      const byteStart = starts.data[dispatched - base];
+      const byteEnd =
+        end < pageEnd
+          ? starts.data[end - base]
+          : chunkPage === keys.pages.length - 1
+            ? keys.size
+            : keys.ends[chunkPage];
+      const byteLength = byteEnd - byteStart;
+      const buffers = freeChunks.pop();
+      let inputBytes = buffers?.inputBytes;
+      if (inputBytes === undefined || inputBytes.length < byteLength) {
+        let capacity = 1 << 14;
+        while (capacity < byteLength) capacity *= 2;
+        inputBytes = new Uint8Array(new SharedArrayBuffer(capacity));
+      }
+      inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
+      const chunk: TypedChunk = {
+        kind: "chunk",
+        first: dispatched,
+        count: end - dispatched,
+        depth: dispatched < level.end ? level.depth : level.depth + 1,
+        isFingerprinted: isFingerprintedOnRead,
+        slot: buffers?.slot ?? slots++,
+        bytes: inputBytes,
+        coordHashes: table.sharedHashes,
+        coordMask: table.mask,
+        claims,
+        recycledRecords: buffers?.records,
+        recycledBytes: buffers?.bytes,
+      };
+      chunks.set(dispatched, end);
+      dispatched = end;
+      return chunk;
+    };
+    const getIdlestWorker = () => {
+      let worker = 0;
+      for (let other = 1; other < active.count; other++) {
+        if (active.getPending(other) < active.getPending(worker)) worker = other;
+      }
+      return worker;
+    };
+    const packedStates = compiled.packedStates;
+    const sentValues = new Int32Array(active.count + 1);
+    const addHashedValues = (thread: number, chunk: TypedChunk) => {
+      const values = packedStates?.values.list;
+      if (values === undefined || values.length === sentValues[thread]) return;
+      chunk.hashedValues = values.slice(sentValues[thread]);
+      sentValues[thread] = values.length;
+    };
+    const sendChunk = (worker: number, chunk: TypedChunk) => {
+      addHashedValues(worker, chunk);
+      shareFasterRules(active);
+      active.send(worker, chunk);
+    };
+    const expandOwnChunk = (expander: ChunkExpander, chunk: TypedChunk) => {
+      addHashedValues(active.count, chunk);
+      active.keep(expander.expand(chunk));
+    };
+    const createdAt = performance.now();
+    const getPendingLimit = () => {
+      const isGrowing =
+        !isMainExpanding &&
+        table.mask >= FIRST_UNCACHED_MASK &&
+        table.capacity - statistics.distinct < NEAR_GROWTH_STATES;
+      if (!isGrowing) return maximumPending;
+      const workerMs = (performance.now() - createdAt) * active.count;
+      const chunkMs = (CHUNK_STATES * workerMs) / Math.max(1, dispatched - first);
+      const growthMs = table.capacity * GROWTH_STATE_MS;
+      return maximumPending + Math.min(MAXIMUM_GROWTH_CHUNKS, Math.ceil(growthMs / chunkMs));
+    };
+    const dispatch = (isPartial: boolean) => {
+      const limit = getPendingLimit();
+      unmergedLimit = Math.max(unmergedLimit, 2 * limit * active.count);
+      for (;;) {
+        const worker = getIdlestWorker();
+        if (active.getPending(worker) >= limit) return;
+        const chunk = takeChunk(isPartial ? getPartSize() : chunkStates(), isPartial);
+        if (chunk === undefined) return;
+        sendChunk(worker, chunk);
+      }
+    };
+    const getPartSize = () =>
+      Math.min(chunkStates(), Math.ceil((getLevelEnd() - dispatched) / parties));
+    const expandWhileWaiting = () => {
+      dispatch(false);
+      const chunk = mainExpander && takeChunk(getPartSize(), true);
+      if (mainExpander === undefined || chunk === undefined) return false;
+      const expandedAt = performance.now();
+      expandOwnChunk(mainExpander, chunk);
+      stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
+      return true;
+    };
+    let collectAt = (GROWTH_BEFORE_COLLECTION / 2) * statistics.distinct;
+    let collectAfter = first + COLLECTION_STATES;
+    const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
+      freeChunks.push(result);
+      if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
+        collectGarbage();
+        collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
+        collectAfter = chunkEnd + COLLECTION_STATES;
+      }
+      unread.page = keys.pages.length - 1;
+      unread.data = keys.pages[unread.page];
+      unread.position = keys.size;
+      moveReader(chunkEnd);
+    };
+    const addStates = (result: TypedChunkResult, merged: number, source: Int32Array) => {
+      const count = result.count;
+      if (merged === level.end) {
+        pushWord(depthEnds, level.end);
+        level.depth++;
+        level.end = statistics.distinct;
+      }
+      if (summaries.length < SUMMARY_WORDS * count) {
+        summaries = new Int32Array(SUMMARY_WORDS * count);
+      }
+      let distinct = statistics.distinct;
+      statistics.distinct = mergeStates(
+        result.records,
+        count,
+        source,
+        table,
+        keys,
+        starts,
+        pageFirsts,
+        distinct,
+        summaries,
+      );
+      if (statistics.distinct > distinct && level.depth >= statistics.depth) {
+        statistics.depth = level.depth + 1;
+      }
+      let generated = statistics.generated;
+      for (let index = 0; index < count; index++) {
+        const summary = index << 2;
+        const newStates = summaries[summary] | 0;
+        distinct += newStates;
+        generated += summaries[summary + 1];
+        outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
+        if (isPathKept) pushFinds(finds, newStates);
+        if (result.isFingerprinted) {
+          addFingerprintWords(summaries[summary + 2], summaries[summary + 3]);
+        }
+        if (((merged + index) & 63) === 63) {
+          check.reportProgress?.(
+            generated,
+            distinct,
+            Math.max(distinct - merged - index - 2, 0),
+            statistics.depth,
+          );
+        }
+      }
+      statistics.generated = generated;
+    };
+    const mergeChunk = (merged: number, onWait: () => boolean) => {
+      const result = active.receive(merged, onWait);
+      const isRestExpanded = result.isRecordMissing && isMainExpanding && live === undefined;
+      if (result.isFailed && !isRestExpanded) {
+        isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
+        return merged;
+      }
       chunks.delete(merged);
+      const chunkEnd = merged + result.count;
+      if (packedStates !== undefined) {
+        packedStates.escapes += result.escapes ?? 0;
+        for (const value of result.hashedValues ?? []) packedStates.values.add(value);
+      }
       const records = result.records;
       const bytes = result.bytes;
       const srcWords = new Int32Array(bytes.buffer);
       let hashes = table.hashes;
       let mask = table.mask;
       let mask2 = (mask << 1) | 1;
+      const merging = { data: result.inputBytes, position: 0 };
+      if (mask >= FIRST_UNCACHED_MASK) {
+        table.touched = touchSlots(records, result.count, headWords, stepWords, hashes, mask);
+      }
+      if (live === undefined && result.isFingerprinted === isFingerprintedOnRead) {
+        addStates(result, merged, srcWords);
+        finishChunk(result, chunkEnd);
+        return chunkEnd;
+      }
       let record = 0;
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
@@ -12256,18 +16332,25 @@ const search = (
           level.depth++;
           level.end = statistics.distinct;
         }
-        if (workerFingerprinter) addFingerprintWords(records[record], records[record + 1]);
+        if (result.isFingerprinted) addFingerprintWords(records[record], records[record + 1]);
+        else if (isFingerprintedOnRead) addFingerprint(compiled.decode(merging));
         statistics.generated += records[record + 2];
         const sentStates = records[record + 3];
-        record += 4;
+        const head = record;
+        record += headWords;
         let newStates = 0;
         for (let sent = 0; sent < sentStates; sent++) {
-          const length = records[record++];
-          const low = records[record++];
-          const high = records[record++];
+          const length = records[record] | 0;
+          const low = records[record + 1] | 0;
+          const high = records[record + 2] | 0;
+          const step = record;
+          record += stepWords;
+          if (words !== undefined && length <= 0) continue;
           let isNew = false;
+          let target = statistics.distinct;
           if ((low | high) === 0) {
-            if (table.zeroIndex === -1) {
+            if (table.zeroIndex !== -1) target = table.zeroIndex;
+            else {
               table.zeroIndex = statistics.distinct;
               if (++statistics.distinct > table.capacity) {
                 growTable(table);
@@ -12278,13 +16361,21 @@ const search = (
               isNew = true;
             }
           } else {
-            for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
-              const storedLow = hashes[slotBase];
-              const storedHigh = hashes[slotBase + 1];
-              if (storedLow === low && storedHigh === high) break;
+            for (
+              let slotBase = (low & mask) << 1, stride = 2;
+              ;
+              slotBase = getNextSlot(slotBase, stride, mask2), stride = (stride + 2) | 0
+            ) {
+              const storedLow = hashes[slotBase] | 0;
+              const storedHigh = hashes[slotBase + 1] | 0;
+              if (storedLow === low && storedHigh === high) {
+                if (table.indices) target = table.indices[slotBase >> 1];
+                break;
+              }
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
+                if (table.indices) table.indices[slotBase >> 1] = statistics.distinct;
                 if (++statistics.distinct > table.capacity) {
                   growTable(table);
                   hashes = table.hashes;
@@ -12298,7 +16389,8 @@ const search = (
           }
           if (isNew) {
             keys.start = keys.size;
-            if (keys.size + Math.max(length, RESERVED_BYTES) > keys.data.length) addPage(keys);
+            const most = Math.max(length, RESERVED_BYTES);
+            if (keys.size + most > keys.data.length) addPage(keys, most);
             const dstWords = keys.words;
             const wDst = keys.size >> 2;
             const wSrc = byte >> 2;
@@ -12306,75 +16398,206 @@ const search = (
             for (let offset = 0; offset < wLen; offset++) {
               dstWords[wDst + offset] = srcWords[wSrc + offset];
             }
+            addPageFirst(pageFirsts, keys.pages.length - 1, base + starts.size);
             pushWord(starts, keys.size);
-            pushWord(pageIndexes, keys.pages.length - 1);
+            if (words !== undefined) {
+              addPageFirst(words.pageFirsts, keys.pages.length - 1, words.starts.size);
+              pushWord(words.starts, keys.size);
+              pushWord(words.states, records[step + 4]);
+              pushWord(liveFingerprints, records[step + 5]);
+            }
+            if (pendingIndexes.size > 0) {
+              keyHash[0] = low;
+              keyHash[1] = high;
+              const pending = pendingIndexes.get(getKeyHash());
+              if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
+            }
             keys.size += length;
             newStates++;
             if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
-            if (startDepth + levelStarts.length === level.depth + 1) {
-              levelStarts.push(statistics.distinct - 1);
-            }
           }
           byte += length;
+          if (words !== undefined) {
+            records[step] = MERGED_LENGTH;
+            records[step + 1] = target;
+          }
+        }
+        if (live && words !== undefined) {
+          addWorkerState(words, live, index, records, head, sentStates);
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
-        if ((index & 63) === 63) {
-          check.reportProgress?.(
-            statistics.generated,
-            statistics.distinct,
-            Math.max(statistics.distinct - index - 2, 0),
-            statistics.depth,
-          );
+      }
+      finishChunk(result, chunkEnd);
+      periodic.lasso = check.reportProgress?.(
+        statistics.generated,
+        statistics.distinct,
+        Math.max(statistics.distinct - chunkEnd - 1, 0),
+        statistics.depth,
+      );
+      return chunkEnd;
+    };
+    const mergeAll = () => {
+      let merged = first;
+      readStarts();
+      moveReader(merged);
+      while (merged < statistics.distinct) {
+        dispatch(merged === dispatched);
+        if (!chunks.has(merged)) break;
+        const chunkEnd = mergeChunk(merged, expandWhileWaiting);
+        if (chunkEnd === merged) break;
+        merged = chunkEnd;
+        if (periodic.lasso !== undefined) break;
+        if (isPackingDue(merged)) {
+          moveReader(merged);
+          packStates(merged);
         }
       }
-      freeChunks.push(result);
-      merged = chunkEnd;
-      if (merged - base > starts.size >> 1) {
-        starts.data.copyWithin(0, merged - base, starts.size);
-        pageIndexes.data.copyWithin(0, merged - base, pageIndexes.size);
-        starts.size -= merged - base;
-        pageIndexes.size -= merged - base;
-        base = merged;
+      finishThreads(active, merged);
+      return merged;
+    };
+    const dispatchAhead = (merged: number) => {
+      if (chunks.size > 0 && active.getPending(getIdlestWorker()) === 0) {
+        ownShare = Math.max(ownShare * 0.9, MINIMUM_OWN_SHARE);
       }
-      const mergedPage =
-        merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
-      for (; recycled < mergedPage; recycled++) {
-        keys.spares.push(keys.pages[recycled]);
-        keys.pages[recycled] = EMPTY_PAGE;
+      for (;;) {
+        const worker = getIdlestWorker();
+        if (active.getPending(worker) >= maximumPending) return;
+        const levelEnd = getLevelEnd();
+        const left = levelEnd - dispatched;
+        const waiting = statistics.distinct - merged;
+        const share = Math.floor(waiting / (maximumPending * (active.count + ownShare)));
+        const minimum = Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS));
+        const part = Math.min(chunkStates(), Math.max(share, minimum), left);
+        if (part < minimum) {
+          if (levelEnd === statistics.distinct) return;
+          dispatched = levelEnd;
+          continue;
+        }
+        dispatched += Math.min(left - part, Math.ceil((part * ownShare) / active.count));
+        const chunk = takeChunk(part, true);
+        if (chunk === undefined) return;
+        sendChunk(worker, chunk);
       }
-    }
-    active.stop();
-    reader.page = recycled;
-    reader.data = keys.pages[recycled];
-    reader.position = merged < statistics.distinct ? starts.data[merged - base] : keys.size;
-    return merged;
+    };
+    const mergeAhead = (from: number) => {
+      let merged = from;
+      const helpWhileWaiting = () => {
+        waits++;
+        dispatchAhead(merged);
+        if (waitExpander === undefined) return false;
+        const chunk = takeChunk(
+          Math.max(MINIMUM_CHUNK_STATES, getStatesIn(WAITING_CHUNK_MS)),
+          true,
+        );
+        if (chunk === undefined) return false;
+        expandOwnChunk(waitExpander, chunk);
+        return true;
+      };
+      readStarts();
+      if (merged > ownFirst && ownFirst !== -1) {
+        stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
+      }
+      while (merged < statistics.distinct) {
+        if (getRecordCount() !== recordCount) {
+          recordCount = getRecordCount();
+          const recPools = sendRecords(active);
+          waitExpander?.loadRecords(structuredClone(recPools));
+        }
+        dispatched = Math.max(dispatched, merged);
+        moveReader(merged);
+        dispatchAhead(merged);
+        if (!chunks.has(merged)) {
+          const [next] = chunks.keys();
+          ownFirst = merged;
+          ownStartedAt = performance.now();
+          mergeAt = next ?? merged + Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS));
+          return merged;
+        }
+        waits = 0;
+        const waitedFrom = performance.now();
+        const chunkEnd = mergeChunk(merged, helpWhileWaiting);
+        if (waits > 0 && waitExpander === undefined) {
+          waitedMs += performance.now() - waitedFrom;
+          if (waitedMs > WAITING_EXPANDER_MS) waitExpander = createWaitExpander();
+        }
+        if (chunks.has(merged)) break;
+        merged = chunkEnd;
+        if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
+      }
+      finishThreads(active, merged);
+      mergeAt = -1;
+      return merged;
+    };
+    return { addStart, mergeAll, mergeAhead };
   };
+  const finishAhead = (merged: number) => {
+    if (isHandoffRetried) {
+      pool = workers;
+      workerProgram = undefined;
+      earliestHandoff = 2 * merged;
+    }
+    if (mergeAt === -1) ahead = undefined;
+    return merged - 1;
+  };
+  const skipMerged = (index: number) =>
+    ahead === undefined ? index : finishAhead(ahead.mergeAhead(index + 1));
   const expandInWorkers = (index: number, active: TypedWorkers) => {
-    if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
-    if (!isPoolLoaded) {
-      active.load({
-        code: {
-          source: compiled.workerSource ?? compiled.code.source,
-          inputs: compiled.code.inputs,
-        },
-        fingerprinter: workerFingerprinter,
-        isEncoded,
-        isImaged,
-        isDeadlockChecked: check.isDeadlockChecked,
-        maximumSetSize: getMaximumSetSize(),
-      });
-      isPoolLoaded = true;
+    const waiting = statistics.distinct - index - 1;
+    const elapsed = performance.now() - startedAt;
+    const secondHandoff = elapsed < LONG_SEARCH_MS ? SECOND_THREAD_HANDOFF : LONG_SEARCH_HANDOFF;
+    const handoff = isMainExpanding ? secondHandoff : WORKER_HANDOFF_CHUNK * active.count;
+    stateMs = elapsed / (index + 1);
+    const isWorthwhile =
+      waiting >= handoff || (isMainExpanding && waiting * stateMs >= SECOND_THREAD_HANDOFF_MS);
+    if (index < earliestHandoff || !isWorthwhile) return index;
+    const isSharingRows = isMainExpanding && compiled.packedStates !== undefined;
+    if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
+    if (workerProgram === undefined) {
+      if (elapsed < LEAST_MS_BEFORE_THREADS) return index;
+      workerProgram = createWorkerProgram();
+      collectGarbage();
+      active.load(workerProgram);
+      sentRules = 0;
+      if (active.count >= MINIMUM_PREPARED_WORKERS) {
+        compiled.prepareRules?.((statistics.distinct / (index + 1)) ** GROWTH_STEPS);
+      }
       return index;
     }
     if (!active.isReady()) return index;
-    if (program.plains.recPoolList.length > 0)
-      active.loadRecords(program.plains.recPoolList.map((recPool) => recPool.getWorkerData()));
+    if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
+    const recPools = sendRecords(active);
+    const loadedProgram = workerProgram;
+    const createWaitExpander = () => {
+      sendRecords(active);
+      const ownProgram = structuredClone(loadedProgram);
+      if (ownProgram.rules !== undefined && compiled.rules !== undefined) {
+        ownProgram.rules.fasterRules = compiled.rules.fasterRules;
+      }
+      const expander = createChunkExpander(ownProgram, check.engine?.replaceSearch);
+      expander.loadRecords(
+        structuredClone(program.plains.recPoolList.map((recPool) => recPool.getWorkerData())),
+      );
+      return expander;
+    };
+    const mainExpander =
+      isMainExpanding && live
+        ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
+        : undefined;
+    if (mainExpander !== undefined) {
+      mainExpander.loadRecords(recPools);
+      collectGarbage();
+    }
     pool = undefined;
-    return searchInWorkers(index + 1, active) - 1;
+    if (livePlan !== undefined) {
+      liveWords = readLiveWords(livePlan);
+      isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
+    }
+    isHandoffRetried = false;
+    ahead = createAhead(index + 1, active, mainExpander, createWaitExpander);
+    return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {
-    if (isImaged) throw DEOPT;
     const parents = new Int32Array(statistics.distinct);
     let expanded = 0;
     let child = initialStates.distinct;
@@ -12417,7 +16640,91 @@ const search = (
       },
     });
   };
+  const sampleStates = (first: number) => {
+    const step = Math.ceil((statistics.distinct - first) / PACKED_SAMPLE_STATES);
+    const cursor = { data: reader.data, position: reader.position };
+    const states: Plain[][] = [];
+    let index = 0;
+    for (let page = reader.page; page < keys.pages.length; page++) {
+      if (page > reader.page) {
+        cursor.data = keys.pages[page];
+        cursor.position = 0;
+      }
+      const end = keys.ends[page] ?? keys.size;
+      for (; cursor.position < end; index++) {
+        const isSampled = index % step === 0;
+        if (!isSampled && compiled.stateBytes !== undefined) cursor.position += compiled.stateBytes;
+        else {
+          const state = compiled.decode(cursor);
+          if (isSampled) states.push(state.map(copyPlain));
+        }
+      }
+    }
+    return states;
+  };
+  const packStates = (first: number) => {
+    const rules = compiled.rules;
+    const isPacked = compiled.packedStates !== undefined;
+    packingLook = Infinity;
+    if (rules === undefined || images.length > 0) return;
+    if (!isPacked) {
+      if (compiled.stateBytes !== undefined) return;
+      if (statistics.distinct > MAXIMUM_PACKED_SEARCH_STATES) return;
+    }
+    const states = [...plains.packedStates, ...sampleStates(first)];
+    const rows =
+      plains.packings === MAXIMUM_PACKINGS
+        ? undefined
+        : check.engine?.findPackedRows(
+            rules,
+            compiled.code.inputs,
+            program.plains.recPoolList,
+            compiled,
+            states,
+          );
+    if (isPacked || rows !== undefined) {
+      const kept = states.filter((_state, index) => index % KEPT_SAMPLE_STEP === 0);
+      throw new PackedRowsFound(rows, kept);
+    }
+  };
+  const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
+  const packingCheck =
+    canExpandWords &&
+    isPackingPossible &&
+    check.view === undefined &&
+    compiled.packedStates === undefined
+      ? PACKED_SEARCH_STATES
+      : Infinity;
+  let packingLook = packingCheck / 2;
+  let lastWaiting = 0;
+  const isPackingDue = (expanded: number) => {
+    const escapes = compiled.packedStates?.escapes ?? 0;
+    if (escapes >= MINIMUM_ESCAPES && escapes >= statistics.distinct * MAXIMUM_ESCAPED_SHARE) {
+      return true;
+    }
+    if (statistics.distinct < packingLook) return false;
+    const waiting = statistics.distinct - expanded;
+    const isQueueGrowing = waiting > lastWaiting;
+    const isDue = packingLook > packingCheck || (packingLook === packingCheck && isQueueGrowing);
+    lastWaiting = waiting;
+    packingLook *= 2;
+    return isDue;
+  };
   if (useFastSuccessor) {
+    const finishExpansion = (last: number) => {
+      let index = last;
+      if ((index & 63) === 63) {
+        if (isPackingDue(index + 1)) packStates(index + 1);
+        check.reportProgress?.(
+          statistics.generated,
+          statistics.distinct,
+          Math.max(statistics.distinct - index - 2, 0),
+          statistics.depth,
+        );
+        if (pool) index = expandInWorkers(index, pool);
+      }
+      return index + 1 === mergeAt ? skipMerged(index) : index;
+    };
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
     const nextState = compiled.next;
@@ -12445,23 +16752,55 @@ const search = (
         addFingerprints(0, reader.position);
         isFingerprintedOnRead = true;
       }
-      const state = decodeState(reader);
+      const position = reader.position;
+      program.level.value = level.depth + 1;
+      let following = 0;
+      if (wordExpander !== undefined) {
+        const pageEnd = keys.ends[reader.page] ?? keys.size;
+        const inPage = ((pageEnd - position) >>> 2) / stateWords;
+        const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
+        following = Math.min(last - index, inPage, 64 - (index & 63));
+        const states = readWords();
+        const start = position >>> 2;
+        const shouldExpandAll = !isFingerprintedOnRead || wordFingerprinter !== undefined;
+        const expanded = shouldExpandAll
+          ? wordExpander.expandAll(states, start, index, following, isDeadlockChecked)
+          : 0;
+        if (expanded > 0) {
+          if (isFingerprintedOnRead) addWordFingerprints(states, start, expanded);
+          reader.position = position + ((expanded * stateWords) << 2);
+          const freshEnds = wordExpander.freshEnds;
+          countOutDegrees(outDegrees, freshEnds, expanded);
+          if (isPathKept) pushAllFinds(finds, freshEnds, expanded);
+          index = finishExpansion(index + expanded - 1);
+          continue;
+        }
+      }
+      const isExpandedAsWords = wordExpander !== undefined;
+      const state = isExpandedAsWords ? NO_STATE : decodeState(reader);
+      if (isExpandedAsWords) reader.position = position + (stateWords << 2);
       if (isFingerprintedOnRead) {
-        fpFn(state);
-        addFingerprintWords(fpWords[0], fpWords[1]);
+        if (isExpandedAsWords && wordFingerprinter !== undefined) {
+          addWordFingerprints(readWords(), position >>> 2, 1);
+        } else {
+          fpFn(isExpandedAsWords ? decodeState({ data: reader.data, position }) : state);
+          addFingerprintWords(fpWords[0], fpWords[1]);
+        }
       }
       expanding.state = state;
       expanding.index = index;
-      program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
       try {
-        if (fastNext !== undefined) fastNext(state);
-        else nextState(state, stepEmit);
+        if (wordExpander !== undefined) {
+          wordExpander.expandOne(readWords(), position >>> 2, index, following);
+        } else if (fastNext !== undefined) fastNext(state);
+        else nextState(state, stepEmit, stepEmitAll);
       } catch (error) {
         if (error !== STOP) throw error;
       }
+      statistics.generated += expansion.successors;
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
@@ -12486,15 +16825,7 @@ const search = (
       statistics.generated += compiled.composed[0];
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
-        check.reportProgress?.(
-          statistics.generated,
-          statistics.distinct,
-          Math.max(statistics.distinct - index - 2, 0),
-          statistics.depth,
-        );
-        if (pool) index = expandInWorkers(index, pool);
-      }
+      index = finishExpansion(index);
     }
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
@@ -12507,6 +16838,7 @@ const search = (
       expanding.state = state;
       expanding.index = index;
       holdsActionProperties = compiled.actionProperties?.(state);
+      isStutterHeld = false;
       program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;
@@ -12514,18 +16846,13 @@ const search = (
       enabled.fill(0);
       compiled.composed[0] = 0;
       try {
-        compiled.next(state, stepEmit);
+        compiled.next(state, stepEmit, stepEmitAll);
       } catch (error) {
         if (error !== STOP) throw error;
       }
-      const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
+      statistics.generated += expansion.successors;
       if (violations.length > 0) {
-        if (
-          live &&
-          ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
-        ) {
-          throw DEOPT;
-        }
+        if (live?.addState(index, state, liveSuccessors)) throw DEOPT;
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
           deadlock: undefined,
@@ -12541,7 +16868,6 @@ const search = (
       }
       const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
       if (!isDeadlocked) statistics.generated += compiled.composed[0];
-      if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
       isTaken = isTakingSteps;
       const isLiveViolated = live?.addState(index, state, liveSuccessors);
       isTaken = false;
@@ -12556,6 +16882,7 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if ((index & 63) === 63) {
+        if (isPackingDue(index + 1)) packStates(index + 1);
         const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -12565,7 +16892,11 @@ const search = (
         );
         if (lasso) return getLassoResult(lasso, statistics.distinct - index - 1);
         if (pool) index = expandInWorkers(index, pool);
+        if (periodic.lasso !== undefined) {
+          return getLassoResult(periodic.lasso, statistics.distinct - index - 1);
+        }
       }
+      if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();

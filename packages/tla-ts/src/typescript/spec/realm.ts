@@ -1,7 +1,9 @@
 import { TlaError } from "../../errors";
 import { isErrorNamed } from "../../realm-checks";
 import { HOST_BUILTINS } from "./host-builtins";
+import type { IntlAgreement } from "./host-intl-agreement";
 import type { Library, OwnedProperty } from "./library";
+import { getCanonicalLocales, isAnyLocaleSupported, LOCALE_SERVICES } from "./locale-names";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { getUnitsOf } from "./units";
@@ -38,6 +40,8 @@ export interface HostRealm {
   parseDate?: (text: string) => number;
   isRejectedZone?: (name: string) => boolean;
   getLocale?: (tag: string) => HostLocale | undefined;
+  /** Which of the host's Intl answers are Node's, where the host isn't Node. */
+  intl?: IntlAgreement;
   recordedLocales: { tag: string; locale?: HostLocale }[];
   builtinModules: string[];
 }
@@ -123,17 +127,7 @@ const QUIET_CONSTRUCTORS = new Set([
   "ReadableStream",
 ]);
 
-const LOCALE_SERVICES = [
-  "Collator",
-  "DateTimeFormat",
-  "DisplayNames",
-  "DurationFormat",
-  "ListFormat",
-  "NumberFormat",
-  "PluralRules",
-  "RelativeTimeFormat",
-  "Segmenter",
-].filter((service) => service in Intl);
+const HOST_LOCALE_SERVICES = LOCALE_SERVICES.filter((service) => service in Intl);
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
@@ -370,6 +364,73 @@ export const isRejectedZone = (scriptGlobal: object, name: string) => {
   return result;
 };
 
+const readLocale = (tag: string): HostLocale | undefined => {
+  const canonical = (() => {
+    try {
+      return getCanonicalLocales(tag)[0];
+    } catch (error) {
+      if (!(error instanceof HOST_BUILTINS.RangeError)) throw error;
+      return undefined;
+    }
+  })();
+  if (canonical === undefined) return undefined;
+  const getSupported = (localeMatcher: string) =>
+    HOST_LOCALE_SERVICES.filter((service) =>
+      isAnyLocaleSupported(service, [canonical], localeMatcher, tag),
+    );
+  const lookup = getSupported("lookup");
+  const bestFit = getSupported("best fit");
+  return {
+    canonical,
+    lookup,
+    bestFit,
+    differs: HOST_LOCALE_SERVICES.filter(
+      (service) => lookup.includes(service) !== bestFit.includes(service),
+    ),
+  };
+};
+
+const getZoneName = () => / \(.*\)$/.exec(new HOST_BUILTINS.Date(0).toString())?.[0] ?? "";
+
+const getDefaultTag = (environment: NodeJS.ProcessEnv) => {
+  const name = environment.LC_ALL ?? environment.LC_MESSAGES ?? environment.LANG ?? "C";
+  const tag = name.split(/[.@]/)[0].replaceAll("_", "-");
+  return tag === "C" || tag === "POSIX" ? "en-US" : tag;
+};
+
+// Bun's default locale is always en-US, and Node's is the environment's.
+const getEnvironmentLocale = () => {
+  try {
+    return getCanonicalLocales(getDefaultTag(globalThis.process.env))[0] ?? "und";
+  } catch (error) {
+    if (!isErrorNamed(error, "RangeError")) throw error;
+    return "und";
+  }
+};
+
+/** A realm that Node recorded, with what the running host tells in place of the recording machine's. */
+export const getLiveRealm = (
+  recorded: HostRealm,
+  createAgreement: (locale: string) => IntlAgreement,
+): HostRealm => {
+  const locale = getEnvironmentLocale();
+  let agreement: IntlAgreement | undefined;
+  return {
+    ...recorded,
+    locale,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    zoneName: getZoneName(),
+    parseDate: (text) => Date.parse(text),
+    isRejectedZone: hasHostTemporalZonedDateTime(globalThis)
+      ? (name) => isRejectedZone(globalThis, name)
+      : undefined,
+    getLocale: readLocale,
+    get intl() {
+      return (agreement ??= createAgreement(locale));
+    },
+  };
+};
+
 export const recordHostRealm = (
   query: RealmQuery,
   globals: readonly HostGlobal[] = getOwnGlobals(),
@@ -412,37 +473,7 @@ export const recordHostRealm = (
   const MAX_LOCALE_CACHE = 4096;
   const getLocale = (tag: string): HostLocale | undefined => {
     if (localeCache.has(tag)) return localeCache.get(tag);
-    const canonical = (() => {
-      try {
-        return HOST_BUILTINS.Intl.getCanonicalLocales(tag)[0];
-      } catch (error) {
-        if (!(error instanceof HOST_BUILTINS.RangeError)) throw error;
-        return undefined;
-      }
-    })();
-    if (canonical === undefined) {
-      if (localeCache.size < MAX_LOCALE_CACHE) localeCache.set(tag, undefined);
-      return undefined;
-    }
-    const getSupported = (localeMatcher: string) =>
-      LOCALE_SERVICES.filter((service) => {
-        const supported: unknown = Reflect.apply(
-          Reflect.get(Reflect.get(HOST_BUILTINS.Intl, service), "supportedLocalesOf"),
-          undefined,
-          [tag, { localeMatcher }],
-        );
-        return Array.isArray(supported) && supported.length > 0;
-      });
-    const lookup = getSupported("lookup");
-    const bestFit = getSupported("best fit");
-    const result: HostLocale = {
-      canonical,
-      lookup,
-      bestFit,
-      differs: LOCALE_SERVICES.filter(
-        (service) => lookup.includes(service) !== bestFit.includes(service),
-      ),
-    };
+    const result = readLocale(tag);
     if (localeCache.size < MAX_LOCALE_CACHE) localeCache.set(tag, result);
     return result;
   };
@@ -531,7 +562,7 @@ export const recordHostRealm = (
       return getDefaults().timeZone;
     },
     get zoneName() {
-      cachedZoneName ??= / \(.*\)$/.exec(new HOST_BUILTINS.Date(0).toString())?.[0] ?? "";
+      cachedZoneName ??= getZoneName();
       return cachedZoneName;
     },
     parseDate: (text) => HOST_BUILTINS.Date.parse(text),

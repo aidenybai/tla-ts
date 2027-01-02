@@ -105,6 +105,7 @@ import { type CompiledSpec, markAcceptedCompiledSpec } from "../compile";
 import { getUnmetLaws } from "../contracts/lowered-tags";
 import type { CompiledInput } from "./typescript";
 import type { LimitedInstance } from "../typescript/spec/instances";
+import { isSecondThreadUsed } from "../second-thread";
 import {
   clearHeldOutput,
   getHeldExitCode,
@@ -625,7 +626,7 @@ const checkSpec = async (
       const getRuntimeInvariantSource = (name: string) =>
         runtimeInvariants.find((invariant) => invariant.module === name)?.source;
       const workerPrograms =
-        compiled !== undefined && args.workers > 1
+        compiled !== undefined && (args.workers > 1 || isSecondThreadUsed())
           ? await import("../typescript/spec/worker-program")
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
@@ -665,7 +666,7 @@ const checkSpec = async (
         answerHost: compiled?.answerHost,
         orderView: compiled?.orderView,
         workers: args.workers,
-        shouldDeferWorkers: !args.hasWorkersOption,
+        shouldDeferWorkers: !args.hasWorkersOption || args.workers === 1,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
         livenessCheck:
@@ -822,9 +823,12 @@ const checkSpec = async (
         });
       if (args.mode !== "model-check") {
         const simulate = (await import("../simulate")).simulate;
+        const loadStepCompiler = (await import("../step-checks")).loadStepCompiler;
+        const stepCompiler = await loadStepCompiler(options);
         const status = await runAttempts((attempt) =>
           simulate({
             ...attempt,
+            stepCompiler,
             traceDepth: args.traceDepth,
             traceCount: args.traceCount,
             aril: args.aril,

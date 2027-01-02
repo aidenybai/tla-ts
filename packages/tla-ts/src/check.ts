@@ -193,8 +193,10 @@ import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
+import { isRuleEngineLoaded } from "./rule-plans";
 
 type TypedTierModule = typeof import("./typed-tier");
+type RuleEngine = typeof import("./rule-search");
 import {
   createCanonicalizer,
   DEFAULT_SET_BOUND,
@@ -596,7 +598,7 @@ export const checkSequentially = (
   clock: Clock,
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
-  const run = (typedTier: TypedTierModule | undefined) => {
+  const run = (typedTier: TypedTierModule | undefined, engine: RuleEngine | undefined) => {
     const dumpWriter =
       options.dump && createStateWriter(options.dump, options.writeFile, options.version);
     const stateWriter = options.stateGraph
@@ -616,6 +618,7 @@ export const checkSequentially = (
         startedAt,
         clock,
         typedTier,
+        engine,
       );
     } catch (error) {
       const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
@@ -635,15 +638,19 @@ export const checkSequentially = (
     (options.maxSetSize === undefined || options.maxSetSize > DEFAULT_SET_BOUND) &&
     !sequential.isTypedTierSkipped
   ) {
-    return import("./typed-tier").then(run);
+    const typedTier = import("./typed-tier");
+    return isRuleEngineLoaded()
+      ? Promise.all([typedTier, import("./rule-search")]).then((modules) => run(...modules))
+      : typedTier.then((module) => run(module, undefined));
   }
-  return run(undefined);
+  return run(undefined, undefined);
 };
 
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
 const LEAST_WAITING_IN_PROOF = 2;
+const MINIMUM_WAITING_MS = 0.5;
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -696,10 +703,16 @@ const searchStates = (
   startedAt: number,
   clock: Clock,
   typedTier: TypedTierModule | undefined,
+  engine: RuleEngine | undefined,
 ): CheckResult | Promise<CheckResult> => {
   const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
-  const output = createOutputCapture(options.onPrint ?? console.log);
+  const onPrint = options.onPrint ?? console.log;
+  let repeatedLines = 0;
+  const output = createOutputCapture((text) => {
+    if (repeatedLines > 0) repeatedLines--;
+    else onPrint(text);
+  });
   const captureOutput = output.captureOutput;
   const printOutput = (lines: OutputLine[]) => {
     for (const line of lines) {
@@ -915,7 +928,7 @@ const searchStates = (
       specification.assumptions,
       environment,
       (expression) =>
-        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression),
+        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression, engine),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||
@@ -1040,16 +1053,20 @@ const searchStates = (
     return findGeneratedMatch(generated, isMatch);
   };
   // TLC generates the successors of each action again, which its coverage counts.
-  const findSuccessorAction = (state: Value[], isMatch: (successor: Successor) => boolean) =>
-    coverage
+  const findSuccessorAction = (
+    state: Value[],
+    isMatch: (successor: Successor) => boolean,
+    taken?: SpecAction,
+  ): SpecAction | undefined => {
+    const hasStep = (item: SpecAction) =>
+      findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !== undefined;
+    if (taken !== undefined && hasStep(taken)) return taken;
+    return coverage
       ? coverageActions.find(
           (item) => findCoveredSuccessor(coverage, item, state, isMatch) !== undefined,
         )
-      : nextActions.find(
-          (item) =>
-            findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !==
-            undefined,
-        );
+      : nextActions.find(hasStep);
+  };
   // TLC's Tool#getState rebuilds a trace's states with each action's cost model, which their values keep.
   const findRebuiltSuccessor = (state: Value[], isMatch: (successor: Successor) => boolean) => {
     if (coverage) {
@@ -2241,6 +2258,9 @@ const searchStates = (
     options.onLongSearch?.();
   };
   let isTypedInitialReported = false;
+  let initialOutput: OutputLine[] = [];
+  let initialProgress: { line: number; count: number }[] = [];
+  let shownLines = 0;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
   const isTierDeferred = search.isViewed && liveness !== undefined;
@@ -2261,15 +2281,40 @@ const searchStates = (
       isDeadlockChecked: config.checkDeadlock,
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
-      isHandedOver: isTierDeferred,
       workers: options.workers ?? 1,
+      engine,
+      captureInitialOutput: (enumerate) => {
+        initialProgress = [];
+        let visited = 0;
+        const markState = () => {
+          reportInitialStatesProgress(visited++, (progress) => {
+            const line = output.getCapturedLines()?.length ?? 0;
+            initialProgress.push({ line, count: progress.count });
+          });
+        };
+        captureOutput(() => {
+          initialOutput = output.getCapturedLines() ?? [];
+          enumerate(markState);
+        });
+      },
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;
         if (isTypedInitialReported) return;
         isTypedInitialReported = true;
-        for (let count = 2; count < initialStates.generated; count *= 2) {
-          reportInitialStatesProgress(count, options.onProgress);
+        shownLines = initialOutput.length;
+        if (shownLines > 0) {
+          let shown = 0;
+          for (const mark of initialProgress) {
+            printOutput(initialOutput.slice(shown, mark.line));
+            reportInitialStatesProgress(mark.count, options.onProgress);
+            shown = mark.line;
+          }
+          printOutput(initialOutput.slice(shown));
+        } else {
+          for (let count = 2; count < initialStates.generated; count *= 2) {
+            reportInitialStatesProgress(count, options.onProgress);
+          }
         }
         options.onProgress?.({ kind: "initial-states-computed", initialStates });
         typedPeriodic = createPeriodicWork();
@@ -2301,11 +2346,15 @@ const searchStates = (
   };
   const getAcceptedSearch = (searched: TypedResult | TlaError | undefined) =>
     searched instanceof TlaError ||
-    (options.isContinued && searched && (searched.violation || searched.deadlock || searched.lasso))
+    ((options.isContinued || shownLines > 0) &&
+      searched &&
+      (searched.violation || searched.deadlock || searched.lasso))
       ? undefined
       : searched;
   const typedSearch = isTierDeferred ? undefined : runTypedSearch();
   const typed = getAcceptedSearch(typedSearch);
+  if (typed === undefined) repeatedLines = shownLines;
+  if (typedSearch instanceof TlaError) printOutput(initialOutput);
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
@@ -2346,11 +2395,12 @@ const searchStates = (
       outDegrees: searched.outDegrees,
       fingerprintDistance: options.isFingerprintDistanceSkipped
         ? undefined
-        : getFingerprintDistance(
+        : (searched.fingerprintDistance ??
+          getFingerprintDistance(
             searched.distinctStates,
             searched.generatedStates,
             searched.forEachFingerprintRun,
-          ),
+          )),
     };
   };
   if (typed && !typed.deadlock && !typed.violation && !typed.lasso) return finishTypedSearch(typed);
@@ -2524,7 +2574,7 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue && options.workers !== 1) {
     options.onProgress?.({ kind: "one-worker" });
   }
   const createExpandHere =
@@ -3420,7 +3470,11 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
-          if (isParallel && proving === environment) {
+          if (
+            isParallel &&
+            proving === environment &&
+            unknownStates.length - position >= LEAST_WAITING_IN_PROOF
+          ) {
             proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
           }
           const visitTaken = proofWorkers?.take(position, isSeen);
@@ -3505,7 +3559,7 @@ const searchStates = (
     if (faulted === undefined) throw new TlaCounterProofError();
     return faulted;
   };
-  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
+  const searchStartedAt = loadedFrom === undefined ? undefined : clock.now();
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
@@ -3528,7 +3582,19 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
+  const isWaitingWorkWorthwhile = (index: number) => {
+    if (loadedFrom === undefined || searchStartedAt === undefined) return true;
+    const searchTime = clock.now() - searchStartedAt;
+    return (
+      searchTime >= searchStartedAt - loadedFrom &&
+      (states.length - index) * searchTime >= MINIMUM_WAITING_MS * index
+    );
+  };
   const searchQueue = () => {
+    if (typedLasso && liveness && isTypedLassoPeriodic) {
+      runtime.setEveryWorkerRegister = setEveryWorkerRegister;
+      return reportLasso(liveness, typedLasso);
+    }
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
@@ -3539,11 +3605,7 @@ const searchStates = (
         const finished = searchRestOnTier();
         if (finished || typedLasso) return finished;
       }
-      if (
-        isWorkerStartDue &&
-        states.length - index > 1 &&
-        (workersDueAt === undefined || clock.now() >= workersDueAt)
-      ) {
+      if (isWorkerStartDue && states.length - index > 1 && isWaitingWorkWorthwhile(index)) {
         isWorkerStartDue = false;
         successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {

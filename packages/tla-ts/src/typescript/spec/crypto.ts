@@ -2,19 +2,11 @@ import { NODE_GLOBALS } from "./node-globals";
 import { getHostSystem } from "../system";
 import { THROW_NODE_ERROR } from "./buffer-binding";
 import { getNodeModules, getNodeParts, PROXY_TRAPS, type NodeParts } from "./compile";
+import { CRYPTO_SOURCE_IDS, getNodeCrypto } from "./node-library";
 import { CRYPTO_BINDING, CRYPTO_BINDING_PRIMORDIALS } from "./crypto-binding";
 
-const CRYPTO_SOURCES = [
-  "internal/streams/lazy_transform",
-  "internal/crypto/hashnames",
-  "internal/crypto/util",
-  "internal/crypto/keys",
-  "internal/crypto/hash",
-  "crypto",
-];
-
 const CRYPTO_PARTS: NodeParts = {
-  ids: CRYPTO_SOURCES,
+  ids: CRYPTO_SOURCE_IDS,
   errors: [
     "ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED",
     "ERR_CRYPTO_ENGINE_UNKNOWN",
@@ -30,33 +22,39 @@ const CRYPTO_PARTS: NodeParts = {
     "ERR_OUT_OF_RANGE",
     "ERR_WORKER_UNSUPPORTED_OPERATION",
   ],
-  declarations: {
-    "internal/errors": ["addNumericalSeparator", "hideStackFrames"],
-    "internal/validators": [
-      "kValidateObjectNone",
-      "kValidateObjectAllowNullable",
-      "kValidateObjectAllowArray",
-      "kValidateObjectAllowFunction",
-      "validateArray",
-      "validateEncoding",
-      "validateNumber",
-      "validateObject",
-      "validateOneOf",
-      "validateString",
-      "validateUint32",
-    ],
-    "internal/util": [
-      "codesWarned",
-      "deprecate",
-      "filterDuplicateStrings",
-      "getDeprecationWarningEmitter",
-      "kEmptyObject",
-      "kEnumerableProperty",
-      "normalizeEncoding",
-      "setOwnProperty",
-      "slowCases",
-    ],
-  },
+  declarations: [
+    { id: "internal/errors", names: ["addNumericalSeparator", "hideStackFrames"] },
+    {
+      id: "internal/validators",
+      names: [
+        "kValidateObjectNone",
+        "kValidateObjectAllowNullable",
+        "kValidateObjectAllowArray",
+        "kValidateObjectAllowFunction",
+        "validateArray",
+        "validateEncoding",
+        "validateNumber",
+        "validateObject",
+        "validateOneOf",
+        "validateString",
+        "validateUint32",
+      ],
+    },
+    {
+      id: "internal/util",
+      names: [
+        "codesWarned",
+        "deprecate",
+        "filterDuplicateStrings",
+        "getDeprecationWarningEmitter",
+        "kEmptyObject",
+        "kEnumerableProperty",
+        "normalizeEncoding",
+        "setOwnProperty",
+        "slowCases",
+      ],
+    },
+  ],
   primordials: [
     ...CRYPTO_BINDING_PRIMORDIALS,
     "ReflectSet",
@@ -84,15 +82,16 @@ return { Transform: new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => (tra
 
 // Node's own lib/crypto.js and the internal modules that hash, over the bindings that crypto-binding.ts ports.
 export const getCryptoText = () => {
-  const parts = getNodeParts(CRYPTO_PARTS, getHostSystem());
+  const system = getHostSystem();
+  const parts = getNodeParts(CRYPTO_PARTS, system);
   if (parts === undefined) return "";
-  const host = process.getBuiltinModule("node:crypto");
+  const host = getNodeCrypto(system);
   const { defaultCipherList, ...constants } = host.constants;
   const required = [
-    ...parts.sources[CRYPTO_SOURCES.indexOf("crypto")].matchAll(
+    ...parts.sources[CRYPTO_SOURCE_IDS.indexOf("crypto")].matchAll(
       /const (?:\{([^}]*)\}|(\w+)) = require\('(internal\/crypto\/[^']+)'\);/g,
     ),
-  ].filter((match) => !CRYPTO_SOURCES.includes(match[3]));
+  ].filter((match) => !CRYPTO_SOURCE_IDS.some((id) => id === match[3]));
   return `${parts.prelude}${NODE_GLOBALS}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
   ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
@@ -124,7 +123,7 @@ const bindings = {
     getCurves: () => unmodeled("crypto.getCurves"),
     getFipsCrypto: () => 0,
     getFipsCryptoGeneration: () => 0,
-    getHashes: () => ${JSON.stringify(host.getHashes())},
+    getHashes: () => ${JSON.stringify(host.hashes)},
     getKeyObjectSlots,
     getMacs: () => unmodeled("crypto.getMacs"),
     isCryptoKey: () => false,
@@ -211,7 +210,7 @@ ${required
   .join("")}};
 ${UNREAD_STREAM}const subtle = stub("subtle", "unmodeled", {});
 ${getNodeModules(
-  CRYPTO_SOURCES,
+  CRYPTO_SOURCE_IDS,
   parts.sources.map((source) =>
     source
       .replace("lazyWebCrypto().crypto.subtle", "subtle")

@@ -281,3 +281,23 @@ export const getMedian = (values: number[]) =>
 
 export const formatSeconds = (milliseconds: number, digits = 2) =>
   `${(milliseconds / 1000).toFixed(digits)} s`;
+
+const BINARY_PATH = join(import.meta.dirname, "../dist-aot/tla");
+
+export const getBenchmarkCommand = () => {
+  if (!existsSync(BINARY_PATH)) {
+    console.error("Build the executable first with bun run build:aot");
+    process.exit(1);
+  }
+  return [BINARY_PATH];
+};
+
+export const compileSpec = async (directory: string, specFile: string, executable: string) => {
+  const cli = join(import.meta.dirname, "../dist/cli.js");
+  const args = [cli, "compile", "-out", executable, "-workers", "1", specFile];
+  const compiled = await runProcess("bun", args, { directory });
+  if (!existsSync(executable)) {
+    console.error(`tla compile failed on ${specFile}:\n${compiled.output}`);
+    process.exit(1);
+  }
+};

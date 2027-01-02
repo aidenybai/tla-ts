@@ -42,6 +42,7 @@ import {
   isWideDefinition,
   isWideString,
   type LocalFacts,
+  isNonconstant,
 } from "./dependencies";
 import {
   createEnvironment,
@@ -544,10 +545,7 @@ export const reportStartup = (
           const totalWidth =
             image.entries.length + image.initialStateCount * image.initialStateWidth;
           const decoded =
-            createStateDecoder(
-              totalWidth,
-              SHOULD_SHARE_INT_BUFFERS,
-            )({
+            createStateDecoder(totalWidth, SHOULD_SHARE_INT_BUFFERS).decode({
               words: image.words,
               strings: image.strings,
               count: image.count,
@@ -762,6 +760,20 @@ const getConjuncts = (expression: Expression, environment: Environment): Express
   }
   return [expression];
 };
+
+const getUnprintedParts = (expression: Expression, environment: Environment): Expression[] =>
+  getConjuncts(expression, environment).flatMap((part) => {
+    if (part.kind === "Or")
+      return part.operands.flatMap((operand) => getUnprintedParts(operand, environment));
+    if (part.kind === "If") {
+      return [part.condition, part.consequent, part.alternative].flatMap((branch) =>
+        getUnprintedParts(branch, environment),
+      );
+    }
+    if (part.kind !== "Apply" || isNonconstant(part, environment)) return [part];
+    const operator = getBuiltinName(part.operator, environment);
+    return operator === "Print" || operator === "PrintT" ? part.args : [part];
+  });
 
 const createTheoremError = (theorem: TheoremReference, usage: string) =>
   new TlaConfigError(
@@ -1319,6 +1331,10 @@ export interface Search {
   isViewTraced: boolean;
   isViewRepeated: boolean;
   isImpure: () => boolean;
+  /** Whether evaluating an invariant or an action property does more than give its value. */
+  isCheckImpure: () => boolean;
+  /** Whether taking a step could do more than find the next states and check them, as printing does. */
+  hasStepEffect: (liveness: Solution[]) => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
         init: Expression;
@@ -2228,6 +2244,11 @@ export const createSearch = (
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
+  const hasImpureConstant = () =>
+    [...environment.facts.ids.keys()].some(
+      (definition) =>
+        hasStartupValue(definition, environment) && isImpureDefinition(definition, environment),
+    );
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
   return {
     properties,
@@ -2298,11 +2319,7 @@ export const createSearch = (
       return scopeExpressions === undefined ||
         checkScopes.some((expressions) => expressions === undefined)
         ? isImpure(environment)
-        : [...environment.facts.ids.keys()].some(
-            (definition) =>
-              hasStartupValue(definition, environment) &&
-              isImpureDefinition(definition, environment),
-          ) ||
+        : hasImpureConstant() ||
             isExpressionImpure(
               [
                 ...(spec.init ? [spec.init] : []),
@@ -2321,6 +2338,43 @@ export const createSearch = (
               environment,
               "any",
             );
+    },
+    isCheckImpure: () =>
+      hasImpureConstant() ||
+      isExpressionImpure(
+        [
+          ...invariants.map((invariant) => invariant.expression),
+          ...properties.actionProperties.flatMap((property) => [
+            property.action,
+            property.subscript,
+            ...(getScopeExpressions(property.scope) ?? []),
+          ]),
+        ],
+        environment,
+        "any",
+      ),
+    hasStepEffect: (liveness) => {
+      if (hasImpureConstant() || scopeExpressions === undefined || spec.next === undefined) {
+        return true;
+      }
+      const expressions = [
+        spec.next,
+        ...scopeExpressions,
+        ...invariants.map((invariant) => invariant.expression),
+        ...constraints.map((constraint) => constraint.expression),
+        ...actionConstraints.map((constraint) => constraint.expression),
+        ...properties.actionProperties.flatMap((property) => [
+          property.action,
+          property.subscript,
+          ...(getScopeExpressions(property.scope) ?? []),
+        ]),
+        ...(view === undefined ? [] : [view.expression]),
+        ...getLiveExpressions(liveness),
+      ];
+      return (
+        isExpressionImpure(expressions, environment, "replayed") ||
+        isExpressionImpure(expressions, environment, "traced")
+      );
     },
     getTypedChecks: (liveness) => {
       const isInterpreted =
@@ -2350,9 +2404,11 @@ export const createSearch = (
           : hasReplayedConstant(environment) ||
             isExpressionImpure(
               [
-                spec.init,
+                ...getUnprintedParts(spec.init, environment),
                 spec.next,
-                ...invariantExpressions,
+                ...invariantExpressions.flatMap((invariant) =>
+                  getUnprintedParts(invariant, environment),
+                ),
                 ...constraintExpressions,
                 ...actionConstraintExpressions,
                 ...initialExpressions,

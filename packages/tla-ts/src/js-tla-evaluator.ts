@@ -8,8 +8,9 @@ import {
   type Expression,
   type OperatorDefinition,
 } from "./ast";
-import { generateLoop } from "./codegen";
+import { generateLoop } from "./generated-loop";
 import { isNonconstantOperator } from "./dependencies";
+import { createGenerated, getReturn } from "./generated-code";
 import {
   isStackOverflow,
   TlaAssertionError,
@@ -596,7 +597,7 @@ const compileOperatorArgument = (
     }
     const block: Block = { locals: [] };
     const body = compileExpression(unit, block, inner, argument.body);
-    return `((${params.join(", ")}) => {${declare(block)} return ${body}; })`;
+    return `((${params.join(", ")}) => {${declare(block)} ${getReturn(body)} })`;
   }
   const name = getOperatorArgumentName(argument);
   const local = isLocallyResolved(argument) ? scope.get(name) : undefined;
@@ -729,7 +730,8 @@ const compileBuiltinCall = (
     if (builtin.evaluateBinary !== undefined && values.length === 2) {
       return `${reference}.evaluateBinary(${values[0]}, ${values[1]})`;
     }
-    return `${reference}.evaluate([${values.join(", ")}], R.context)`;
+    const method = builtin.evaluateChecked === undefined ? "evaluate" : "evaluateChecked";
+    return `${reference}.${method}([${values.join(", ")}], R.context)`;
   }
   const values = args.map((argument) => {
     if (isValueArgument(argument)) return compileExpression(unit, block, scope, argument);
@@ -916,7 +918,7 @@ const compileLocalOperator = (
   }
   const block: Block = { locals: [] };
   const body = compileExpression(unit, block, inner, definition.body);
-  return `((${params.join(", ")}) => {${declare(block)} return ${body}; })`;
+  return `((${params.join(", ")}) => {${declare(block)} ${getReturn(body)} })`;
 };
 
 const MAX_NESTED_ARMS = 16;
@@ -1128,7 +1130,7 @@ const compileExpression = (
         return `H.createRecord([${expression.fields.map((field, index) => `[${JSON.stringify(field.name)}, ${values[index]}]`).join(", ")}])`;
       }
       const names = fields.map((field) => field.name);
-      const shape = getRecordShape(names);
+      const shape = addReference(unit, getRecordShape(names));
       const writtenNames = expression.fields.map((field) => field.name);
       if (writtenNames.some((name, index) => name !== names[index])) {
         const writtenIndexes = fields.map((field) => expression.fields.indexOf(field));
@@ -1194,7 +1196,7 @@ const compileTail = (
   const tail = (node: Expression, inner: Scope = scope) =>
     compileTail(unit, block, inner, node, self);
   if (environment.bodyValues.has(expression)) {
-    return `return ${compileExpression(unit, block, scope, expression)};`;
+    return getReturn(compileExpression(unit, block, scope, expression));
   }
   switch (expression.kind) {
     case "If":
@@ -1244,7 +1246,7 @@ const compileTail = (
     default:
       break;
   }
-  return `return ${compileExpression(unit, block, scope, expression)};`;
+  return getReturn(compileExpression(unit, block, scope, expression));
 };
 
 const lazy = (evaluate: Thunk): Thunk => {
@@ -1367,9 +1369,11 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
       strict: operator.strict,
     });
     const source = `"use strict";
-return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
-    // eslint-disable-next-line no-new-func
-    const factory = new Function("H,X,startup,R", source);
+return function ${closure.name.replace(/\d*$/, "").replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
+    const factory = createGenerated<unknown[], NativeFunction>({
+      parameters: "H, X, startup, R",
+      source,
+    });
     const native: NativeFunction = factory(
       HELPERS,
       unit.references,

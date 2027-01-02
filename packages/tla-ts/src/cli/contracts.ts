@@ -2,13 +2,19 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeSpecModules } from "../contracts/module-writer";
+import { isCompiledBinary } from "../compiled-binary";
 import { TlaTypeScriptError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import { readContractModule, readSpecProgram, type SpecProgram } from "../contracts/program";
 import { hasLanguageImport, isRunnableLanguageFile } from "../contracts/desugar";
 import { fileSystem } from "../file-system";
 
-const LANGUAGE_PATH = fileURLToPath(new URL("../src/contracts/language.ts", import.meta.url));
+const LANGUAGE_PATH = fileURLToPath(
+  new URL(
+    isCompiledBinary() ? "../contracts-language/language.ts" : "../src/contracts/language.ts",
+    import.meta.url,
+  ),
+);
 
 /** Whether a file states formulas over a state, which tla-ts translates to TLA+, rather than contracts in TypeScript that runs. */
 export const isSpecificationFile = (path: string) => {

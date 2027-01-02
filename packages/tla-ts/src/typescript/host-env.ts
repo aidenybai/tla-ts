@@ -1,7 +1,6 @@
-import { listEnvironmentVariables } from "../environment-variables";
-import { listProcessKeys } from "../worker";
 import { HOST_BUILTINS, isOwnThread } from "./spec/host-builtins";
 import { foldNames } from "./spec/library";
+import { getNodeProcess } from "./spec/node-library";
 import { getUnitsOf } from "./spec/units";
 
 export interface HostStream {
@@ -39,41 +38,59 @@ const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStre
   };
 };
 
-// A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
-const getProcessKeys = () => {
-  const mainKeys: unknown = Reflect.get(
-    Object(process.getBuiltinModule("node:worker_threads").workerData),
-    "mainProcessKeys",
-  );
-  return Array.isArray(mainKeys) ? mainKeys.map(String) : listProcessKeys();
+const getMainNames = (key: string) => {
+  const data: unknown = process.getBuiltinModule("node:worker_threads").workerData;
+  const list: unknown = Reflect.get(Object(data), key);
+  return Array.isArray(list) ? list.map(String) : undefined;
 };
 
-export const getProcessExports = (isCommonJsEntry: boolean) =>
-  getProcessKeys().filter((key) =>
-    key === "mainModule"
-      ? isCommonJsEntry
-      : !(key in process) || Object.prototype.propertyIsEnumerable.call(process, key),
+// Bun gives a worker that shares the environment its names in another order than the main thread's.
+const listEnvironmentNames = () => {
+  const names = Object.keys(process.env);
+  const places = new Map(getMainNames("mainEnvironmentNames")?.map((name, place) => [name, place]));
+  return names.toSorted(
+    (left, right) => (places.get(left) ?? names.length) - (places.get(right) ?? names.length),
   );
+};
 
-export const getLiveHostProcess = (): HostProcess => ({
-  execPath: process.execPath,
-  platform: process.platform,
-  arch: process.arch,
-  version: process.version,
-  cwd: process.cwd(),
-  env: listEnvironmentVariables(),
-  versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  stdin: {
-    isTTY: process.getBuiltinModule("node:tty").isatty(0),
-    columns: undefined,
-    rows: undefined,
-  },
-  stdout: getHostStream(1, process.stdout),
-  stderr: getHostStream(2, process.stderr),
-  keys: getProcessKeys(),
-});
+// A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
+const getProcessKeys = (keys: string[]) => {
+  if (process.versions.bun !== undefined) return keys;
+  return getMainNames("mainProcessKeys") ?? keys;
+};
+
+export const getProcessExports = (isCommonJsEntry: boolean) => {
+  const node = getNodeProcess();
+  return getProcessKeys(node.keys).filter((key) =>
+    key === "mainModule" ? isCommonJsEntry : !node.hiddenKeys.includes(key),
+  );
+};
+
+export const getLiveHostProcess = (): HostProcess => {
+  const node = getNodeProcess();
+  return {
+    execPath: process.execPath,
+    platform: process.platform,
+    arch: process.arch,
+    version: node.version,
+    cwd: process.cwd(),
+    env: listEnvironmentNames().flatMap((name): [string, string][] => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+    versions: Object.entries(node.versions).flatMap((entry): [string, string][] =>
+      entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+    ),
+    stdin: {
+      isTTY: process.getBuiltinModule("node:tty").isatty(0),
+      columns: undefined,
+      rows: undefined,
+    },
+    stdout: getHostStream(1, process.stdout),
+    stderr: getHostStream(2, process.stderr),
+    keys: getProcessKeys(node.keys),
+  };
+};
 
 const NAVIGATOR_SYSTEMS = new Map([
   ["linux", { name: "Linux", ia32: "i686", x64: "x86_64" }],

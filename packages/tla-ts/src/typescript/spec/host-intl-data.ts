@@ -3,6 +3,8 @@ import { getUnitsOf, joinInHalves } from "./units";
 import type { HostRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
+import { INTL_HASHES } from "../intl-hashes";
+import { createIntlAgreement } from "./host-intl-agreement";
 import {
   REJECTED_TIME_ZONES,
   TIME_ZONE_DATA,
@@ -208,8 +210,8 @@ export const getHostTimeZones = (
     }
   }
   if (hasSupportedValuesOf && realm.getLocale !== undefined) {
-    const supported = (cachedSupportedTimeZones ??= HOST_BUILTINS.Intl.supportedValuesOf(
-      "timeZone",
+    const supported = (cachedSupportedTimeZones ??= (
+      realm.intl?.getSupportedValues("timeZone") ?? HOST_BUILTINS.Intl.supportedValuesOf("timeZone")
     ).map((zone) => zone.toLowerCase()));
     for (let i = 0; i < supported.length; i++) {
       const zone = supported[i];
@@ -355,3 +357,5 @@ export const getHostCalendars = (text: string, words: ReadonlySet<string>) => {
     },
   ];
 };
+
+export const createNodeAgreement = (locale: string) => createIntlAgreement(INTL_HASHES, locale);

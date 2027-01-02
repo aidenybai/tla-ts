@@ -1,6 +1,7 @@
 import { CLOCK_EQUALITY_STOP, CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
 import type { CheckResult } from "../../check";
 import type { LearnedLibrary } from "../system";
+import { getNodeProcess } from "./node-library";
 import { isReferenceNode, REFERENCE_NODE } from "./realm";
 import { createRecord } from "../../values";
 
@@ -140,21 +141,20 @@ const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.patte
 
 const getStoppedLibrary = (text: string) => {
   const stop = isReferenceNode() ? getLibraryStop(text) : undefined;
-  if (stop === undefined || Number(process.versions.node.split(".")[1]) < stop.firstMinor) {
-    return undefined;
-  }
-  const variables = process.config.variables;
+  if (stop === undefined) return undefined;
+  const node = getNodeProcess();
+  if (Number(node.versions.node?.split(".")[1]) < stop.firstMinor) return undefined;
   // A Node built on the system's zlib or brotli compresses to other bytes than Node's own, which the ports follow.
   const isSystemLibrary =
-    (stop.library === "zlib" && variables.node_shared_zlib !== false) ||
-    (stop.library === "brotliEncoder" && Reflect.get(variables, "node_shared_brotli") !== false);
+    (stop.library === "zlib" && !node.isZlibBundled) ||
+    (stop.library === "brotliEncoder" && !node.isBrotliBundled);
   return isSystemLibrary ? undefined : stop.library;
 };
 
 const getNeededRelease = (text: string) => {
   const stop = UNPORTED_EXPORT.test(text) ? undefined : getLibraryStop(text);
-  const version = globalThis.process?.versions?.node;
-  if (stop === undefined || version === undefined) return undefined;
+  if (stop === undefined || globalThis.process?.versions?.node === undefined) return undefined;
+  const version = getNodeProcess().versions.node ?? "";
   const [major, minor] = version.split(".").map(Number);
   const isOlder = major < Number(REFERENCE_NODE) || (isReferenceNode() && minor < stop.firstMinor);
   if (!isOlder) return undefined;

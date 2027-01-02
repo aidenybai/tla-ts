@@ -52,10 +52,11 @@ const getTypeScriptFiles = async () => {
 };
 
 const BUILD_ID_NAME = "__TLA_TS_BUILD_ID__";
+const UNDEFINED_BUILD_ID = new RegExp(`(?<!--define=)${BUILD_ID_NAME}`, "g");
 
 const stampBuildId = (code: string) =>
   code.includes(BUILD_ID_NAME)
-    ? code.replaceAll(BUILD_ID_NAME, () => JSON.stringify(getBuildId()))
+    ? code.replaceAll(UNDEFINED_BUILD_ID, () => JSON.stringify(getBuildId()))
     : null;
 
 // Node's tmpdir gives a path through macOS's link from /var to /private/var, but a program prints the real one.
@@ -178,6 +179,7 @@ export default defineConfig({
     entry: {
       index: "./src/index.ts",
       cli: "./src/cli.ts",
+      "compiled-units": "./src/compiled-units.ts",
       // HACK: the bundler puts a shared module in cli.js, which runs the CLI where prove() imports it.
       "file-system": "./src/file-system.ts",
       language: "./src/contracts/operators.ts",

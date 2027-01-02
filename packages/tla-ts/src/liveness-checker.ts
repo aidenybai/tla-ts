@@ -13,6 +13,15 @@ import {
   type Scope,
 } from "./evaluate";
 import { freeArray } from "./free-array";
+import { createWordGrower } from "./shared-slots";
+import {
+  compileMasks,
+  MASK_WORDS,
+  SOURCE_MASK,
+  STATE_MASK,
+  STEP_MASK,
+  type MaskTerms,
+} from "./live-masks";
 import {
   evaluateOnLasso,
   getInterpretedAtoms,
@@ -37,8 +46,16 @@ import { findCallActions, type SpecAction } from "./spec-description";
 import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
 import { isEvalException } from "./tlc/messages";
+import { isSameState } from "./fingerprints";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
-import { hasLazyPart, isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
+import {
+  hasLazyPart,
+  isEqualLikeTlc,
+  isSameValue,
+  setTrace,
+  type Value,
+  MAXIMUM_INTEGER,
+} from "./values";
 
 const IS_SEEN = true;
 const IS_DOTTED = true;
@@ -122,7 +139,25 @@ export interface PeriodicGraph {
   findViolation: () => Lasso | undefined;
 }
 
+/** A state whose atoms are evaluated: bits say which hold, at the places that the evaluation gives. */
+export interface EvaluatedState {
+  index: number;
+  /** Which atoms of the state itself hold. */
+  source: number;
+  /** The indexes of the successors, then the index of the state. */
+  targets: Int32Array;
+  /** Which atoms hold in the step to each of them. */
+  steps: Int32Array;
+  successors: number;
+}
+
 interface LiveGraph<State> extends PeriodicGraph {
+  /** Does what `addState` does, with the atoms that hold in each state. Absent if a check needs more than bits. */
+  addEvaluatedState?: (
+    state: EvaluatedState,
+    states: Int32Array,
+    fingerprints: Int32Array,
+  ) => number[] | undefined;
   addInitialState: (index: number, state: State) => void;
   addState: (
     index: number,
@@ -137,6 +172,8 @@ interface LiveGraph<State> extends PeriodicGraph {
 interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
+  /** The state that `forEachActionSuccessors` expands, for a search that gives the graph less than the state. */
+  readState?: (index: number, state: State) => State;
   isChargedSame?: (left: State, right: State) => boolean;
   fingerprintView?: (state: State) => void;
   forEachActionSuccessors: (
@@ -158,6 +195,14 @@ interface LiveEvaluation<State> {
   isShared: boolean;
   getCounted?: () => number;
   isLevelRead: boolean;
+  /** Whether every state with one index is the same state, so that the index decides what holds in it. */
+  isIndexExact: boolean;
+  /** For a search that evaluates the atoms before it adds a state. */
+  evaluated?: {
+    /** Where the bit of each atom is. */
+    places: Int32Array;
+    readState: (index: number) => State;
+  };
   isSame: (left: State, right: State) => boolean;
   setSource: (source: LiveSource<State> | undefined) => void;
 }
@@ -181,6 +226,15 @@ interface BehaviorChecks<State> {
   nodes: (Check<State>[] | Int32Array)[];
 }
 
+interface EvaluatedBehavior<State> {
+  behavior: BehaviorGraph<State>;
+  states: MaskTerms;
+  actions: MaskTerms;
+  /** For each tableau node, which atoms of a state it reads and which of them hold. */
+  nodes: Int32Array;
+  successors: Int32Array[];
+}
+
 interface NodeLists {
   first: Pool<Int32Array>;
   last: Pool<Int32Array>;
@@ -190,6 +244,7 @@ interface BehaviorGraph<State> {
   solution: Solution;
   checks: BehaviorChecks<State>;
   actionIds: Int32Array;
+  nodeCapacity: number;
   nodeStates: Pool<Int32Array>;
   nodeTableaux: Pool<Int32Array>;
   edgeStarts: Pool<Int32Array>;
@@ -247,7 +302,7 @@ export const isSkippedComparison = (error: unknown) =>
   !isVirtualMachineError(error) &&
   !isEvalException(error);
 
-const isSameState = (left: Value[], right: Value[]) => {
+const isStateEqual = (left: Value[], right: Value[]) => {
   try {
     return left.every((value, position) => isSameValue(value, right[position]));
   } catch (error) {
@@ -266,30 +321,28 @@ const createPool = <Data extends Int32Array | Uint8Array>(
 const reservePool = <Data extends Int32Array | Uint8Array>(pool: Pool<Data>, end: number) => {
   if (end > pool.data.length) {
     const data = pool.create(Math.max(2 * pool.data.length, end));
-    data.set(pool.data);
-    freeArray(pool.data);
+    const isGrownInPlace =
+      pool.data.buffer instanceof SharedArrayBuffer && data.buffer instanceof SharedArrayBuffer;
+    if (!isGrownInPlace) {
+      data.set(pool.data);
+      freeArray(pool.data);
+    }
     pool.data = data;
   }
   pool.length = Math.max(pool.length, end);
 };
 
-const setPoolValue = <Data extends Int32Array | Uint8Array>(
-  pool: Pool<Data>,
-  offset: number,
-  value: number,
-) => {
-  reservePool(pool, offset + 1);
+const setPoolValue = (pool: Pool<Int32Array>, offset: number, value: number) => {
+  if (offset < pool.data.length) pool.length = Math.max(pool.length | 0, (offset + 1) | 0);
+  else reservePool(pool, offset + 1);
   pool.data[offset] = value;
 };
 
-const writeToPool = <Data extends Int32Array | Uint8Array>(
-  pool: Pool<Data>,
-  offset: number,
-  values: ArrayLike<number>,
-) => {
+const writeToPool = (pool: Pool<Int32Array>, offset: number, values: number[]) => {
   reservePool(pool, offset + values.length);
-  for (let position = 0; position < values.length; position++) {
-    pool.data[offset + position] = values[position];
+  const data = pool.data;
+  for (let position = 0; position < values.length; position = (position + 1) | 0) {
+    data[(offset + position) | 0] = values[position];
   }
 };
 
@@ -327,18 +380,35 @@ const getStateResult = <State>(behavior: BehaviorGraph<State>, node: number, pos
     (1 << (position & 31))) !==
   0;
 
-const setStateResults = <State>(behavior: BehaviorGraph<State>, node: number) =>
-  behavior.nodeResults.data.set(behavior.stateResults, node * behavior.stateResults.length);
+const setStateResults = <State>(behavior: BehaviorGraph<State>, node: number) => {
+  const results = behavior.stateResults;
+  const data = behavior.nodeResults.data;
+  const size = results.length | 0;
+  const start = Math.imul(node, size);
+  for (let word = 0; word < size; word = (word + 1) | 0) data[(start + word) | 0] = results[word];
+};
+
+const reserveNodes = <State>(behavior: BehaviorGraph<State>, end: number) => {
+  const count = behavior.nodeStates.length;
+  behavior.nodeCapacity = end;
+  reservePool(behavior.nodeStates, end);
+  behavior.nodeStates.length = count;
+  reservePool(behavior.nodeTableaux, end);
+  reservePool(behavior.edgeStarts, end);
+  reservePool(behavior.edgeCounts, end);
+  reservePool(behavior.selfEdges, end);
+  reservePool(behavior.nextSiblings, end);
+  reservePool(behavior.nodeResults, end * behavior.stateResults.length);
+};
 
 const pushNode = <State>(behavior: BehaviorGraph<State>, state: number, tableauNode: number) => {
-  const node = behavior.nodeStates.length;
-  setPoolValue(behavior.nodeStates, node, state);
-  setPoolValue(behavior.nodeTableaux, node, tableauNode);
-  setPoolValue(behavior.edgeStarts, node, UNWRITTEN);
-  setPoolValue(behavior.edgeCounts, node, 0);
-  setPoolValue(behavior.selfEdges, node, NO_NODE);
-  setPoolValue(behavior.nextSiblings, node, NO_NODE);
-  reservePool(behavior.nodeResults, (node + 1) * behavior.stateResults.length);
+  const node = behavior.nodeStates.length | 0;
+  const end = (node + 1) | 0;
+  if (end > behavior.nodeCapacity) reserveNodes(behavior, Math.max(1024, 2 * node));
+  behavior.nodeStates.length = end;
+  behavior.nodeStates.data[node] = state;
+  behavior.nodeTableaux.data[node] = tableauNode;
+  behavior.selfEdges.data[node] = NO_NODE;
   return node;
 };
 
@@ -486,15 +556,63 @@ export const getLiveAtoms = (solutions: Solution[]) => {
   return [...atoms];
 };
 
-export const getStepAtoms = (solutions: Solution[]) =>
-  new Set<LiveAtom>(
-    solutions.flatMap((solution) =>
-      solution.actionChecks.flatMap((check) => {
-        const atom = check.kind === "Not" ? check.body : check;
-        return atom.kind === "Action" && !atom.enabled ? [atom] : [];
-      }),
-    ),
+const collectSuccessorAtoms = (expression: LiveExpression, atoms: Set<LiveAtom>) => {
+  switch (expression.kind) {
+    case "Boolean":
+    case "State":
+    case "Enabled":
+    case "Action":
+      return;
+    case "And":
+    case "Or":
+      for (const operand of expression.operands) collectSuccessorAtoms(operand, atoms);
+      return;
+    case "Next":
+      collectAtoms(expression.body, atoms);
+      return;
+    default:
+      collectSuccessorAtoms(expression.body, atoms);
+  }
+};
+
+/** The atoms that a check evaluates in the successors of a state, and not only in the state. */
+export const getSuccessorAtoms = (solutions: Solution[]) => {
+  const atoms = new Set<LiveAtom>();
+  for (const solution of solutions) {
+    for (const check of solution.stateChecks) collectSuccessorAtoms(check, atoms);
+    for (const check of solution.actionChecks) collectSuccessorAtoms(check, atoms);
+    for (const node of solution.tableau?.nodes ?? []) {
+      for (const predicate of node.statePredicates) collectAtoms(predicate, atoms);
+    }
+  }
+  return atoms;
+};
+
+const MAXIMUM_JOINED_ACTIONS = 8;
+
+const collectActions = (check: LiveExpression, atoms: Set<LiveAtom>) => {
+  if (check.kind === "Action") {
+    atoms.add(check);
+  } else if (check.kind === "Not") {
+    collectActions(check.body, atoms);
+  } else if (check.kind === "And" || check.kind === "Or") {
+    for (const operand of check.operands) collectActions(operand, atoms);
+  }
+};
+
+/** The actions that are evaluated together: all of them if they are few, or those that every step needs. */
+export const getStepAtoms = (solutions: Solution[]) => {
+  const checks = solutions.flatMap((solution) => solution.actionChecks);
+  const actions = new Set<LiveAtom>();
+  for (const check of checks) collectActions(check, actions);
+  if (actions.size <= MAXIMUM_JOINED_ACTIONS) return actions;
+  return new Set<LiveAtom>(
+    checks.flatMap((check) => {
+      const atom = check.kind === "Not" ? check.body : check;
+      return atom.kind === "Action" && !atom.enabled ? [atom] : [];
+    }),
   );
+};
 
 export const getLiveExpressions = (solutions: Solution[]) =>
   getLiveAtoms(solutions).flatMap((atom) =>
@@ -576,6 +694,7 @@ export const createLivenessChecks = (
       const lasso = findTraceLasso(
         trace,
         getFingerprint,
+        isSameState,
         solutions,
         atoms,
         isShared,
@@ -699,7 +818,8 @@ export const createLivenessChecker = (
       isShared,
       getCounted: coverage && (() => coverage.costs.counted),
       isLevelRead: isFormulaImpure(formula, environment, "leveled"),
-      isSame: isSameState,
+      isIndexExact: false,
+      isSame: isStateEqual,
       setSource: (source) => environment.runtime.setLivenessSource(source),
     },
     {
@@ -794,9 +914,147 @@ interface FairnessRegion {
   models: FairnessModel[];
 }
 
+interface FairnessGraph {
+  edgeStarts: Int32Array;
+  edgeCounts: Int32Array;
+  edgeActions: Int32Array;
+  targets: Int32Array;
+  visits: Int32Array;
+  path: Int32Array;
+  members: Int32Array;
+  taken: Int32Array;
+}
+
+const FRAME_WORDS = 3;
+
 // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
 const createRerunError = () =>
   new TlaEvaluationError("The behavior graph holds every edge of the state already.");
+
+const SEARCH_ENDED = -1;
+
+const searchComponents = (
+  graph: FairnessGraph,
+  start: number,
+  region: number,
+  allowed: Int32Array,
+  takeComponent: (root: number, end: number) => number,
+) => {
+  const edgeStarts = graph.edgeStarts;
+  const edgeCounts = graph.edgeCounts;
+  const edgeActions = graph.edgeActions;
+  const targets = graph.targets;
+  const visits = graph.visits;
+  const path = graph.path;
+  const members = graph.members;
+  const unvisited = region | 0;
+  const isRestricted = allowed.some((word) => word !== 0);
+  const isOneWord = allowed.length === 1;
+  const required = isRestricted ? allowed[0] | 0 : 0;
+  let nextLink = (unvisited + 1) | 0;
+  let memberCount = 0;
+  let depth = 0;
+  let node = start | 0;
+  let link = nextLink;
+  let lowLink = link;
+  let edge = edgeStarts[node] | 0;
+  let lastEdge = (edge + edgeCounts[node]) | 0;
+  visits[node] = nextLink;
+  nextLink = (nextLink + 1) | 0;
+  members[memberCount++] = node;
+  while (true) {
+    let child = NO_NODE;
+    while (edge < lastEdge) {
+      const taking = edge;
+      edge = (edge + 1) | 0;
+      if (isRestricted) {
+        const isAllowed = isOneWord
+          ? (edgeActions[taking] & required) === required
+          : hasActions(edgeActions, taking * allowed.length, allowed);
+        if (!isAllowed) continue;
+      }
+      const next = targets[taking] | 0;
+      const visit = visits[next] | 0;
+      if (visit < unvisited) continue;
+      if (visit === unvisited) {
+        child = next;
+        break;
+      }
+      if (visit < lowLink) lowLink = visit;
+    }
+    if (child !== NO_NODE) {
+      const frame = depth * FRAME_WORDS;
+      path[frame] = node;
+      path[frame + 1] = lowLink;
+      path[frame + 2] = edge;
+      depth++;
+      node = child;
+      link = nextLink;
+      lowLink = link;
+      edge = edgeStarts[node] | 0;
+      lastEdge = (edge + edgeCounts[node]) | 0;
+      visits[node] = nextLink;
+      nextLink = (nextLink + 1) | 0;
+      members[memberCount++] = node;
+      continue;
+    }
+    if (lowLink === link) {
+      memberCount = takeComponent(node, memberCount);
+      if (memberCount === SEARCH_ENDED) return;
+    }
+    if (depth === 0) return;
+    depth--;
+    const frame = depth * FRAME_WORDS;
+    node = path[frame] | 0;
+    link = visits[node] | 0;
+    lowLink = Math.min(path[frame + 1], lowLink) | 0;
+    edge = path[frame + 2] | 0;
+    lastEdge = (edgeStarts[node] + edgeCounts[node]) | 0;
+  }
+};
+
+const narrowOneWordRegion = (
+  graph: FairnessGraph,
+  nodes: Int32Array,
+  region: number,
+  allowed: number,
+  wanted: number,
+) => {
+  const edgeStarts = graph.edgeStarts;
+  const edgeCounts = graph.edgeCounts;
+  const edgeActions = graph.edgeActions;
+  const targets = graph.targets;
+  const visits = graph.visits;
+  const members = graph.members;
+  const current = region | 0;
+  const nodeTotal = nodes.length | 0;
+  let count = 0;
+  let found = 0;
+  for (let position = 0; position < nodeTotal; position = (position + 1) | 0) {
+    const node = nodes[position] | 0;
+    const firstEdge = edgeStarts[node] | 0;
+    const lastEdge = (firstEdge + edgeCounts[node]) | 0;
+    let isLeft = false;
+    for (let edge = firstEdge; edge < lastEdge; edge = (edge + 1) | 0) {
+      const actions = edgeActions[edge] | 0;
+      if ((actions & allowed) !== allowed) continue;
+      if (!isLeft) {
+        if ((visits[targets[edge]] | 0) !== current) continue;
+        isLeft = true;
+      }
+      found |= actions;
+      if ((found & wanted) === wanted) break;
+    }
+    if (!isLeft) {
+      visits[node] = NO_NODE;
+      continue;
+    }
+    members[count] = node;
+    count = (count + 1) | 0;
+  }
+  graph.taken[0] = found;
+  return count;
+};
 
 const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const solution = behavior.solution;
@@ -808,16 +1066,22 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const edgeCounts = behavior.edgeCounts.data;
   const edgeActions = behavior.edgeActions.data;
   const targets = behavior.edgeTargets.data;
-  const components = new Int32Array(nodeCount);
-  const links = new Int32Array(nodeCount).fill(UNVISITED);
-  const lowLinks = new Int32Array(nodeCount);
-  const nextEdges = new Int32Array(nodeCount);
-  const path = new Int32Array(nodeCount);
+  const visits = new Int32Array(nodeCount);
   const members = new Int32Array(nodeCount);
   const taken = new Int32Array(actionWords);
   const held = new Int32Array(stateWords);
+  const graph: FairnessGraph = {
+    edgeStarts,
+    edgeCounts,
+    edgeActions,
+    targets,
+    visits,
+    path: new Int32Array(nodeCount * FRAME_WORDS),
+    members,
+    taken,
+  };
   const pending: FairnessRegion[] = [];
-  let lastRegion = 0;
+  let region = 0;
   let firstModel = solution.models.length;
 
   const isFulfilled = (start: number, end: number, promise: number) => {
@@ -830,9 +1094,19 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
 
   const popComponent = (root: number, end: number) => {
     let start = end;
-    do components[members[--start]] = NO_NODE - 1 - root;
+    do visits[members[--start]] = NO_NODE - 1 - root;
     while (members[start] !== root);
     return start;
+  };
+
+  const areAllMet = (models: FairnessModel[]) => {
+    for (let position = 0; position < models.length; position++) {
+      const model = models[position];
+      if (!hasActions(taken, 0, model.actions) || !hasActions(held, 0, model.states)) {
+        return false;
+      }
+    }
+    return true;
   };
 
   const checkComponent = (
@@ -841,7 +1115,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     allowed: Int32Array,
     models: FairnessModel[],
   ) => {
-    const component = components[members[start]];
+    const component = visits[members[start]];
     if (end - start === 1) {
       const edge = behavior.selfEdges.data[members[start]];
       if (edge === NO_NODE || !hasActions(edgeActions, edge * actionWords, allowed)) return;
@@ -852,6 +1126,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     for (let word = 0; word < actionWords; word++) taken[word] = 0;
     for (let word = 0; word < stateWords; word++) held[word] = 0;
     for (let position = start; position < end; position++) {
+      if (((position - start) & 63) === 0 && areAllMet(models)) break;
       const node = members[position];
       for (let word = 0; word < stateWords; word++) {
         held[word] |= behavior.nodeResults.data[node * stateWords + word];
@@ -859,7 +1134,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
       const lastEdge = edgeStarts[node] + edgeCounts[node];
       for (let edge = edgeStarts[node]; edge < lastEdge; edge++) {
         if (
-          components[targets[edge]] !== component ||
+          visits[targets[edge]] !== component ||
           !hasActions(edgeActions, edge * actionWords, allowed)
         ) {
           continue;
@@ -909,56 +1184,72 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     );
   };
 
-  const searchFrom = (
-    start: number,
-    region: number,
-    allowed: Int32Array,
-    models: FairnessModel[],
-  ) => {
-    let nextLink = 0;
-    let memberCount = 0;
-    let depth = 0;
-    path[0] = start;
-    while (depth >= 0) {
-      const node = path[depth];
-      if (links[node] === UNVISITED) {
-        links[node] = nextLink;
-        lowLinks[node] = nextLink++;
-        nextEdges[node] = edgeStarts[node];
-        members[memberCount++] = node;
+  const getCommonActions = (models: FairnessModel[]) =>
+    models[0].allowed.map((bits, word) =>
+      models.reduce((common, model) => common & model.allowed[word], bits),
+    );
+
+  const isLeftInRegion = (node: number, allowed: Int32Array) => {
+    let isLeft = false;
+    const lastEdge = edgeStarts[node] + edgeCounts[node];
+    for (let edge = edgeStarts[node]; edge < lastEdge; edge++) {
+      if (!hasActions(edgeActions, edge * actionWords, allowed)) continue;
+      isLeft ||= visits[targets[edge]] === region;
+      if (!isLeft) continue;
+      for (let word = 0; word < actionWords; word++) {
+        taken[word] |= edgeActions[edge * actionWords + word];
       }
-      if (nextEdges[node] < edgeStarts[node] + edgeCounts[node]) {
-        const edge = nextEdges[node]++;
-        const next = targets[edge];
-        if (components[next] !== region || !hasActions(edgeActions, edge * actionWords, allowed)) {
-          continue;
-        }
-        if (links[next] === UNVISITED) path[++depth] = next;
-        else lowLinks[node] = Math.min(lowLinks[node], links[next]);
-        continue;
+    }
+    return isLeft;
+  };
+
+  const holdStates = (count: number) => {
+    for (let position = 0; position < count; position++) {
+      const offset = members[position] * stateWords;
+      for (let word = 0; word < stateWords; word++) {
+        held[word] |= behavior.nodeResults.data[offset + word];
       }
-      if (lowLinks[node] === links[node]) {
-        const end = memberCount;
-        memberCount = popComponent(node, end);
-        checkComponent(memberCount, end, allowed, models);
-        if (models[0].position >= firstModel) return;
-      }
-      depth--;
-      if (depth >= 0) lowLinks[path[depth]] = Math.min(lowLinks[path[depth]], lowLinks[node]);
     }
   };
 
-  const searchRegion = (
-    nodes: ArrayLike<number>,
-    region: number,
-    allowed: Int32Array,
-    models: FairnessModel[],
-  ) => {
+  const narrowWideRegion = (nodes: Int32Array, allowed: Int32Array) => {
+    let count = 0;
+    taken.fill(0);
+    for (let position = 0; position < nodes.length; position++) {
+      const node = nodes[position];
+      if (isLeftInRegion(node, allowed)) members[count++] = node;
+      else visits[node] = NO_NODE;
+    }
+    return count;
+  };
+
+  const narrowRegion = (nodes: Int32Array, allowed: Int32Array, models: FairnessModel[]) => {
+    const count =
+      actionWords === 1
+        ? narrowOneWordRegion(
+            graph,
+            nodes,
+            region,
+            allowed[0],
+            models.reduce((actions, model) => actions | model.actions[0], 0),
+          )
+        : narrowWideRegion(nodes, allowed);
+    held.fill(0);
+    holdStates(count);
+    return members.slice(0, count);
+  };
+
+  const searchFrom = (start: number, allowed: Int32Array, models: FairnessModel[]) =>
+    searchComponents(graph, start, region, allowed, (root, end) => {
+      const first = popComponent(root, end);
+      checkComponent(first, end, allowed, models);
+      return models[0].position >= firstModel ? SEARCH_ENDED : first;
+    });
+
+  const searchRegion = (nodes: ArrayLike<number>, allowed: Int32Array, models: FairnessModel[]) => {
     for (let position = 0; position < nodes.length; position++) {
       if (models[0].position >= firstModel) return;
-      if (components[nodes[position]] === region) {
-        searchFrom(nodes[position], region, allowed, models);
-      }
+      if (visits[nodes[position]] === region) searchFrom(nodes[position], allowed, models);
     }
   };
 
@@ -970,21 +1261,34 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     states: createMask(stateWords, model.infinitelyOftenStates),
   }));
   for (let node = 0; node < nodeCount; node++) {
-    components[node] = isWritten(behavior, node) ? 0 : NO_NODE;
+    visits[node] = isWritten(behavior, node) ? region : NO_NODE;
+    members[node] = node;
   }
-  searchRegion(behavior.initial, 0, new Int32Array(actionWords), models);
+  let lastLink = nodeCount;
+  if (getCommonActions(models).some((word) => word !== 0)) {
+    pending.push({ nodes: members.slice(), models });
+  } else {
+    searchRegion(behavior.initial, new Int32Array(actionWords), models);
+  }
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
     const candidates = item.models.filter((model) => model.position < firstModel);
     if (candidates.length === 0) continue;
-    const region = ++lastRegion;
-    for (let position = 0; position < item.nodes.length; position++) {
-      components[item.nodes[position]] = region;
-      links[item.nodes[position]] = UNVISITED;
+    if (lastLink >= MAXIMUM_INTEGER - nodeCount) {
+      visits.fill(NO_NODE);
+      lastLink = NO_NODE;
     }
-    const allowed = candidates[0].allowed.map((bits, word) =>
-      candidates.reduce((common, model) => common & model.allowed[word], bits),
+    region = lastLink + 1;
+    lastLink = region + item.nodes.length;
+    for (let position = 0; position < item.nodes.length; position++) {
+      const node = item.nodes[position];
+      if (isWritten(behavior, node)) visits[node] = region;
+    }
+    const allowed = getCommonActions(candidates);
+    const left = narrowRegion(item.nodes, allowed, candidates);
+    const possible = candidates.filter(
+      (model) => hasActions(taken, 0, model.actions) && hasActions(held, 0, model.states),
     );
-    searchRegion(item.nodes, region, allowed, candidates);
+    if (possible.length > 0) searchRegion(left, allowed, possible);
   }
   return solution.models[firstModel];
 };
@@ -1025,8 +1329,13 @@ export const createLiveGraph = <State>(
     ((position: number, state: State, next: State) => {
       if (!isStepEvaluated) {
         stepResults.fill(-1);
-        holdsStep(state, next, stepResults);
         isStepEvaluated = true;
+        try {
+          holdsStep(state, next, stepResults);
+        } catch {
+          // HACK: the checks that follow raise the error again, in the order of TLC
+          stepResults.fill(-1);
+        }
       }
       const result = stepResults[position];
       return result === -1 ? holds(position, state, next) : result === 1;
@@ -1052,6 +1361,16 @@ export const createLiveGraph = <State>(
     return operands.every((operand) => operand !== undefined) ? operands.flat() : undefined;
   };
   const createRows = (count: number) => new Int8Array(count * stateAtoms.size).fill(-1);
+  const isIndexExact = evaluation.isIndexExact;
+  let stateRows = new Int8Array(0);
+  const getStateRows = (count: number) => {
+    if (count * stateAtoms.size > stateRows.length) {
+      const grown = createRows(Math.max(1024, 2 * count));
+      grown.set(stateRows);
+      stateRows = grown;
+    }
+    return stateRows;
+  };
   const createEdgeRows = (count: number) => new Int8Array(count * actionIds.size).fill(-1);
   const runCheck = (
     check: Check<State>,
@@ -1119,6 +1438,38 @@ export const createLiveGraph = <State>(
         };
     }
   };
+  const getEvaluatedBehaviors = (behavior: BehaviorGraph<State>): EvaluatedBehavior<State>[] => {
+    const solution = behavior.solution;
+    const places = evaluation.evaluated?.places;
+    if (places === undefined || solution.actionChecks.length > 32) return [];
+    const getPlace = (atom: LiveAtom) => places[getPosition(atom)];
+    const tableauNodes = solution.tableau?.nodes ?? [];
+    const states = compileMasks(solution.stateChecks, getPlace);
+    const actions = compileMasks(solution.actionChecks, getPlace);
+    const terms = compileMasks(
+      tableauNodes.map((node) => ({ kind: "And", operands: node.statePredicates })),
+      getPlace,
+    );
+    if (states === undefined || actions === undefined || terms === undefined) return [];
+    const nodes = Int32Array.from({ length: 2 * tableauNodes.length }, (_word, word) => word & 1);
+    let last = -1;
+    for (let term = 0; term < terms.checks.length; term++) {
+      const node = terms.checks[term];
+      const word = term * MASK_WORDS;
+      const isStateRead =
+        terms.masks[word + SOURCE_MASK] === 0 && terms.masks[word + STEP_MASK] === 0;
+      if (node === last || !isStateRead) return [];
+      nodes[2 * node] = terms.masks[word + STATE_MASK];
+      nodes[2 * node + 1] = terms.masks[word + STATE_MASK + 1];
+      last = node;
+    }
+    const isRepeating = tableauNodes.some(
+      (node) => new Set(node.successors).size !== node.successors.length,
+    );
+    if (isRepeating) return [];
+    const successors = tableauNodes.map((node) => Int32Array.from(node.successors));
+    return [{ behavior, states, actions, nodes, successors }];
+  };
   const behaviors = solutions.map((solution): BehaviorGraph<State> => ({
     solution,
     checks: {
@@ -1137,13 +1488,14 @@ export const createLiveGraph = <State>(
       actionIds.set(key, actionId);
       return actionId;
     }),
+    nodeCapacity: 0,
     nodeStates: createPool((length) => new Int32Array(length)),
     nodeTableaux: createPool((length) => new Int32Array(length)),
     edgeStarts: createPool(createNodes),
     edgeCounts: createPool((length) => new Int32Array(length)),
     selfEdges: createPool((length) => new Int32Array(length)),
-    edgeTargets: createPool((length) => new Int32Array(length)),
-    edgeActions: createPool((length) => new Int32Array(length)),
+    edgeTargets: createPool(createWordGrower()),
+    edgeActions: createPool(createWordGrower()),
     fulfillments: Uint8Array.from(
       (solution.tableau?.nodes ?? []).flatMap((node) =>
         solution.promises.map((promise) => (solution.isFulfilling(node.particle, promise) ? 1 : 0)),
@@ -1282,10 +1634,12 @@ export const createLiveGraph = <State>(
       }
       return true;
     }
-    for (let position = 0; position < checks.length; position++) {
-      const literal: number = checks[position];
-      const cell = offset + (literal >> 1);
-      const isHeld = holdsAtom(atomPositions[literal >> 1], state, row, cell);
+    for (let position = 0; position < checks.length; position = (position + 1) | 0) {
+      const literal = checks[position] | 0;
+      const cell = (offset + (literal >> 1)) | 0;
+      const known = row[cell] | 0;
+      const isHeld =
+        known === -1 ? holdsAtom(atomPositions[literal >> 1], state, row, cell) : known === 1;
       if (isHeld !== ((literal & 1) === 1)) return false;
     }
     return true;
@@ -1532,7 +1886,9 @@ export const createLiveGraph = <State>(
       actionBatches.push(results);
       for (let position = 0; position < nextStates.length; position++) {
         const successor = nextStates[position];
-        const successorRow = createRows(1);
+        const hasRow = isIndexExact && successor.index >= 0;
+        const successorRow = hasRow ? getStateRows(successor.index + 1) : createRows(1);
+        const successorOffset = hasRow ? successor.index * stateAtoms.size : 0;
         checkAction(
           behavior,
           source,
@@ -1546,7 +1902,8 @@ export const createLiveGraph = <State>(
         );
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableauNode.successors) {
-          if (!isConsistent(behavior, next, source, successor.state, successorRow, 0)) continue;
+          if (!isConsistent(behavior, next, source, successor.state, successorRow, successorOffset))
+            continue;
           const existing = getNodeId(behavior, successor.index, next);
           if (existing !== undefined && hasSuccessor(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
@@ -1569,7 +1926,7 @@ export const createLiveGraph = <State>(
               { index: successor.index, state: successor.state, level: source.level + 1 },
               target,
               successorRow,
-              0,
+              successorOffset,
             );
           }
         }
@@ -1602,7 +1959,8 @@ export const createLiveGraph = <State>(
     try {
       for (let node = 0; node < tableau.nodes.length; node++) {
         for (let position = 0; position < set.length; position++) {
-          if (holdsNode(behavior, node, set[position].state, rows, position * atomCount)) {
+          const offset = (isIndexExact ? set[position].index : position) * atomCount;
+          if (holdsNode(behavior, node, set[position].state, rows, offset)) {
             consistency[node * set.length + position] = 1;
           }
         }
@@ -1611,7 +1969,8 @@ export const createLiveGraph = <State>(
       setSource(undefined);
     }
     if (!hasState(behavior, index)) behavior.stateCount++;
-    setPoolValue(behavior.isDone, index, 1);
+    reservePool(behavior.isDone, index + 1);
+    behavior.isDone.data[index] = 1;
     // TLC expands the nodes recorded before the loop, not the ones the loop records.
     for (const node of getStateNodes(behavior, index)) {
       if (isRerun && behavior.edgeCounts.data[node] > 0) {
@@ -1625,7 +1984,7 @@ export const createLiveGraph = <State>(
       let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
-        fingerprintSuccessor(source, successor.state);
+        if (fingerprintView !== undefined) fingerprintSuccessor(source, successor.state);
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableau.nodes[behavior.nodeTableaux.data[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
@@ -1660,12 +2019,14 @@ export const createLiveGraph = <State>(
               tableau,
               {
                 index: successor.index,
-                state: successor.state,
+                state: search.readState
+                  ? search.readState(successor.index, successor.state)
+                  : successor.state,
                 level: getSuccessorLevel(source, successor.state),
               },
               target,
               rows,
-              position * atomCount,
+              (isIndexExact ? successor.index : position) * atomCount,
             );
           }
         }
@@ -1710,6 +2071,231 @@ export const createLiveGraph = <State>(
     }
     if (!isWritten(behavior, index)) behavior.stateCount++;
     writeNode(behavior, index, successors, actionResults, actions, selfPosition);
+  };
+
+  let targetSlots = new Int32Array(SUCCESSOR_CAPACITY);
+  let targetOrder = new Int32Array(64);
+  let stepActions = new Int32Array(64);
+  let stepWords = new Int32Array(64);
+  let edgeNodes = new Int32Array(64);
+  let edgeBits = new Int32Array(64);
+  const insertTarget = (
+    slots: Int32Array,
+    targets: Int32Array,
+    fingerprints: Int32Array,
+    position: number,
+  ) => {
+    const target = targets[position] | 0;
+    const size = slots.length | 0;
+    let slot = ((fingerprints[target] & 0x7fffffff) % size) | 0;
+    for (;;) {
+      const entry = slots[slot] | 0;
+      if (entry === 0) {
+        slots[slot] = position + 1;
+        return true;
+      }
+      if (targets[entry - 1] === target) return false;
+      slot = (slot + 1) | 0;
+      if (slot === size) slot = 0;
+    }
+  };
+  const orderTargets = (targets: Int32Array, count: number, fingerprints: Int32Array) => {
+    const capacity = SUCCESSOR_CAPACITY * capacityMultiplier;
+    let slots = targetSlots;
+    if (slots.length === capacity) slots.fill(0);
+    else slots = new Int32Array(capacity);
+    let distinct = 0;
+    for (let position = 0; position < count; position = (position + 1) | 0) {
+      if (distinct >= slots.length >> 1) {
+        const old = slots;
+        slots = new Int32Array(2 * old.length + 1);
+        for (let slot = 0; slot < old.length; slot = (slot + 1) | 0) {
+          if (old[slot] !== 0) insertTarget(slots, targets, fingerprints, old[slot] - 1);
+        }
+      }
+      if (insertTarget(slots, targets, fingerprints, position)) distinct = (distinct + 1) | 0;
+    }
+    targetSlots = slots;
+    if (targetOrder.length < distinct) targetOrder = new Int32Array(2 * distinct);
+    const order = targetOrder;
+    let size = 0;
+    for (let slot = 0; slot < slots.length; slot = (slot + 1) | 0) {
+      const entry = slots[slot] | 0;
+      if (entry === 0) continue;
+      order[size] = entry - 1;
+      size = (size + 1) | 0;
+    }
+    return distinct;
+  };
+  const writeEdges = (
+    behavior: BehaviorGraph<State>,
+    node: number,
+    count: number,
+    selfPosition: number,
+  ) => {
+    const start = behavior.edgeTargets.length;
+    reservePool(behavior.edgeTargets, start + count);
+    const targets = behavior.edgeTargets.data;
+    const nodes = edgeNodes;
+    for (let edge = 0; edge < count; edge = (edge + 1) | 0) targets[start + edge] = nodes[edge];
+    if (behavior.checks.actions.length > 0) {
+      reservePool(behavior.edgeActions, start + count);
+      const actions = behavior.edgeActions.data;
+      const bits = edgeBits;
+      for (let edge = 0; edge < count; edge = (edge + 1) | 0) actions[start + edge] = bits[edge];
+    }
+    behavior.edgeStarts.data[node] = start;
+    behavior.edgeCounts.data[node] = count;
+    behavior.selfEdges.data[node] = selfPosition === -1 ? NO_NODE : start + selfPosition;
+  };
+  const isOpen = (masks: Int32Array, word: number, source: number, state: number) =>
+    (source & masks[word + SOURCE_MASK]) === masks[word + SOURCE_MASK + 1] &&
+    (state & masks[word + STATE_MASK]) === masks[word + STATE_MASK + 1];
+  const evaluateChecks = (
+    item: EvaluatedBehavior<State>,
+    evaluated: EvaluatedState,
+    states: Int32Array,
+    count: number,
+  ) => {
+    const source = evaluated.source;
+    const steps = evaluated.steps;
+    const own = states[evaluated.index] | 0;
+    const results = item.behavior.stateResults;
+    for (let word = 0; word < results.length; word = (word + 1) | 0) results[word] = 0;
+    const stateChecks = item.states.checks;
+    for (let term = 0; term < stateChecks.length; term = (term + 1) | 0) {
+      const check = stateChecks[term];
+      if (!isOpen(item.states.masks, term * MASK_WORDS, source, own)) continue;
+      results[check >> 5] |= 1 << (check & 31);
+    }
+    const masks = item.actions.masks;
+    const actionChecks = item.actions.checks;
+    const order = targetOrder;
+    const bits = stepActions;
+    const taken = stepWords;
+    for (let place = 0; place < count; place = (place + 1) | 0) {
+      bits[place] = 0;
+      taken[place] = steps[order[place]];
+    }
+    for (let term = 0; term < actionChecks.length; term = (term + 1) | 0) {
+      const word = Math.imul(term, MASK_WORDS);
+      if (!isOpen(masks, word, source, own)) continue;
+      const bit = 1 << actionChecks[term];
+      const mask = masks[word + STEP_MASK] | 0;
+      const value = masks[word + STEP_MASK + 1] | 0;
+      for (let place = 0; place < count; place = (place + 1) | 0) {
+        if ((taken[place] & mask) === value) bits[place] |= bit;
+      }
+    }
+  };
+  const addEvaluatedPlainState = (
+    behavior: BehaviorGraph<State>,
+    evaluated: EvaluatedState,
+    count: number,
+  ) => {
+    const index = evaluated.index;
+    const targets = evaluated.targets;
+    while (behavior.nodeStates.length <= index) pushNode(behavior, behavior.nodeStates.length, -1);
+    setStateResults(behavior, index);
+    let selfPosition = -1;
+    for (let place = 0; place < count; place = (place + 1) | 0) {
+      const target = targets[targetOrder[place]] | 0;
+      if (target === index) selfPosition = place;
+      edgeNodes[place] = target;
+      edgeBits[place] = stepActions[place];
+    }
+    if (!isWritten(behavior, index)) behavior.stateCount++;
+    writeEdges(behavior, index, count, selfPosition);
+  };
+  const expandRecordedNode = (
+    behavior: BehaviorGraph<State>,
+    tableau: Tableau,
+    readState: (index: number) => State,
+    from: number,
+    target: number,
+    node: number,
+  ) => {
+    const level = search.getLevel(from) + (target === from ? 0 : 1);
+    const source = { index: target, state: readState(target), level };
+    const rows = getStateRows(target + 1);
+    expandLate(behavior, tableau, source, node, rows, target * stateAtoms.size);
+  };
+  const addEvaluatedTableauState = (
+    item: EvaluatedBehavior<State>,
+    tableau: Tableau,
+    readState: (index: number) => State,
+    evaluated: EvaluatedState,
+    states: Int32Array,
+    count: number,
+  ) => {
+    const behavior = item.behavior;
+    const index = evaluated.index;
+    const targets = evaluated.targets;
+    if (!hasState(behavior, index)) behavior.stateCount++;
+    reservePool(behavior.isDone, index + 1);
+    behavior.isDone.data[index] = 1;
+    const nodeMasks = item.nodes;
+    const own = getStateNodes(behavior, index);
+    for (let recorded = 0; recorded < own.length; recorded++) {
+      const node = own[recorded];
+      setStateResults(behavior, node);
+      const following = item.successors[behavior.nodeTableaux.data[node]];
+      if (edgeNodes.length < count * following.length) {
+        edgeNodes = new Int32Array(2 * count * following.length);
+        edgeBits = new Int32Array(2 * count * following.length);
+      }
+      let selfPosition = -1;
+      let edges = 0;
+      for (let place = 0; place < count; place = (place + 1) | 0) {
+        const target = targets[targetOrder[place]] | 0;
+        const held = states[target] | 0;
+        for (let choice = 0; choice < following.length; choice = (choice + 1) | 0) {
+          const next = following[choice] | 0;
+          if ((held & nodeMasks[next << 1]) !== nodeMasks[(next << 1) | 1]) continue;
+          const existing = getNodeId(behavior, target, next);
+          const reached = existing ?? recordNode(behavior, target, next);
+          if (reached === node) selfPosition = edges;
+          edgeNodes[edges] = reached;
+          edgeBits[edges] = stepActions[place];
+          edges = (edges + 1) | 0;
+          if (existing === undefined && behavior.isDone.data[target] === 1) {
+            expandRecordedNode(behavior, tableau, readState, index, target, reached);
+          }
+        }
+      }
+      writeEdges(behavior, node, edges, selfPosition);
+    }
+  };
+  const evaluatedBehaviors = behaviors.flatMap(getEvaluatedBehaviors);
+  const readEvaluated = evaluation.evaluated?.readState;
+  const addEvaluatedState = (
+    evaluated: EvaluatedState,
+    states: Int32Array,
+    fingerprints: Int32Array,
+  ) => {
+    const count = orderTargets(evaluated.targets, evaluated.successors + 1, fingerprints);
+    if (stepActions.length < count) {
+      stepActions = new Int32Array(2 * count);
+      stepWords = new Int32Array(2 * count);
+    }
+    if (edgeNodes.length < count) {
+      edgeNodes = new Int32Array(2 * count);
+      edgeBits = new Int32Array(2 * count);
+    }
+    for (let position = 0; position < evaluatedBehaviors.length; position++) {
+      const item = evaluatedBehaviors[position];
+      const behavior = item.behavior;
+      evaluateChecks(item, evaluated, states, count);
+      const tableau = behavior.solution.tableau;
+      if (tableau === undefined || readEvaluated === undefined) {
+        addEvaluatedPlainState(behavior, evaluated, count);
+        continue;
+      }
+      addEvaluatedTableauState(item, tableau, readEvaluated, evaluated, states, count);
+      if (behavior.errorNode !== undefined) return getStatePath(behavior, behavior.errorNode);
+    }
+    if (targetSlots.length > SUCCESSOR_CAPACITY * capacityMultiplier) capacityMultiplier++;
+    return undefined;
   };
 
   const getPath = (behavior: BehaviorGraph<State>, target: number) => {
@@ -2037,6 +2623,10 @@ export const createLiveGraph = <State>(
 
   return {
     branches: behaviors.length,
+    addEvaluatedState:
+      readEvaluated !== undefined && evaluatedBehaviors.length === behaviors.length
+        ? addEvaluatedState
+        : undefined,
     addInitialState: (index, state) => {
       const row = createRows(1);
       for (const behavior of behaviors) {
@@ -2075,8 +2665,12 @@ export const createLiveGraph = <State>(
       // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
       const ownPosition =
         isLevelRead && ownSuccessor.state !== state ? set.length : set.indexOf(ownSuccessor);
-      const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
-      const offset = ownPosition * stateAtoms.size;
+      let lastIndex = index;
+      for (const successor of set) lastIndex = Math.max(lastIndex, successor.index);
+      const rows = isIndexExact
+        ? getStateRows(lastIndex + 1)
+        : createRows(ownPosition === set.length ? set.length + 1 : set.length);
+      const offset = (isIndexExact ? index : ownPosition) * stateAtoms.size;
       const edges = createEdgeRows(set.length);
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;

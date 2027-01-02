@@ -73,6 +73,7 @@ import {
   type Program,
 } from "./program";
 import { addCount, counts, registers, STATE, type Kind } from "./engine";
+import { areClosuresUsed, createGeneratedRun } from "../generated-code";
 import {
   createField,
   FIELDS,
@@ -9244,6 +9245,8 @@ export interface CachedProgramMeta {
   localExports?: [number, [string, string][]][];
   builtinOperators?: [string, string][];
   domTables?: CachedDomTablesJson | null;
+  /** The lengths of the sources in the bundle. */
+  templates?: number[];
 }
 
 const cachedDomTablesByKey = new Map<string, CachedDomTablesJson | null>();
@@ -9275,9 +9278,25 @@ interface FragmentCacheRecorder {
   flushed: boolean;
 }
 
+class LoadedRuns {
+  readonly runs: (DirectRun | undefined)[];
+  readonly sources: string[];
+
+  constructor(runs: DirectRun[], sources: string[]) {
+    this.runs = runs;
+    this.sources = sources;
+  }
+
+  get(index: number): DirectRun | undefined {
+    const source = this.sources[index];
+    if (source !== undefined) this.runs[index] ??= compileTemplate(source);
+    return this.runs[index];
+  }
+}
+
 interface FragmentCacheState {
   readonly cacheKey: string;
-  readonly loadedRuns: DirectRun[] | undefined;
+  readonly loadedRuns: LoadedRuns | undefined;
   readonly loadedImage: BinaryFragmentsImage | undefined;
   readonly decodedRefPool: unknown[] | undefined;
   readonly recorder: FragmentCacheRecorder | undefined;
@@ -9646,6 +9665,27 @@ const decodeBinaryPoolRef = (
 
 const EMPTY_BYTES = new Uint8Array(0);
 const compileBundleFactory: (body: string) => () => DirectRun[] = Object(Function);
+const BUNDLE_START = "[\n";
+const BUNDLE_SEPARATOR = ",\n";
+const TEMPLATE_START = "function(";
+const TEMPLATE_END = "\n}";
+
+const compileTemplate = (template: string) => {
+  const end = template.indexOf("){");
+  return compileDirectRun(
+    template.slice(TEMPLATE_START.length, end),
+    template.slice(end + "){".length, -TEMPLATE_END.length),
+  );
+};
+
+const splitBundle = (bundle: string, lengths: number[]) => {
+  let position = BUNDLE_START.length;
+  return lengths.map((length) => {
+    const start = position;
+    position += length + BUNDLE_SEPARATOR.length;
+    return bundle.slice(start, start + length);
+  });
+};
 
 const getNodeVm = (): typeof import("node:vm") | undefined => {
   const getBuiltin = (
@@ -9674,8 +9714,8 @@ const initFragmentCacheState = (
     try {
       const vm = getNodeVm();
       const nodeVersion = globalThis.process?.version ?? "";
-      let runs: DirectRun[];
-      if (vm !== undefined) {
+      let runs: DirectRun[] = [];
+      if (!areClosuresUsed && vm !== undefined) {
         const hasCachedData =
           loaded.nodeVersion === nodeVersion && loaded.v8CachedData.byteLength > 0;
         const script = new vm.Script(
@@ -9691,7 +9731,7 @@ const initFragmentCacheState = (
             }
           });
         }
-      } else {
+      } else if (!areClosuresUsed) {
         runs = compileBundleFactory(`return ${loaded.bundleJs}`)();
       }
       if (Array.isArray(runs)) {
@@ -9713,7 +9753,10 @@ const initFragmentCacheState = (
         }
         return {
           cacheKey,
-          loadedRuns: runs,
+          loadedRuns: new LoadedRuns(
+            runs,
+            areClosuresUsed ? splitBundle(loaded.bundleJs, loadedMeta?.templates ?? []) : [],
+          ),
           loadedImage: loaded,
           decodedRefPool,
           recorder: undefined,
@@ -9757,8 +9800,9 @@ const initFragmentCacheState = (
   registerFragmentCacheFlusher(() => {
     if (recorder.flushed || recorder.records.length === 0) return;
     recorder.flushed = true;
-    const bundleJs = `[\n${recorder.templateSources.join(",\n")}\n]`;
+    const bundleJs = `${BUNDLE_START}${recorder.templateSources.join(BUNDLE_SEPARATOR)}\n]`;
     const meta: CachedProgramMeta = { ...recorder.meta };
+    if (areClosuresUsed) meta.templates = recorder.templateSources.map((source) => source.length);
     const callEntries = collectDenseKeys(natives.callKeys);
     if (callEntries.length > 0) meta.calls = callEntries;
     const instEntries = collectDenseKeys(natives.instantiationKeys);
@@ -9823,13 +9867,13 @@ export const recordProgramFragmentMeta = (
 const hydrateCachedFragment = (
   natives: NativePorts,
   fragIdx: number,
-  runs: DirectRun[],
+  runs: LoadedRuns,
   image: BinaryFragmentsImage,
   decodedPool: unknown[],
 ): Fragment | undefined => {
   const base = fragIdx * 6;
   const meta = image.fragMeta;
-  const run = runs[meta[base + 5]];
+  const run = runs.get(meta[base + 5]);
   const rep = CACHE_REPS[meta[base + 1]];
   if (run === undefined || rep === undefined) return undefined;
   const refStart = image.fragRefOffsets[fragIdx];
@@ -11748,7 +11792,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
 
 const MAX_SHARED_DIRECT_RUNS = 16384;
 const sharedDirectRuns = new Map<string, DirectRun>();
-const compileDirectRun: (args: string, body: string) => DirectRun = Object(Function);
+const compileDirectRun = (parameters: string, source: string): DirectRun =>
+  Object(createGeneratedRun({ parameters, source }, HELPERS));
 
 export const createUnit = (natives: NativePorts): Unit => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {

@@ -10,7 +10,14 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { isDefinitionTlcEval, isPureStateOperator, isTlcEvalReached } from "./dependencies";
+import { generateLoop } from "./generated-loop";
+import {
+  getReadVariables,
+  isDefinitionTlcEval,
+  isPureStateOperator,
+  isTlcEvalReached,
+} from "./dependencies";
+import { createGenerated, getReturn } from "./generated-code";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -64,8 +71,11 @@ import {
   type Context,
   type Environment,
   type Evaluator,
+  type LoopBound,
   type OperatorCode,
   type OperatorHead,
+  type State,
+  type SteadySet,
 } from "./evaluate";
 import {
   addBoundedElement,
@@ -84,6 +94,7 @@ import {
   getRecordShape,
   getSortedFiniteElements,
   isElementOf,
+  isTupleElementOf,
   isEqualLikeTlc,
   isReducibleSet,
   isTlcInteger,
@@ -171,14 +182,44 @@ const expectCaseCondition = (value: Value, condition: Expression) => {
   return value;
 };
 
-const extendContext = (context: Context, names: string[], values: Value[]): Context => ({
-  environment: context.environment,
-  scope: names.reduce((scope, name, index) => bindValue(scope, name, values[index]), context.scope),
-  state: context.state,
-  next: context.next,
-  isKeepLazy: context.isKeepLazy,
-  isPrimed: context.isPrimed,
-});
+const extendContext = (context: Context, names: string[], values: Value[]): Context => {
+  let scope = context.scope;
+  for (let index = 0; index < names.length; index++) {
+    scope = bindValue(scope, names[index], values[index]);
+  }
+  return {
+    environment: context.environment,
+    scope,
+    state: context.state,
+    next: context.next,
+    isKeepLazy: context.isKeepLazy,
+    isPrimed: context.isPrimed,
+  };
+};
+
+const isSteady = (bound: LoopBound, reads: number[], state: State) => {
+  for (let position = 0; position < reads.length; position++) {
+    if (bound.values[position] !== state[reads[position]]) return false;
+  }
+  return true;
+};
+
+const getSteadyElements = (context: Context, site: SteadySet) => {
+  const runtime = context.environment.runtime;
+  const bounds = runtime.loopBounds;
+  const state = context.state;
+  if (bounds === undefined || !state) {
+    return getQuantifierElements(site.evaluate(context), site.set, runtime.version);
+  }
+  let position = 0;
+  while (position < bounds.length && bounds[position].site !== site) position++;
+  if (position < bounds.length && isSteady(bounds[position], site.reads, state)) {
+    return bounds[position].elements;
+  }
+  const elements = getQuantifierElements(site.evaluate(context), site.set, runtime.version);
+  bounds[position] = { site, values: site.reads.map((variable) => state[variable]), elements };
+  return elements;
+};
 
 const createGeneratedHelpers = () => ({
   implication: expectImplication,
@@ -192,10 +233,12 @@ const createGeneratedHelpers = () => ({
   tuple: createTuple,
   set: createEnumeratedSet,
   inStrings: isInStrings,
+  tupleIn: isTupleElementOf,
   record: createSortedRecord,
   writtenRecord: createWrittenRecord,
   equal: isEqualLikeTlc,
   enumerate: getQuantifierElements,
+  steadyElements: getSteadyElements,
   lazySubsetCount: getLazySubsetCount,
   lazySubsetAt: getLazySubsetAt,
   choiceElements: getChoiceElements,
@@ -355,18 +398,15 @@ const generateHelper = (
   return `${name}(${frame.context}, ${frame.state}, ${frame.isPrimed ? "undefined" : frame.next}${parameters})`;
 };
 
-export const generateLoop = <Owner>(
-  owner: Owner,
-  createName: (owner: Owner) => string,
-  list: string,
-  element: string,
-  code: string,
-): string => {
-  const position = createName(owner);
-  const low = createName(owner);
-  const subsets = createName(owner);
-  const size = createName(owner);
-  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? H.lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? H.lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
+const getSteadySet = (set: Expression, environment: Environment): SteadySet | undefined => {
+  if (set.kind !== "Identifier" || !isValueEnvironment(environment)) return undefined;
+  if (isLocallyResolved(set) || environment.boundSubstitutions.references.has(set))
+    return undefined;
+  const closure = resolveGlobalOperator(set.name, environment);
+  if (closure?.kind !== "Closure" || closure.params.length > 0) return undefined;
+  if (!isPureStateOperator(closure, environment)) return undefined;
+  const reads = getReadVariables(set, environment);
+  return reads && { set, reads, evaluate: getEvaluator(set, environment) };
 };
 
 const generateQuantifier = (
@@ -378,10 +418,14 @@ const generateQuantifier = (
   return generateHelper(generator, frame, (bodyFrame) => {
     const lists = expression.bounds.map(() => createLocal(generator));
     const value = createLocal(generator);
-    const declarations = expression.bounds.map(
-      (bound, index) =>
-        `${hasSameSetAsPrevious(expression.bounds, index) ? "" : `${value} = ${generateExpression(generator, bound.set, bodyFrame)}; `}const ${lists[index]} = H.enumerate(${value}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
-    );
+    const declarations = expression.bounds.map((bound, index) => {
+      const steady = getSteadySet(bound.set, generator.environment);
+      if (steady !== undefined) {
+        const isRepeated = hasSameSetAsPrevious(expression.bounds, index);
+        return `const ${lists[index]} = ${isRepeated ? lists[index - 1] : `H.steadyElements(context, ${addReference(generator, steady)})`};`;
+      }
+      return `${hasSameSetAsPrevious(expression.bounds, index) ? "" : `${value} = ${generateExpression(generator, bound.set, bodyFrame)}; `}const ${lists[index]} = H.enumerate(${value}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`;
+    });
     const elements = expression.bounds.map((bound) => {
       const local = createLocal(generator);
       if (bound.pattern.kind === "Name") bodyFrame.locals.set(bound.pattern.name, local);
@@ -489,11 +533,15 @@ const MAX_INLINED_SIZE = 40;
 const MAX_INLINED_DEPTH = 4;
 
 // TLC evaluates an argument's LazyValue at the body's one read of it, where its code can run in place.
-const getInlinedSize = (body: Expression, params: Set<string>, reads: Set<string>): number => {
+const getInlinedSize = (
+  body: Expression,
+  params: ReadonlySet<string>,
+  reads: Set<string> | undefined,
+): number => {
   if (!INLINED_KINDS.has(body.kind)) return Infinity;
   if (body.kind === "Identifier" && isLocallyResolved(body)) {
-    if (!params.has(body.name) || reads.has(body.name)) return Infinity;
-    reads.add(body.name);
+    if (!params.has(body.name) || reads?.has(body.name)) return Infinity;
+    reads?.add(body.name);
   }
   const children = getChildren(body);
   let size = 1;
@@ -503,13 +551,11 @@ const getInlinedSize = (body: Expression, params: Set<string>, reads: Set<string
   return size;
 };
 
-const isInlinedCall = (generator: Generator, closure: Closure, frame: Frame) =>
-  frame.context === "context" &&
-  !frame.isPrimed &&
+const isInlinedCall = (generator: Generator, closure: Closure, reads: Set<string> | undefined) =>
   generator.inlined.length < MAX_INLINED_DEPTH &&
   !generator.inlined.includes(closure.body) &&
   !generator.environment.bodyValues.has(closure.body) &&
-  getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), new Set()) <=
+  getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), reads) <=
     MAX_INLINED_SIZE &&
   isPureStateOperator(closure, generator.environment);
 
@@ -549,6 +595,9 @@ let isFirstReadPassed = true;
 export const setFirstReadPassed = (isPassed: boolean) => {
   isFirstReadPassed = isPassed;
 };
+
+const isValueEnvironment = (environment: Environment) =>
+  !environment.callStack && !environment.coverage && environment.symbolic === undefined;
 
 const isStrictEnvironment = (environment: Environment) =>
   isFirstReadPassed &&
@@ -799,6 +848,36 @@ const generateArgumentBinding = (
   }
 };
 
+const generateValueCall = (
+  generator: Generator,
+  expression: Expression & { kind: "Apply" },
+  closure: Closure,
+  frame: Frame,
+) => {
+  const environment = generator.environment;
+  if (frame.isDetached || !isValueEnvironment(environment)) return undefined;
+  if (expression.args.length === 0 || !isDirectCall(environment, expression, closure)) {
+    return undefined;
+  }
+  const locals = new Map<string, string>();
+  for (let index = 0; index < expression.args.length; index++) {
+    const argument = expression.args[index];
+    const local =
+      argument.kind === "Identifier" &&
+      isLocallyResolved(argument) &&
+      argument.resolution?.isSelf !== true
+        ? frame.locals.get(argument.name)
+        : undefined;
+    if (local === undefined) return undefined;
+    locals.set(closure.params[index].name, local);
+  }
+  if (!isInlinedCall(generator, closure, undefined)) return undefined;
+  generator.inlined.push(closure.body);
+  const body = generateExpression(generator, closure.body, { ...frame, locals });
+  generator.inlined.pop();
+  return body;
+};
+
 const generateApply = (
   generator: Generator,
   expression: Expression & { kind: "Apply" },
@@ -824,7 +903,11 @@ const generateApply = (
     frame.isDetached &&
     isDirectCall(generator.environment, expression, builtin)
   ) {
-    if (isInlinedCall(generator, builtin, frame)) {
+    if (
+      frame.context === "context" &&
+      !frame.isPrimed &&
+      isInlinedCall(generator, builtin, new Set())
+    ) {
       generator.inlined.push(builtin.body);
       const body = generateExpression(generator, builtin.body, {
         context: frame.context,
@@ -861,6 +944,12 @@ const generateApply = (
     const bindings = args.map((argument) => generateArgumentBinding(generator, argument, frame));
     return `${code}.call(${[frame.context, ...bindings].join(", ")})`;
   }
+  if (builtin?.kind === "Closure") {
+    return (
+      generateValueCall(generator, expression, builtin, frame) ??
+      generateDelegate(generator, expression, frame)
+    );
+  }
   if (builtin?.kind !== "Builtin") return generateDelegate(generator, expression, frame);
   if (builtin.kept !== undefined && args.length === 2) {
     const kept = addReference(generator, builtin.kept);
@@ -895,6 +984,17 @@ const generateApply = (
     args.length === 2 &&
     isValueArgument(args[0], environment) &&
     isValueArgument(args[1], environment);
+  const element = args[0];
+  if (
+    (builtin.name === "\\in" || builtin.name === "\\notin") &&
+    isBinary &&
+    element.kind === "Tuple" &&
+    getIntegerTuple(element.elements) === undefined
+  ) {
+    const items = element.elements.map((item) => generateExpression(generator, item, frame));
+    const isMember = `H.tupleIn([${items.join(", ")}], ${generateExpression(generator, args[1], frame)})`;
+    return builtin.name === "\\in" ? isMember : `!${isMember}`;
+  }
   if (builtin.evaluateBinary && isBinary) {
     const operation = addReference(generator, builtin.evaluateBinary);
     return `${operation}(${generateExpression(generator, args[0], frame)}, ${generateExpression(generator, args[1], frame)})`;
@@ -922,12 +1022,10 @@ const generateLambda = (
     lambdaFrame.locals.set(param, local);
     return `const ${local} = ${values}[${index}];`;
   });
-  const call = generateHelper(
-    generator,
-    lambdaFrame,
-    (bodyFrame) => `return ${generateExpression(generator, lambda.body, bodyFrame)};`,
+  const call = generateHelper(generator, lambdaFrame, (bodyFrame) =>
+    getReturn(generateExpression(generator, lambda.body, bodyFrame)),
   );
-  return `{ kind: "Operator", name: "LAMBDA", arity: ${lambda.params.length}, call: (${values}) => { ${declarations.join(" ")} return ${call}; } }`;
+  return `{ kind: "Operator", name: "LAMBDA", arity: ${lambda.params.length}, call: (${values}) => { ${declarations.join(" ")} ${getReturn(call)} } }`;
 };
 
 const isGeneratedValue = (argument: Expression, frame: Frame, environment: Environment) =>
@@ -1106,7 +1204,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       const fields = getSortedFields(expression.fields);
       if (hasDuplicateFields(fields)) return generateDelegate(generator, expression, frame);
       const sortedNames = fields.map((field) => field.name);
-      const shape = getRecordShape(sortedNames);
+      const shape = addReference(generator, getRecordShape(sortedNames));
       const names = addReference(generator, sortedNames);
       const values = `[${expression.fields.map((field) => generate(field.value)).join(", ")}]`;
       const writtenNames = expression.fields.map((field) => field.name);
@@ -1265,11 +1363,7 @@ const createGeneratedFunction = (
   const source = `${helpersSource}return (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
   let factory = generatedFactoryCache.get(source);
   if (factory === undefined) {
-    factory = new Function("implication", "H,R", source) as (
-      implication: typeof GENERATED_HELPERS.implication,
-      helpers: typeof GENERATED_HELPERS,
-      references: unknown[],
-    ) => OperatorCode["strict"];
+    factory = createGenerated({ parameters: "implication, H, R", source });
     if (generatedFactoryCache.size >= MAX_GENERATED_FACTORY_CACHE) {
       const oldest = generatedFactoryCache.keys().next().value;
       if (oldest !== undefined) generatedFactoryCache.delete(oldest);
@@ -1344,7 +1438,7 @@ const generateEvaluator = (
       }
     }
   }
-  return createGeneratedFunction(generator, `return ${body};`);
+  return createGeneratedFunction(generator, getReturn(body));
 };
 
 const isEagerCodegen = globalThis.process?.env.TLA_TS_EAGER_CODEGEN !== undefined;
@@ -1492,7 +1586,7 @@ const generateTailStatement = (
   loop: TailLoop,
 ): string => {
   if (!hasTailCall(expression, loop, generator.environment)) {
-    return `return ${generateExpression(generator, expression, frame)};`;
+    return getReturn(generateExpression(generator, expression, frame));
   }
   if (expression.kind === "If") {
     return `if (H.condition(${generateExpression(generator, expression.condition, frame)}, ${addReference(generator, expression)})) { ${generateTailStatement(generator, expression.consequent, frame, loop)} } else { ${generateTailStatement(generator, expression.alternative, frame, loop)} }`;
@@ -1583,7 +1677,7 @@ export const generateOperator = (
     .join(" ");
   const body = isLooped
     ? `${loopStart} for (let turn = 0; ; ) { ${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
-    : `return ${generateExpression(generator, closure.body, frame)};`;
+    : getReturn(generateExpression(generator, closure.body, frame));
   const signature = [
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),

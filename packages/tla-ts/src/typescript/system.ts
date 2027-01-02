@@ -7,6 +7,7 @@ import {
   type HostProcess,
 } from "./host-env";
 import { getNativePath, getSlashPath, joinPath } from "../paths";
+import type { NodeLibrary } from "./spec/node-library";
 
 const IS_CASE_SENSITIVE = true;
 
@@ -88,6 +89,7 @@ export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
   readLibraries?: ReadonlyMap<LearnedLibrary, string>;
+  nodeLibrary?: NodeLibrary;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;

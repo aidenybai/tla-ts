@@ -2,7 +2,7 @@
 import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
-import { getHeapStatistics, setFlagsFromString } from "node:v8";
+import { setFlagsFromString } from "node:v8";
 import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import { isError } from "./realm-checks";
@@ -24,7 +24,7 @@ import {
   writeAll,
 } from "./cli/held-output";
 import { getChildGroup } from "./cli/shared-groups";
-import { CHECK_STACK_MB, listProcessKeys } from "./worker";
+import { CHECK_STACK_MB, getHeapLimitMb, listProcessKeys } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
 const javaTmpdir = process.argv
@@ -59,17 +59,18 @@ const startWorker = (argv: string[], workerData: object) => {
       isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
+      mainEnvironmentNames: Object.keys(process.env),
       ...workerData,
     },
     resourceLimits: {
       stackSizeMb: CHECK_STACK_MB,
-      maxOldGenerationSizeMb: Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20),
+      maxOldGenerationSizeMb: getHeapLimitMb(),
     },
   });
 };
 
 const runOnWorker = (held: SharedHeldOutput, heldExports: readonly number[]) => {
-  const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
+  const heapMb = getHeapLimitMb() ?? 0;
   const firstFile = getHeldFile(held);
   let isOutOfHeap = false;
   const flushOnSignal = (signal: NodeJS.Signals) => {
@@ -148,6 +149,15 @@ void import("./cli/shared").then(async (shared) => {
   const held = isProgram ? getHeldOutput() : undefined;
   process.stdout.write = getWrite(1, held);
   process.stderr.write = getWrite(2, held);
+  // Bun's console writes to the descriptors itself, past the functions above.
+  if (process.versions.bun !== undefined) {
+    globalThis.console = new (process.getBuiltinModule("node:console").Console)(
+      process.stdout,
+      process.stderr,
+    );
+    // A warning of the program names the command that Node would run it with.
+    process.argv0 = "node";
+  }
   // V8's Sparkplug compiles warm functions to baseline code that a short TLA+ check's cold front end never repays.
   if (!isProgram && process.argv[2] !== "prove") setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.

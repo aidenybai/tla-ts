@@ -21,7 +21,7 @@ it("decodes values into about the memory of the values they came from", () => {
   encoder.encodeEach(values);
   const encoded = encoder.finish();
   const decodeStart = getUsed();
-  const read = createStateDecoder(values.length)(encoded)[0];
+  const read = createStateDecoder(values.length).decode(encoded)[0];
   const decoded = getUsed() - decodeStart;
   expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
 });

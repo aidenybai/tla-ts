@@ -1,3 +1,5 @@
+import type { ProgramSystem } from "../system";
+import { type EntryFrameRecord, getRecordedEntryFrames } from "./node-library";
 import { isReferenceNode } from "./realm";
 import { getCallPosition, getNodeSources, hasConfigFile, hasPreloads } from "./resolve";
 
@@ -87,8 +89,8 @@ const getEntryLayout = (run: EntryRun): readonly EntryFrame[] => {
   ];
 };
 
-export const getEntryFrames = (run: EntryRun): string[] | undefined => {
-  if (!isReferenceNode() || hasConfigFile() || hasPreloads()) return undefined;
+const readEntryFrames = (run: EntryRun): string[] | undefined => {
+  if (!isReferenceNode()) return undefined;
   const layout = getEntryLayout(run);
   const sources = getNodeSources();
   const frames = layout.flatMap((frame) => {
@@ -98,4 +100,30 @@ export const getEntryFrames = (run: EntryRun): string[] | undefined => {
       : [frame[0].replace("*", () => `node:${frame[1]}:${position.line}:${position.column}`)];
   });
   return frames.length === layout.length ? frames : undefined;
+};
+
+const ENTRY_RUNS: readonly EntryRun[] = [false, true].flatMap((isTyped) =>
+  [false, true].flatMap((isWarned) =>
+    [false, true].map((isAsync) => ({ isTyped, isWarned, isAsync })),
+  ),
+);
+
+// Bun has none of the files that these frames are in, so the build records them on Node.
+export const recordEntryFrames = (): EntryFrameRecord =>
+  ENTRY_RUNS.map((run) => readEntryFrames(run) ?? null);
+
+export const getEntryFrames = (
+  run: EntryRun,
+  system: ProgramSystem,
+): readonly string[] | undefined => {
+  if (hasConfigFile() || hasPreloads()) return undefined;
+  const recorded = getRecordedEntryFrames(system);
+  if (recorded === undefined) return readEntryFrames(run);
+  const index = ENTRY_RUNS.findIndex(
+    (entry) =>
+      entry.isTyped === run.isTyped &&
+      entry.isWarned === run.isWarned &&
+      entry.isAsync === run.isAsync,
+  );
+  return recorded[index] ?? undefined;
 };

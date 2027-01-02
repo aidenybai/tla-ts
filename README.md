@@ -86,6 +86,15 @@ npx tla tlapm counter.ts
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
+To check the same spec many times, compile it into a native executable. This needs [Bun](https://bun.com) 1.5.0 or later:
+
+```shell
+npx tla compile -out ./check-counter Counter.tla
+./check-counter Counter.tla
+```
+
+`tla compile` checks the spec once to find the code to compile. Compile again after you change the spec, or the changed parts run slower.
+
 Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
 
 ## Docs
@@ -137,7 +146,7 @@ sTLA+ is faster than TLA-ts on all of these models. tlx, EveryState, Manyan and 
 
 ## Development
 
-The toolchain needs Node 26 and Bun 1.5.0 or later. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
+The toolchain needs Bun 1.5.0 and Node 26. Bun installs packages and runs scripts. Node runs the tests and records the Node globals that tla-ts models. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
 
 ```shell
 bun install
@@ -154,10 +163,10 @@ bun run --cwd packages/tla-ts conformance:fetch
 bun run --cwd packages/tla-ts conformance
 ```
 
-Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
+Run the TLC and tlapm conformance suites in `packages/conformance` against the native executable:
 
 ```shell
-bun run build
+bun run --cwd packages/tla-ts build:aot
 bun run --cwd packages/conformance fetch-tlc
 bun run --cwd packages/conformance fetch-tlapm
 bun run --cwd packages/conformance conformance

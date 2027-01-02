@@ -3,6 +3,7 @@ node_modules
 .DS_Store
 .env
 dist
+dist-aot
 .tla-proofs
 **/*.tgz
 coverage
@@ -25,6 +26,7 @@ packages/tla-ts/tests/conformance/.smt-encode-results.json
 packages/tla-ts/tests/conformance/.isabelle-encode-results.json
 packages/tla-ts/tests/conformance/.prove-results.json
 packages/tla-ts/tests/conformance/.prove-benchmark.json
+packages/tla-ts/.aot
 packages/tla-ts/.scripts
 packages/tla-ts/.scripts-*
 

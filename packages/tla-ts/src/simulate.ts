@@ -42,7 +42,10 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { getActionLabel, toActionValue, type SpecAction } from "./spec-description";
+import { BehaviorSteps, StepChecks, type BehaviorStart, type StepCompiler } from "./step-checks";
 import { forEachSuccessor, type Successor } from "./successors";
+import type { Solution } from "./tableau";
+import type { CompiledSteps } from "./typed-tier";
 import {
   formatErrorMessage,
   formatTlcDate,
@@ -78,6 +81,9 @@ import {
   type Value,
 } from "./values";
 
+const IS_TRIED = true;
+const IS_NOT_TRIED = false;
+
 interface SimulationOptions extends CheckOptions {
   traceDepth: number;
   traceCount: bigint | undefined;
@@ -93,6 +99,8 @@ interface SimulationOptions extends CheckOptions {
   shownNames?: ReadonlyMap<string, string>;
   onSimulation: (output: SimulationOutput) => void;
   clock?: Clock;
+  /** Compiles the steps and their checks once a simulation has spent long enough on them. */
+  stepCompiler?: StepCompiler;
 }
 
 export interface SimulationStatistics {
@@ -171,6 +179,7 @@ const STOP_DELAY_STATES = 150;
 const REPORT_CLOCK_STEPS = 100;
 
 const INFINITE_DEPTH = 2147483647;
+const MAXIMUM_COMPILED_DEPTH = 10_000;
 
 const RL_ALPHA = 0.3;
 const RL_GAMMA = 0.7;
@@ -748,6 +757,30 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     isException: false,
     isSummarized: true,
   });
+  const typedChecks =
+    options.stepCompiler === undefined || search.isCheckImpure()
+      ? undefined
+      : search.getTypedChecks([]);
+  const stateNames = [config.specification, config.init, config.next, config.alias].filter(
+    (name) => name !== undefined,
+  );
+  const shownNames = [
+    ...stateNames,
+    config.view,
+    config.rlReward,
+    ...config.invariants,
+    ...config.properties,
+    ...config.constraints,
+    ...config.actionConstraints,
+    ...config.postconditions,
+    ...specification.moduleOperators.map((operator) => operator.key),
+  ].filter((name) => name !== undefined);
+  const stepChecks =
+    typedChecks && typedChecks.invariants.length + typedChecks.actionProperties.length > 0
+      ? new StepChecks((steps) =>
+          options.stepCompiler?.compileChecks(environment, shownNames, typedChecks, steps),
+        )
+      : undefined;
   const generator = options.isGenerating ? { random: worker.random, kept: 0 } : undefined;
   const getSuccessors = (current: TraceNode, index: number) => {
     const action = nextActions[index];
@@ -765,23 +798,29 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       runtime.deferred = undefined;
       statistics.generatedStates++;
       try {
-        const violated = search.findViolatedInvariant(node.state, current.state);
-        if (violated) {
-          failure = toWorkerError(
-            MESSAGE_CODE.invariantViolatedBehavior,
-            `Invariant ${getShownName(violated.name)} is violated.`,
-            node,
-          );
-          return true;
-        }
-        const property = search.findViolatedActionProperty(current.state, node.state);
-        if (property) {
-          failure = toWorkerError(
-            MESSAGE_CODE.actionPropertyViolatedBehavior,
-            `Action property ${getShownName(property.name)} is violated.`,
-            node,
-          );
-          return true;
+        if (stepChecks?.holds(current.state, node.state) !== true) {
+          const startedAt = stepChecks?.start();
+          const violated = search.findViolatedInvariant(node.state, current.state);
+          if (violated) {
+            failure = toWorkerError(
+              MESSAGE_CODE.invariantViolatedBehavior,
+              `Invariant ${getShownName(violated.name)} is violated.`,
+              node,
+            );
+            return true;
+          }
+          const property = search.findViolatedActionProperty(current.state, node.state);
+          if (property) {
+            failure = toWorkerError(
+              MESSAGE_CODE.actionPropertyViolatedBehavior,
+              `Action property ${getShownName(property.name)} is violated.`,
+              node,
+            );
+            return true;
+          }
+          if (startedAt !== undefined) {
+            stepChecks?.finish(startedAt, current.state, node.state);
+          }
         }
       } catch (error) {
         const headed = toProgramError(error, environment.runtimeModules);
@@ -892,15 +931,17 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         ...(hasOutput && { aliasOutput: printed.lines }),
       };
     });
-  const getTemporalViolation = (last: TraceNode): WorkerError | undefined => {
-    if (!livenessChecks) return undefined;
-    // Deviation from TLC: 1.7.4 reads past an empty trace at depth zero, so check the initial state.
-    const trace = walkTrace(is174 && traceDepth === 0 ? [last] : getCompletedTrace(last));
-    const found = livenessChecks.findTraceViolation(
+  const findTemporalViolation = (trace: TraceNode[]) =>
+    livenessChecks?.findTraceViolation(
       trace.map((node) => node.state),
       runtime.getFingerprint,
       search.isViewRepeated ? search.fingerprintView : undefined,
     );
+  const getTemporalViolation = (last: TraceNode): WorkerError | undefined => {
+    if (!livenessChecks) return undefined;
+    // Deviation from TLC: 1.7.4 reads past an empty trace at depth zero, so check the initial state.
+    const trace = walkTrace(is174 && traceDepth === 0 ? [last] : getCompletedTrace(last));
+    const found = findTemporalViolation(trace);
     // TLC's workers share LiveCheck1's errorFound, so a worker that finds a violation after another's carries on.
     if (!found || hasLivenessViolation) return undefined;
     hasLivenessViolation = true;
@@ -939,10 +980,139 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       ),
     };
   };
+  const steppedCheck =
+    options.stepCompiler === undefined ||
+    is174 ||
+    options.isGenerating ||
+    options.scheduler !== "random" ||
+    options.behaviorFile !== undefined ||
+    actionFlow !== undefined ||
+    traceDepth > MAXIMUM_COMPILED_DEPTH ||
+    search.hasStepEffect(livenessChecks?.solutions ?? [])
+      ? undefined
+      : search.getTypedChecks([]);
+  const takeStep = (steps: CompiledSteps, stepRandom: JavaRandom, level: number) => {
+    const actionCount = nextActions.length;
+    let actionIndex = Math.floor(stepRandom.nextDouble() * actionCount);
+    const prime = nextPrime(stepRandom);
+    const counts = steps.counts;
+    for (let attempt = 0; attempt < actionCount; attempt++) {
+      if (!steps.expand(actionIndex, level) || counts.kept > getSetBound()) return "failed";
+      statistics.generatedStates += counts.generated;
+      if (counts.kept > 0) {
+        steps.take(Math.floor(stepRandom.nextDouble() * counts.kept));
+        return actionIndex;
+      }
+      actionIndex = (actionIndex + prime) % actionCount;
+    }
+    return config.checkDeadlock ? "failed" : "finished";
+  };
+  const tryStep = (steps: CompiledSteps, stepRandom: JavaRandom, level: number) => {
+    try {
+      return takeStep(steps, stepRandom, level);
+    } catch {
+      // HACK: the interpreter takes a missed step again and raises its error
+      return "missed";
+    }
+  };
+  const isTemporallyViolated = (steps: CompiledSteps, last: TraceNode) => {
+    try {
+      if (steps.trace !== undefined) return steps.trace.hasLasso();
+      return findTemporalViolation(walkTrace(getCompletedTrace(last))) !== undefined;
+    } catch {
+      // HACK: a trace that counts as violated runs again in the interpreter, which raises the error
+      return true;
+    }
+  };
+  const walkCompiled = (
+    steps: CompiledSteps,
+    behavior: BehaviorStart,
+    stepRandom: JavaRandom,
+    isTried: boolean,
+  ): number | "stopped" | "failed" | "missed" => {
+    let node = initialStates[behavior.initial];
+    let level = node.level;
+    let isLastAdded = true;
+    steps.start(behavior.initial);
+    steps.trace?.addState();
+    for (let depth = 0; depth < traceDepth; depth++) {
+      if (!isTried && --stepsUntilClock === 0 && isStoppedByReport()) return "stopped";
+      const taken = (isTried ? takeStep : tryStep)(steps, stepRandom, level);
+      if (taken === "failed" || taken === "missed") return taken;
+      if (taken === "finished") break;
+      level++;
+      if (steps.trace !== undefined) {
+        isLastAdded = steps.trace.addState();
+      } else if (livenessChecks !== undefined) {
+        const action = nextActions[taken];
+        node = { state: steps.readState(), action, predecessor: node, level };
+      }
+    }
+    if (isTried) {
+      steps.trace?.hasLasso();
+      return level;
+    }
+    if (livenessChecks === undefined) return level;
+    if (isTemporallyViolated(steps, node)) return "failed";
+    // TLC's liveness check numbers the states again without the steps that stutter, but not the behavior's last state if it is dropped too.
+    if (steps.trace !== undefined) return isLastAdded ? steps.trace.getLength() : level;
+    return node.level;
+  };
+  const triedRandom = createJavaRandom(0n);
+  const behaviorSteps =
+    steppedCheck &&
+    new BehaviorSteps((behaviors) => {
+      const states = statistics.generatedStates;
+      const compile = (liveness: Solution[]) =>
+        options.stepCompiler?.compileSteps(
+          environment,
+          stateNames,
+          { ...steppedCheck, liveness, actions: nextActions },
+          initialStates.map((node) => node.state),
+          (tried) => {
+            for (const behavior of behaviors) {
+              triedRandom.setState(behavior.random);
+              walkCompiled(tried, behavior, triedRandom, IS_TRIED);
+            }
+          },
+        );
+      const isSymmetric = (steppedCheck.symmetry?.length ?? 0) > 0;
+      const solutions = isSymmetric ? [] : (livenessChecks?.solutions ?? []);
+      const steps = compile(solutions) ?? (solutions.length > 0 ? compile([]) : undefined);
+      statistics.generatedStates = states;
+      return steps;
+    });
+  const finishTrace = (level: number) => {
+    const length = Math.min(traceDepth, level);
+    const delta = length - statistics.levelMean;
+    statistics.levelMean += Math.trunc(delta / Math.max(statistics.traces, 1));
+    // Deviation from TLC: it packs m2 into the high 32 bits of one AtomicLong, so its variance wraps once m2 reaches 2^32.
+    statistics.levelM2 += delta * (length - statistics.levelMean);
+  };
   const simulateTrace = (): WorkerError | "stopped" | undefined => {
     const workerRandom = worker.random;
     const scheduler = worker.scheduler;
-    currentNode = initialStates[Math.floor(workerRandom.nextDouble() * initialStates.length)];
+    const initial = Math.floor(workerRandom.nextDouble() * initialStates.length);
+    const behavior = behaviorSteps && { initial, random: workerRandom.getState() };
+    const steps = behaviorSteps?.steps;
+    const firstStates = statistics.generatedStates;
+    const startedAt = behavior && performance.now();
+    currentNode = initialStates[initial];
+    if (behavior !== undefined && steps !== undefined) {
+      const level = walkCompiled(steps, behavior, workerRandom, IS_NOT_TRIED);
+      if (level === "stopped") return "stopped";
+      if (level !== "failed" && level !== "missed") {
+        finishTrace(level);
+        behaviorSteps?.addCompiled(
+          statistics.generatedStates - firstStates,
+          performance.now() - (startedAt ?? 0),
+        );
+        return undefined;
+      }
+      if (level === "missed") behaviorSteps?.addMissed(behavior);
+      workerRandom.setState(behavior.random);
+      statistics.generatedStates = firstStates;
+    }
     let isInModel = !is174 || satisfiesConstraints(currentNode.state);
     let currentActionId = initActions.length - 1;
     for (let depth = 0; depth < traceDepth && isInModel; depth++) {
@@ -983,11 +1153,11 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (runtime.isStopped) return "stopped";
     const violation = getTemporalViolation(currentNode);
     if (violation) return violation;
-    const length = Math.min(traceDepth, currentNode.level);
-    const delta = length - statistics.levelMean;
-    statistics.levelMean += Math.trunc(delta / Math.max(statistics.traces, 1));
-    // Deviation from TLC: it packs m2 into the high 32 bits of one AtomicLong, so its variance wraps once m2 reaches 2^32.
-    statistics.levelM2 += delta * (length - statistics.levelMean);
+    finishTrace(currentNode.level);
+    if (behavior !== undefined && startedAt !== undefined) {
+      const milliseconds = performance.now() - startedAt;
+      behaviorSteps?.addEvaluated(behavior, statistics.generatedStates - firstStates, milliseconds);
+    }
     // Deviation from TLC: it learns after a liveness check or file= drops the stuttering steps, and RLSimulationWorker#postTrace then walks past the initial state into a NullPointerException.
     if (options.scheduler === "rl") scheduler.learnTrace(currentNode);
     if (options.behaviorFile !== undefined) {

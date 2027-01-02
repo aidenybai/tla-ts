@@ -212,7 +212,7 @@ const loadAsFile = (system: ProgramSystem, path: string) =>
 const loadIndex = (system: ProgramSystem, path: string) =>
   [`${path}/index.js`, `${path}/index.json`, `${path}/index.node`].find(system.fileExists);
 
-const loadAsDirectory = (system: ProgramSystem, path: string) => {
+export const loadAsDirectory = (system: ProgramSystem, path: string) => {
   const main = readPackage(system, path)?.main;
   const mainPath = typeof main === "string" ? joinPath(path, main) : undefined;
   return (
@@ -222,7 +222,7 @@ const loadAsDirectory = (system: ProgramSystem, path: string) => {
   );
 };
 
-const loadRequired = (system: ProgramSystem, path: string) =>
+export const loadRequired = (system: ProgramSystem, path: string) =>
   (path.endsWith("/") ? undefined : loadAsFile(system, path)) ?? loadAsDirectory(system, path);
 
 const isRelative = (specifier: string) =>

@@ -10974,6 +10974,7 @@ ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainShiftLeft(a, b) = PlainPlainShiftLeft(a, b)
   /\ PlainShiftRight(a, b) = PlainPlainShiftRight(a, b)
   /\ PlainShiftRightZero(a, b) = PlainPlainShiftRightZero(a, b)
+ASSUME \A n \in PoolIntegers \ {-IntLimit} : IntV(n) = PoolInt(n) /\ IntV(n).value = NumIntNum(n)
 PoolIntegerLists == {<<>>, <<1>>, <<3, -IntLimit, 0>>}
 PoolElements == {<<>>, <<IntV(4), Str(<<97>>), Undefined, IntV(-2), Num([k |-> "nan", neg |-> FALSE, i |-> 0, m |-> <<>>, e |-> 0])>>}
 ASSUME \A b \in PoolIntegers :
@@ -11028,6 +11029,29 @@ ASSUME \A c \in Pool \cup PoolArrays :
   /\ PoolSorts(c, LAMBDA x, y : PoolInt(1))
   /\ PoolSorts(c, LAMBDA x, y : [type |-> "null"])
 ASSUME \A c \in PoolSets, o \in PoolSets, m \in PoolSetMethods : LSetMethod(c, m, o) = PlainLSetMethod(c, m, o)
+PoolObject == [type |-> "lobject", keys |-> <<<<97>>>>, vals |-> <<97>> :> PoolInt(1)]
+PoolReceivers == PoolSets \cup PoolArrays \cup {PoolBail, PoolObject, PoolInt(1), [type |-> "string", value |-> <<97, 98, 97>>],
+  [type |-> "larray", elems |-> <<PoolObject, [type |-> "undefined"], [type |-> "string", value |-> <<97>>]>>],
+  [type |-> "lmap", keys |-> <<>>, vals |-> <<>>],
+  [type |-> "lmap", keys |-> <<PoolInt(1), [type |-> "string", value |-> <<97>>]>>, vals |-> <<PoolInt(2), PoolObject>>],
+  [type |-> "lmap", keys |-> <<PoolNumber("nan", FALSE, 0, <<>>, 0), PoolInt(0)>>, vals |-> <<PoolInt(2), PoolInt(3)>>]}
+PoolArguments == {PoolBail, PoolObject, PoolInt(0), PoolInt(1), PoolInt(-1), PoolInt(2), PoolInt(9), PoolNumber("nzero", TRUE, 0, <<>>, 0),
+  PoolNumber("nan", FALSE, 0, <<>>, 0), PoolNumber("fin", FALSE, 0, <<1>>, -1), [type |-> "undefined"], [type |-> "null"],
+  [type |-> "string", value |-> <<97>>], [type |-> "bigint", value |-> [neg |-> FALSE, mag |-> <<3>>]]}
+PoolArgumentLists == {<<>>} \cup {<<a>> : a \in PoolArguments} \cup {<<a, b>> : a \in PoolArguments, b \in PoolArguments}
+  \cup {<<a, PoolInt(1), b>> : a \in PoolArguments, b \in PoolArguments} \cup {<<PoolInt(1), PoolInt(0), PoolObject, PoolInt(4)>>}
+PoolMethods == {"push", "unshift", "pop", "shift", "reverse", "includes", "indexOf", "at", "splice", "clear", "add",
+  "addOwned", "has", "delete", "get", "set", "setOwned", "other"}
+PoolTexts == {[type |-> "string", value |-> u] : u \in {<<>>, <<97>>, <<97, 98>>, <<98>>, <<55296>>}} \cup PoolPrimitives
+PoolTextNames == {<<49>>, <<45, 49>>, <<108, 101, 110, 103, 116, 104>>}
+ASSUME \A a \in PoolTexts, b \in PoolTexts :
+  /\ LArith("+", a, b) = PlainLArith("+", a, b)
+  /\ \A op \in PoolRelations : LRelation(op, a, b) = PlainLRelation(op, a, b)
+  /\ LTemplate(<<a, b>>) = PlainLTemplate(<<a, b>>)
+  /\ LTemplate(<<a, PoolBail, b>>) = PlainLTemplate(<<a, PoolBail, b>>)
+ASSUME \A i \in PoolIndices \cup PoolInts, c \in PoolTexts \cup PoolReceivers : LRead(c, i, PoolTextNames) = PlainLRead(c, i, PoolTextNames)
+ASSUME LTemplate(<<>>) = PlainLTemplate(<<>>) /\ \A v \in Pool : LTemplate(<<v>>) = PlainLTemplate(<<v>>)
+ASSUME \A c \in PoolReceivers, m \in PoolMethods, args \in PoolArgumentLists : LMethod(c, m, args) = PlainLMethod(c, m, args)
 ASSUME \A r \in PoolResults : LValue(r) = PlainLValue(r)
 ASSUME \A list \in PoolLists : LArray(list) = PlainLArray(list)
 RECURSIVE PlainSetToSeq(_)

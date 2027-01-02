@@ -88,6 +88,7 @@ interface Shapes {
   type: Shape;
   array: Shape;
   object: Shape;
+  method: Shape;
   ok: Shape;
   completion: Shape;
   descriptor: Shape;
@@ -99,6 +100,7 @@ const createShapes = (): Shapes => ({
   type: createShape(["type"]),
   array: createShape(["type", "elems"]),
   object: createShape(["type", "keys", "vals"]),
+  method: createShape(["c", "v"]),
   ok: createShape(["s", "c"]),
   completion: createShape(["type", "value", "target"]),
   descriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
@@ -226,6 +228,70 @@ const isStrictlyEqual = (left: Value, right: Value) => {
   const rightInt = getInt(right);
   return leftInt === undefined || rightInt === undefined ? undefined : leftInt === rightInt;
 };
+
+const getPrimitiveUnits = (value: Value) => {
+  const type = getType(value);
+  const inner = getField(value, FIELDS.value);
+  if (type === "string") return isFunctionValue(inner) ? inner : undefined;
+  if (type === "undefined" || type === "null") return stringToUnits(type);
+  if (type === "boolean") return stringToUnits(inner === true ? "true" : "false");
+  const int = getInt(value);
+  return int === undefined ? undefined : stringToUnits(String(int));
+};
+
+const concatUnits = (left: FunctionValue, right: FunctionValue) => {
+  if (left instanceof TextUnits && right instanceof TextUnits) {
+    return stringToUnits(left.text + right.text);
+  }
+  const leftUnits = getList(left);
+  const rightUnits = getList(right);
+  if (leftUnits === undefined || rightUnits === undefined) return undefined;
+  if (leftUnits.length === 0) return right;
+  return rightUnits.length === 0 ? left : createTuple(leftUnits.concat(rightUnits));
+};
+
+const compareUnits = (left: Value | undefined, right: Value | undefined) => {
+  const leftUnits = getList(left);
+  const rightUnits = getList(right);
+  if (leftUnits === undefined || rightUnits === undefined) return undefined;
+  const length = Math.min(leftUnits.length, rightUnits.length);
+  for (let index = 0; index < length; index++) {
+    const leftUnit = leftUnits[index];
+    const rightUnit = rightUnits[index];
+    if (typeof leftUnit !== "number" || typeof rightUnit !== "number") return undefined;
+    if (leftUnit !== rightUnit) return leftUnit - rightUnit;
+  }
+  return leftUnits.length - rightUnits.length;
+};
+
+const NOT_FOUND = -1;
+const UNKNOWN_POSITION = -2;
+
+const findPrimitive = (list: Value[], element: Value) => {
+  const type = getType(element);
+  if (type === undefined || !isPrimitiveType(type)) return UNKNOWN_POSITION;
+  const int = getInt(element);
+  if (type === "number" && int === undefined) return UNKNOWN_POSITION;
+  for (let index = 0; index < list.length; index++) {
+    const inner = list[index];
+    const innerType = getType(inner);
+    if (innerType === undefined) return UNKNOWN_POSITION;
+    if (innerType !== type) continue;
+    if (type === "number") {
+      const innerInt = getInt(inner);
+      if (innerInt === undefined) return UNKNOWN_POSITION;
+      if (innerInt === int) return index;
+    } else if (valuesEqual(inner, element)) return index;
+  }
+  return NOT_FOUND;
+};
+
+const isOwnedArgument = (method: string, index: number) =>
+  method === "push" ||
+  method === "unshift" ||
+  method === "addOwned" ||
+  (method === "splice" && index > 1) ||
+  (method === "setOwned" && index === 1);
 
 const hasElement = (list: Value[], element: Value) => {
   const sames = list.map((inner) => isStrictlyEqual(inner, element));
@@ -914,8 +980,8 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     name: string,
     arity: number,
     innerEvaluate: (args: Value[]) => Value | undefined,
-  ) =>
-    define(name, arity, (args) => {
+  ): Builtin => ({
+    ...define(name, arity, (args) => {
       if (arity === 1) {
         if (isOperator(args[0])) return undefined;
       } else if (arity === 2) {
@@ -926,7 +992,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         return undefined;
       }
       return innerEvaluate(args);
-    });
+    }),
+    evaluateChecked: (args, context) => innerEvaluate(args) ?? callReplaced(name, args, context),
+  });
   const fastResults = (elements: Value[], callback: OperatorValue): Value[] => {
     const len = elements.length;
     const out = new Array<Value>(len);
@@ -970,7 +1038,143 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       }
       return missing;
     });
+  const bailMethod = shapes.method([nc.bailVal, nc.bailVal]);
+  const getArrayMethod = (receiver: Value, method: string, elements: Value[], given: Value[]) => {
+    const length = elements.length;
+    const only = given.length === 1 ? given[0] : undefined;
+    const change = (changed: Value[], result: Value | undefined) =>
+      result && shapes.method([shapes.array(["larray", createTuple(changed)]), result]);
+    switch (method) {
+      case "push":
+        return change(elements.concat(given), getFastInt(nc, length + given.length));
+      case "unshift":
+        return change(given.concat(elements), getFastInt(nc, length + given.length));
+      case "pop":
+        return length === 0
+          ? shapes.method([receiver, undefinedValue])
+          : change(elements.slice(0, length - 1), elements[length - 1]);
+      case "shift":
+        return length === 0
+          ? shapes.method([receiver, undefinedValue])
+          : change(elements.slice(1), elements[0]);
+      case "reverse": {
+        const turned = shapes.array(["larray", createTuple(elements.slice().reverse())]);
+        return shapes.method([turned, turned]);
+      }
+      case "includes":
+      case "indexOf": {
+        const position = only === undefined ? UNKNOWN_POSITION : findPrimitive(elements, only);
+        if (position === UNKNOWN_POSITION) return undefined;
+        const result =
+          method === "indexOf"
+            ? getFastInt(nc, position)
+            : position === NOT_FOUND
+              ? nc.falseVal
+              : nc.trueVal;
+        return result && shapes.method([receiver, result]);
+      }
+      case "at": {
+        const int = getInt(only);
+        if (int === undefined) return undefined;
+        const position = int < 0 ? length + int : int;
+        const isInside = position >= 0 && position < length;
+        return shapes.method([receiver, isInside ? elements[position] : undefinedValue]);
+      }
+      case "splice": {
+        if (given.length === 0) return undefined;
+        const start = getRelative(given[0], length, 0);
+        const count = given.length === 1 ? length : getInt(given[1]);
+        if (start === undefined || start < 0 || count === undefined || count < 0) return undefined;
+        const end = Math.min(length, start + count);
+        const kept = elements.slice(0, start).concat(given.slice(2), elements.slice(end));
+        return change(kept, fastArray(elements.slice(start, end)));
+      }
+      default:
+        return undefined;
+    }
+  };
+  const getSetMethod = (receiver: Value, method: string, elements: Value[], element: Value) => {
+    const change = (changed: Value[], result: Value) =>
+      shapes.method([shapes.array(["lset", createTuple(changed)]), result]);
+    if (method === "clear") return change([], undefinedValue);
+    if (method === "addOwned" && isCompositeType(getType(element) ?? "")) {
+      return change(elements.concat([element]), receiver);
+    }
+    const position = findPrimitive(elements, element);
+    if (position === UNKNOWN_POSITION) return undefined;
+    switch (method) {
+      case "add":
+      case "addOwned":
+        return position === NOT_FOUND
+          ? change(elements.concat([element]), receiver)
+          : shapes.method([receiver, receiver]);
+      case "has":
+        return shapes.method([receiver, position === NOT_FOUND ? nc.falseVal : nc.trueVal]);
+      case "delete":
+        return position === NOT_FOUND
+          ? shapes.method([receiver, nc.falseVal])
+          : change(elements.toSpliced(position, 1), nc.trueVal);
+      default:
+        return undefined;
+    }
+  };
+  const getMapMethod = (receiver: Value, method: string, given: Value[], key: Value) => {
+    const keys = getList(getField(receiver, FIELDS.keys));
+    const values = getList(getField(receiver, FIELDS.vals));
+    if (keys === undefined || values === undefined) return undefined;
+    const change = (changedKeys: Value[], changedValues: Value[], result: Value) =>
+      shapes.method([
+        shapes.object(["lmap", createTuple(changedKeys), createTuple(changedValues)]),
+        result,
+      ]);
+    if (method === "clear") return change([], [], undefinedValue);
+    const position = findPrimitive(keys, key);
+    if (position === UNKNOWN_POSITION) return undefined;
+    const isFound = position !== NOT_FOUND;
+    switch (method) {
+      case "has":
+        return shapes.method([receiver, isFound ? nc.trueVal : nc.falseVal]);
+      case "get":
+        return shapes.method([receiver, isFound ? values[position] : undefinedValue]);
+      case "set":
+      case "setOwned": {
+        const value = given.length < 2 ? undefinedValue : given[1];
+        return isFound
+          ? change(keys, values.with(position, value), receiver)
+          : change(keys.concat([key]), values.concat([value]), receiver);
+      }
+      case "delete":
+        return isFound
+          ? change(keys.toSpliced(position, 1), values.toSpliced(position, 1), nc.trueVal)
+          : shapes.method([receiver, nc.falseVal]);
+      default:
+        return undefined;
+    }
+  };
   return [
+    defineValues("LMethod", 3, (args) => {
+      const receiver = args[0];
+      const method = args[1];
+      const given = getList(args[2]);
+      const type = getType(receiver);
+      if (typeof method !== "string" || given === undefined || type === undefined) return undefined;
+      let isBail = type === "bail";
+      for (let index = 0; index < given.length; index++) {
+        const givenType = getType(given[index]);
+        if (givenType === undefined) return undefined;
+        if (givenType === "bail") isBail = true;
+        else if (isCompositeType(givenType) && !isOwnedArgument(method, index)) isBail = true;
+      }
+      if (isBail) return bailMethod;
+      const first = given.length === 0 ? undefinedValue : given[0];
+      if (type === "lmap") return getMapMethod(receiver, method, given, first);
+      if (type !== "larray" && type !== "lset") return undefined;
+      const elements = getList(getField(receiver, FIELDS.elems));
+      if (elements === undefined) return undefined;
+      return type === "larray"
+        ? getArrayMethod(receiver, method, elements, given)
+        : getSetMethod(receiver, method, elements, first);
+    }),
     defineValues("IsLComposite", 1, (args) => {
       const type = getType(args[0]);
       return type === undefined ? undefined : isCompositeType(type);
@@ -1005,10 +1209,14 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
       if (type === "lobject") return getProperty(nc, args[0], args[1]);
-      if (type === "string") return undefined;
       const key = args[1];
       let length = -1;
-      if (type === "larray") {
+      if (type === "string") {
+        if (key === lengthUnits || valuesEqual(key, lengthUnits)) {
+          const units = getField(args[0], FIELDS.value);
+          length = units instanceof TextUnits ? units.length : (getList(units)?.length ?? -2);
+        }
+      } else if (type === "larray") {
         if (
           key === lengthUnits ||
           (key instanceof TextUnits ? key.text === "length" : valuesEqual(key, lengthUnits))
@@ -1068,11 +1276,20 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         const key = getField(args[1], FIELDS.value);
         return key !== undefined && isFunctionValue(values) ? getEntry(values, key) : undefined;
       }
+      const int = getInt(args[1]);
+      if (int === undefined) return undefined;
+      if (type === "string") {
+        const units = getList(getField(args[0], FIELDS.value));
+        if (units === undefined) return undefined;
+        return int >= 0 && int < units.length
+          ? shapes.value(["string", createTuple([units[int]])])
+          : nc.bailVal;
+      }
       if (type !== "larray") return undefined;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      const int = getInt(args[1]);
-      return int === undefined ? undefined : elements[int];
+      if (int >= 0 && int < elements.length) return elements[int];
+      return isElementOf(stringToUnits(String(int)), args[2]) ? nc.bailVal : undefinedValue;
     }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
@@ -1087,12 +1304,18 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
-      return args[0] === "+" &&
-        (leftType === "string" || rightType === "string") &&
-        isPrimitiveType(leftType) &&
-        isPrimitiveType(rightType)
-        ? undefined
-        : nc.bailVal;
+      if (
+        args[0] !== "+" ||
+        (leftType !== "string" && rightType !== "string") ||
+        !isPrimitiveType(leftType) ||
+        !isPrimitiveType(rightType)
+      ) {
+        return nc.bailVal;
+      }
+      const leftUnits = getPrimitiveUnits(args[1]);
+      const rightUnits = getPrimitiveUnits(args[2]);
+      const units = leftUnits && rightUnits && concatUnits(leftUnits, rightUnits);
+      return units && shapes.value(["string", units]);
     }),
     defineValues("LRelation", 3, (args) => {
       const left = getInt(args[1]);
@@ -1104,9 +1327,34 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === rightType && (leftType === "number" || leftType === "string")
-        ? undefined
-        : nc.bailVal;
+      if (leftType === "string" && rightType === "string") {
+        const order = compareUnits(
+          getField(args[1], FIELDS.value),
+          getField(args[2], FIELDS.value),
+        );
+        const relation = order === undefined ? undefined : getRelation(args[0], order, 0);
+        return relation === undefined ? undefined : relation ? nc.trueVal : nc.falseVal;
+      }
+      return leftType === "number" && rightType === "number" ? undefined : nc.bailVal;
+    }),
+    defineValues("LTemplate", 1, (args) => {
+      const parts = getList(args[0]);
+      if (parts === undefined) return undefined;
+      let made = stringToUnits("");
+      let isBail = false;
+      for (let index = 0; index < parts.length; index++) {
+        const type = getType(parts[index]);
+        if (type === undefined || type === "bigint") return undefined;
+        if (isBail || !isPrimitiveType(type)) {
+          isBail = true;
+          continue;
+        }
+        const units = getPrimitiveUnits(parts[index]);
+        const joined = units && concatUnits(made, units);
+        if (joined === undefined) return undefined;
+        made = joined;
+      }
+      return isBail ? nc.bailVal : shapes.value(["string", made]);
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);
@@ -1604,7 +1852,15 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? undefined
         : fromInteger(compute(left, right));
     });
+  const constants = createNativeConstants(shapes);
+  const fromLimitedInteger = (args: Value[]) => {
+    const integer = args[0];
+    const value = typeof integer === "number" ? getFastInt(constants, integer) : undefined;
+    return value && getField(value, FIELDS.value);
+  };
   return [
+    define("NumFromInt", 1, fromLimitedInteger),
+    define("NumIntNum", 1, fromLimitedInteger),
     define("NumBitwise", 3, (args) => {
       const operator = BITWISE.get(args[0]);
       const left = getNumber(getValue(args[1]));
@@ -2877,6 +3133,7 @@ const createEsRuntimeOperators = (
 ): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
+  const constants = createNativeConstants(shapes);
   const heapGet: KeptEvaluation = {
     accepts: (heap) => getField(heap, FIELDS.pages) !== undefined || isLazyFunction(heap),
     evaluate: (heap, index, context) =>
@@ -2903,6 +3160,9 @@ const createEsRuntimeOperators = (
       evaluateUnary: undefined,
       evaluateBinary: undefined,
     },
+    define("IntV", 1, (args) =>
+      typeof args[0] === "number" ? getFastInt(constants, args[0]) : undefined,
+    ),
     define("IsArrayIndex", 1, (args) => {
       const units = getIndexUnits(getValue(args[0]));
       return units === undefined ? undefined : units.length > 0;

@@ -238,6 +238,8 @@ export interface Builtin {
   evaluateLazy?: (args: Expression[], context: Context) => Value;
   kept?: KeptEvaluation;
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
+  /** What evaluate does, for arguments that are known not to be operators. */
+  evaluateChecked?: (args: Value[], context?: Context) => Value;
   around?: AroundEvaluation;
   signature?: string;
 }
@@ -1161,6 +1163,18 @@ const getNormalizedElements = (
 ) => getKeptInterval(set) ?? getEnumeratedElements(set, expression, version, isBounded);
 
 type BoundElements = ReturnType<typeof getQuantifierElements>;
+
+export interface SteadySet {
+  set: Expression;
+  reads: number[];
+  evaluate: Evaluator;
+}
+
+export interface LoopBound {
+  site: SteadySet;
+  values: (Value | undefined)[];
+  elements: BoundElements;
+}
 
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
@@ -3132,6 +3146,8 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
   let step = body;
   const isRuntime = isRuntimeBody(closure.body, bodyContext.environment);
   const limit = isRuntime ? Infinity : TAIL_CALL_LIMIT;
+  let repeatedStep: TailStep | undefined;
+  let repeatedCallee: Operator | undefined;
   for (let turn = 0; turn < limit;) {
     if (step.kind === "If") {
       const value = step.condition(context);
@@ -3153,11 +3169,18 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
       );
       step = step.body;
     } else if (step.kind === "Call") {
-      const callee = resolveApplyOperator(step.expression, context);
       const entered = step.entered;
-      const isEntered =
-        callee?.kind === "Closure" && callee.body === (entered?.body ?? closure.body);
-      if (!isEntered) return step.evaluator(context);
+      let callee = repeatedCallee;
+      if (step !== repeatedStep) {
+        callee = resolveApplyOperator(step.expression, context);
+        const isEntered =
+          callee?.kind === "Closure" && callee.body === (entered?.body ?? closure.body);
+        if (!isEntered) return step.evaluator(context);
+        const isGlobal = callee instanceof DefinitionClosure && !isLocallyResolved(step.expression);
+        repeatedStep = isGlobal ? step : undefined;
+        repeatedCallee = isGlobal ? callee : undefined;
+      }
+      if (callee?.kind !== "Closure") return step.evaluator(context);
       context = withScope(
         context,
         isRuntime

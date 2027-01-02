@@ -28,7 +28,7 @@ import {
 import { expandAhead } from "./state-expansion";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
-import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
+import { createStateDecoder, createStateEncoder } from "./transfer";
 import { getRankedCount, getValueFlags, raiseValueFlags, rankString, type Value } from "./values";
 
 const SHOULD_NOT_USE_STARTUP_CACHE = false;
@@ -112,7 +112,8 @@ const work = async (data: WorkerData) => {
   }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
-  const decode = createStateDecoder(environment.variables.length);
+  const decoder = createStateDecoder(environment.variables.length);
+  const encoder = createStateEncoder();
   const queued = new Map<
     number,
     { state: Value[] | undefined; level: number; table: ObjectTable }
@@ -127,10 +128,14 @@ const work = async (data: WorkerData) => {
       raiseValueFlags(update.flags);
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
       if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
-      for (let offset = 0; offset < update.states.length; offset++) {
+      for (let offset = 0; offset < update.starts.length; offset++) {
+        const position = update.starts[offset];
         const objectLists: object[][] = [];
-        const state = decode(update.states[offset], table, objectLists)[0];
-        if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
+        const state =
+          position === -1
+            ? undefined
+            : decoder.decodeAt(update.states, table, position, objectLists);
+        if (state !== undefined) addTableObjects(table, objectLists[0]);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
       incoming = threads.receiveMessageOnPort(port);
@@ -155,6 +160,7 @@ const work = async (data: WorkerData) => {
         epoch: entry.table.epoch,
         expansionTime: 0,
         successors: undefined,
+        starts: undefined,
         hashes: undefined,
         fingerprints: undefined,
         actions: [],
@@ -173,27 +179,26 @@ const work = async (data: WorkerData) => {
       startup.isRepeatSkipped,
     );
     const successors = expansion.successors;
-    const encoded: (EncodedStates | undefined)[] = [];
-    const isEncoded =
-      expansion.isKept &&
-      !isShown &&
-      successors.states.every((state, position) => {
-        if (state === undefined) {
-          const earlier = successors.repeats[position];
-          encoded.push(earlier === -1 ? undefined : encoded[earlier]);
-          return true;
-        }
-        const encoder = createStateEncoder();
-        if (!encoder.encode(state, entry.table)) return false;
-        encoded.push(encoder.finish());
-        return true;
-      });
+    const starts = new Int32Array(successors.states.length);
+    let isEncoded = expansion.isKept && !isShown;
+    for (let position = 0; isEncoded && position < starts.length; position++) {
+      const state = successors.states[position];
+      const earlier = successors.repeats[position];
+      if (state === undefined) {
+        starts[position] = earlier === -1 ? -1 : starts[earlier];
+        continue;
+      }
+      starts[position] = encoder.getLength();
+      isEncoded = encoder.encode(state, entry.table);
+    }
+    const encoded = encoder.finish();
     const result: WorkerResult = {
       kind: "expanded",
       index,
       epoch: entry.table.epoch,
       expansionTime: expansion.expansionTime,
       successors: isEncoded ? encoded : undefined,
+      starts: isEncoded ? starts : undefined,
       hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
       fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
       actions: expansion.actions,

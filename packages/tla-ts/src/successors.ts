@@ -842,6 +842,26 @@ const compileGuard = (expression: Expression): Runner => {
   };
 };
 
+const visitElements = (run: Run, value: Value, visit: (element: Value) => void) => {
+  if (typeof value === "object" && value.kind === "Set") {
+    markSortedSet(value);
+    for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
+      visit(value.elements[position]);
+    }
+    return;
+  }
+  if (typeof value === "object" && value.kind === "Interval") {
+    for (let element = value.low; element <= value.high && !run.isStopped; element++) {
+      visit(element);
+    }
+    return;
+  }
+  someStreamedElement(value, (element) => {
+    if (!run.isStopped) visit(element);
+    return run.isStopped;
+  });
+};
+
 const compileMembership = (
   expression: Expression & { kind: "Apply" },
   getIndex: (run: Run, scope: Scope | undefined, partial: State) => number,
@@ -872,23 +892,13 @@ const compileMembership = (
     ) {
       return;
     }
-    if (typeof value === "object" && value.kind === "Set") {
-      markSortedSet(value);
-      for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
-        onComplete(assign(partial, index, value.elements[position]), action);
-      }
-      return;
+    const outerBounds = runtime.loopBounds;
+    runtime.loopBounds = [];
+    try {
+      visitElements(run, value, (element) => onComplete(assign(partial, index, element), action));
+    } finally {
+      runtime.loopBounds = outerBounds;
     }
-    if (typeof value === "object" && value.kind === "Interval") {
-      for (let element = value.low; element <= value.high && !run.isStopped; element++) {
-        onComplete(assign(partial, index, element), action);
-      }
-      return;
-    }
-    someStreamedElement(value, (element) => {
-      if (!run.isStopped) onComplete(assign(partial, index, element), action);
-      return run.isStopped;
-    });
   };
 };
 

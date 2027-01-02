@@ -21,8 +21,10 @@ import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
 import { isOwnThread } from "./host-builtins";
+import { getHostIntlDataSync } from "./host-intl-loader";
 import {
   getHostRealmText,
+  getLiveRealm,
   getOwnGlobals,
   getRuntimeRealmKey,
   hasNodeFlags,
@@ -544,7 +546,10 @@ const getPreparedRealm = (prepared: PreparedHost, globals: readonly HostGlobal[]
     return recordNodeRealm(prepared.realmQuery, globals);
   }
   const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
-  return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
+  const recorded: HostRealm = JSON.parse(
+    process.getBuiltinModule("node:fs").readFileSync(path, "utf8"),
+  );
+  return getLiveRealm(recorded, (locale) => getHostIntlDataSync().createNodeAgreement(locale));
 };
 
 export const readPreparedHost = (

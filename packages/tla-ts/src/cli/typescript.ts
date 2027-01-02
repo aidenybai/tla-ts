@@ -1,10 +1,9 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import { fileSystem } from "../file-system";
 import { getPresent } from "../get-present";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { availableParallelism, totalmem } from "node:os";
 import { dirname, join, normalize, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { getHeapStatistics } from "node:v8";
 import {
   EXIT_STATUS,
   TRACE_UNCAUGHT_HINT,
@@ -30,6 +29,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
+import { getMissingRequire, getNodeProcess } from "../typescript/spec/node-library";
 import { hasNodeFlags } from "../typescript/spec/realm";
 import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
 import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
@@ -50,7 +50,7 @@ import {
   getLiveHostProcess,
   patchProgramHostProcess,
 } from "../typescript/host-env";
-import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
+import { getManifestPath, getSlashPath } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { LiteralCalls } from "../literals";
@@ -59,7 +59,8 @@ import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
 import type { LimitedClasses } from "../typescript/spec/model";
-import type { RethrowLocations } from "../typescript/spec/resolve";
+import type { RethrowLocations } from "../typescript/spec/node-library";
+import { getHeapLimitMb } from "../worker";
 
 interface NodeWarning {
   message: string;
@@ -116,54 +117,28 @@ const getMissingRequireText = (text: string) => {
   const location = separator === -1 ? undefined : text.slice(separator + 2);
   if (!/^\d+:\d+$/.test(position) || !request || requireStack.length === 0) return undefined;
 
-  const directory = fileSystem.mkdtempSync(
-    join(fileSystem.realpathSync(tmpdir()), "tla-ts-require-"),
+  const thrown = getMissingRequire();
+  if (thrown === undefined) return undefined;
+  const error = new Error(
+    `Cannot find module '${request}'\nRequire stack:\n${requireStack.map((path) => `- ${path}`).join("\n")}`,
   );
-  const entry = join(directory, "entry.cjs");
-  try {
-    fileSystem.writeFileSync(entry, 'require("./missing.cjs");\n', { flag: "wx" });
-    const reference = process
-      .getBuiltinModule("node:child_process")
-      .spawnSync(process.execPath, [entry], {
-        cwd: directory,
-        encoding: "utf8",
-      });
-    if (reference.status !== 1) return undefined;
-    const lines = splitNodeLines(reference.stderr);
-    const frames = lines.filter((line) => line.startsWith("    at "));
-    const wrapper = frames.at(-2);
-    const compile = frames.at(-1);
-    if (
-      !/^node:internal\/modules\/cjs\/loader:\d+$/.test(lines[0]) ||
-      frames.length !== 10 ||
-      wrapper !== `    at Object.<anonymous> (${entry}:1:1)` ||
-      !compile?.startsWith("    at Module._compile (node:internal/modules/cjs/loader:")
-    ) {
-      return undefined;
-    }
-    const error = new Error(
-      `Cannot find module '${request}'\nRequire stack:\n${requireStack.map((path) => `- ${path}`).join("\n")}`,
-    );
-    Object.defineProperty(error, "stack", {
-      value: [
-        `Error: ${error.message}`,
-        ...frames.slice(0, -2),
-        `    at Object.<anonymous> (${requireStack[0]}:${position})`,
-        compile.replace(/ \{$/, ""),
-      ].join("\n"),
-      configurable: true,
-      writable: true,
-    });
-    Object.assign(error, { code: "MODULE_NOT_FOUND", requireStack });
-    const inspect = process.getBuiltinModule("node:util").inspect;
-    return `${location ?? lines.slice(0, 3).join("\n")}\n\n${inspect(error, {
-      colors: false,
-      customInspect: false,
-      depth: Math.max(inspect.defaultOptions.depth ?? 2, 5),
-    })}\n\nNode.js ${process.version}\n`;
-  } finally {
-    fileSystem.rmSync(directory, { recursive: true, force: true });
-  }
+  Object.defineProperty(error, "stack", {
+    value: [
+      `Error: ${error.message}`,
+      ...thrown.frames,
+      `    at Object.<anonymous> (${requireStack[0]}:${position})`,
+      thrown.compileFrame,
+    ].join("\n"),
+    configurable: true,
+    writable: true,
+  });
+  Object.assign(error, { code: "MODULE_NOT_FOUND", requireStack });
+  const inspect = process.getBuiltinModule("node:util").inspect;
+  return `${location ?? thrown.source}\n\n${inspect(error, {
+    colors: false,
+    customInspect: false,
+    depth: Math.max(inspect.defaultOptions.depth ?? 2, 5),
+  })}\n\nNode.js ${getNodeProcess().version}\n`;
 };
 
 const VIOLATION =
@@ -262,7 +237,7 @@ export const getNodeExit = (
       ? undefined
       : {
           code: UNCAUGHT_EXCEPTION_EXIT_CODE,
-          stderr: `${shown}\n\nNode.js ${process.version}\n`,
+          stderr: `${shown}\n\nNode.js ${getNodeProcess().version}\n`,
         };
   }
   if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
@@ -279,7 +254,10 @@ export const getNodeExit = (
       text.replace(/^\n/, ""),
     );
   return isNodeLocation
-    ? { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr: `${text}\n\nNode.js ${process.version}\n` }
+    ? {
+        code: UNCAUGHT_EXCEPTION_EXIT_CODE,
+        stderr: `${text}\n\nNode.js ${getNodeProcess().version}\n`,
+      }
     : undefined;
 };
 
@@ -1183,7 +1161,7 @@ const compileJsTlaEntry = async (
               files,
               files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
               unsettledText,
-              getRethrowLocations(),
+              getRethrowLocations(system),
             ),
           entries: [],
         },
@@ -1362,7 +1340,7 @@ const PROGRAM_WORKERS = 4;
 
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
-  const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
+  const heaps = Math.floor(totalmem() / ((getHeapLimitMb() ?? 0) * 2 ** 20)) - 1;
   return (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
     ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
     : 1;

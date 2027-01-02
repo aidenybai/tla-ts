@@ -198,6 +198,7 @@ const getSymbolicBuiltin = (
   const evaluateBinary = builtin.evaluateBinary;
   return {
     ...builtin,
+    evaluateChecked: undefined,
     evaluate: (args, context) => applyWith(symbols, name, args) ?? builtin.evaluate(args, context),
     evaluateUnary:
       evaluateUnary === undefined

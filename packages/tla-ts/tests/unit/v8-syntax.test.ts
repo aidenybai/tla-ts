@@ -10,8 +10,13 @@ const getNodeError = (source: string, isModule: boolean) => {
       return undefined;
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
-      return { message: error.message, line: Number(line ?? 1) };
+      const lines = error.stack?.split("\n") ?? [];
+      const line = /:(\d+)$/.exec(lines[0])?.[1];
+      return {
+        message: error.message,
+        line: Number(line ?? 1),
+        arrow: lines.slice(1, 3).join("\n"),
+      };
     }
   }
   const run = spawnSync(process.execPath, ["--input-type=module", "--check"], {
@@ -25,6 +30,7 @@ const getNodeError = (source: string, isModule: boolean) => {
   return {
     message: message?.slice("SyntaxError: ".length),
     line: Number(line ?? 1),
+    arrow: lines.slice(1, 3).join("\n"),
   };
 };
 

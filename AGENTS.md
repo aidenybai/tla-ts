@@ -82,7 +82,7 @@ Change the README only in the root Development section, and keep it short. Do no
 - Avoid `as` unless necessary. Narrow with a discriminant, `in`, `typeof`, `instanceof`, or a type guard that verifies its claim. Prefer `satisfies` or a generic argument to a cast. Do not use `!`.
 - Never use star imports or alias imports, such as `import { resolve as pathResolve }`.
 - Omit file extensions in relative imports: `./core`, not `./core.js`. Use `import type` for type-only imports.
-- Use Bun to install packages and to start project scripts. The scripts bundle with Bun and run with Node, through `scripts/run.ts`. Never run conformance or benchmarks under Bun. Do not add tsx.
+- Use Bun for project scripts. `scripts/run.ts` bundles and runs them with Bun, and runs only the scripts in its `NODE_SCRIPTS` with Node, because they replay or record Node's behavior. To compare the runtimes, pass `--host tla-ts-node` to the conformance suite or set `BENCHMARK_RUNTIME=node` for a benchmark. Do not add tsx.
 - Use TypeScript interfaces over types. Keep them at module scope. Use `type` only for unions, tuples and function signatures. Make an inline object type an interface when it appears twice or in an exported signature.
 - Model variants as a discriminated union with a `kind` field, not as optional fields whose presence depends on the kind. Shape types so an illegal state can't be built.
 - Keep independent options independent. Take an options object with one named field per option, not a trailing positional boolean or one function per combination.

@@ -8,11 +8,11 @@ const COMPARISON_PARTS: NodeParts = {
   ids: [COMPARISONS],
   isWithoutBuffer: true,
   errors: undefined,
-  declarations: {
-    "internal/url": ["isURL"],
-    "internal/util": ["isError"],
-    "internal/util/types": ["isFloat16Array", "isFloat32Array", "isFloat64Array"],
-  },
+  declarations: [
+    { id: "internal/url", names: ["isURL"] },
+    { id: "internal/util", names: ["isError"] },
+    { id: "internal/util/types", names: ["isFloat16Array", "isFloat32Array", "isFloat64Array"] },
+  ],
   primordials: [
     "ArrayBufferIsView",
     "ArrayPrototypePush",
