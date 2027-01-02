@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
+import { desugar } from "../../src/contracts/desugar";
 import { getProgramProof } from "../../src/typescript/program-proof";
 import { compileProofSpec } from "../../src/typescript/proof";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
@@ -2749,16 +2750,6 @@ export const isRead = () => read() >= 0;
       "a state that holds only times and random values, which the host picks",
     ],
     [
-      "a call of the host with an array that has its own iterator",
-      `${COUNTER}export const isListed = () => {
-  const list = ["a", "b"];
-  Object.defineProperty(list, Symbol.iterator, { value: () => ["x", "y"].values() });
-  return count >= 0 && new Intl.ListFormat("en").format(list) === "a and b";
-};
-`,
-      "a call of one of JavaScript's own functions with an array that has its own methods",
-    ],
-    [
       "text of a random value",
       `${COUNTER}export const isLong = () => String(Math.random()).length > 1 && count >= 0;\n`,
       "a use of a time or a random value that the host picks",
@@ -2849,6 +2840,404 @@ export const isCounted = () => count >= 0;
         `${COUNTER}export const isCounted = () => {\n  count += 1;\n  return true;\n};\n`,
       ),
     ).toThrow("tla-ts can't tell whether isCounted is an action or an invariant");
+  });
+
+  const compileBesideSkipped = (skipped: string, code: string) =>
+    compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+let count = 0;
+export const keep = (note: unknown) => {
+  ${skipped}
+};
+export const isSmall = TLA.forall((value: 0 | 1) => value < 2);
+${code}
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    });
+
+  it("doesn't drop a possible invariant whose state a skipped export may write", () => {
+    expect(() =>
+      compileBesideSkipped("count = 2;", "export const isLow = (): any => count < 2;"),
+    ).toThrow("tla-ts can't tell whether isLow is an invariant");
+  });
+
+  it.each([
+    ["the skipped export writes no state", "return note;", "(): any => count < 2"],
+    ["the export returns no boolean", "count = 2;", "(): any => count"],
+    ["the export reads no state", "count = 2;", "(): any => 1 < 2"],
+  ])("leaves a function out of the proof when %s", (_title, skipped, read) => {
+    expect(compileBesideSkipped(skipped, `export const getLow = ${read};`).assumptions).toContain(
+      "keep changes nothing that the laws and the contracts read",
+    );
+  });
+
+  const LAW = "export const isLow = (one: number): boolean => count < 2 || one !== one;";
+
+  it.each([
+    ["sets it", "count = 2;"],
+    ["adds to it", "count += 2;"],
+    ["counts it up", "count++;"],
+    ["sets it in a list pattern", "[count] = [2];"],
+    ["sets it in an object pattern", "({ count } = { count: 2 });"],
+    ["sets it in a loop", "for (count of [1, 2]) {}"],
+    ["calls a function that sets it", "const add = () => { count = 2; }; add();"],
+  ])("refuses a law on state beside a skipped export that %s", (_title, skipped) => {
+    expect(() => compileBesideSkipped(skipped, LAW)).toThrow(
+      "tla-ts can't prove that keep leaves count alone",
+    );
+  });
+
+  it("refuses a law on state beside a skipped class that sets it", () => {
+    expect(() =>
+      compileBesideSkipped(
+        "return note;",
+        `export class Runner {
+  run: () => number;
+  constructor(run: () => number) {
+    this.run = run;
+  }
+  start() {
+    count = 2;
+    return this.run();
+  }
+}
+${LAW}`,
+      ),
+    ).toThrow("tla-ts can't prove that Runner leaves count alone");
+  });
+
+  it("refuses a law on a static field beside a skipped export that sets it by its name", () => {
+    expect(() =>
+      compileBesideSkipped(
+        'Counter["size"] = 2;',
+        `export class Counter {
+  static size = 0;
+}
+export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`,
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves size alone");
+  });
+
+  it("keeps a law on state beside a skipped export that only reads it", () => {
+    expect(compileBesideSkipped("const next = count + 1; return next;", LAW).assumptions).toContain(
+      "keep changes nothing that the laws and the contracts read",
+    );
+  });
+
+  it.each([
+    ["a frozen object", "const limits = Object.freeze({ top: 3 });", "limits.top < 4"],
+    ["a frozen list", "const limits = Object.freeze([3, 4] as const);", "limits[0] < 4"],
+    ["an object", "const limits = { top: 3 };", "limits.top < 4"],
+    [
+      "a variable that another export counts up",
+      "let held = 0;\nexport const add = () => { held += 1; };",
+      "held > -1",
+    ],
+    ["variables from a pattern", "const [low, high] = [1, 2];", "low < high"],
+    ["an object that also holds a list", "const limits = { top: 3, list: [1] };", "limits.top < 4"],
+    [
+      "an object that copies another",
+      "const limits = { ...{ top: 3 }, size: 1 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object with a computed field",
+      "const add = (size: number) => size + 1;\nconst limits = { top: add(2) };",
+      "limits.top < 4",
+    ],
+    [
+      "a frozen object that a write can't change",
+      "const limits = Object.freeze({ top: 3 });\nexport const lower = () => { (limits as any).top = 9; };",
+      "limits.top < 4",
+    ],
+    ["a list", "const limits = [3] as number[];", "limits[0] < 4"],
+    [
+      "an object in a program that fills another",
+      "const limits = { top: 3 };\nexport const fill = (size: number) => { const box: any = {}; box.top = size; return Object.keys(box).length; };",
+      "limits.top < 4",
+    ],
+  ])("keeps a law on %s beside a skipped export", (_title, code, claim) => {
+    expect(
+      compileBesideSkipped(
+        '(note as Map<string, number>).set("a", 1); return note;',
+        `${code}\nexport const isLow = (one: number): boolean => ${claim} || one !== one;`,
+      ).assumptions,
+    ).toContain("keep changes nothing that the laws and the contracts read");
+  });
+
+  it("keeps a contract on a method that returns a constant", () => {
+    const proof = compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+const Yield = { kind: "yield" };
+export class Fiber {
+  stack: (() => void)[] = [];
+  stop() {
+    return Yield;
+  }
+}
+TLA.contract(Fiber.prototype.stop, ({ exit }) => exit.ok && exit.value === Yield);
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    });
+    expect(proof.assumptions).toContain(
+      "Fiber changes nothing that the laws and the contracts read",
+    );
+  });
+
+  it("refuses a law on a constant that a method of a prototype may write", () => {
+    expect(() =>
+      compileBesideSkipped(
+        "return limits;",
+        `const limits: any = { top: 3 };
+class Api {
+  grow(this: any) {
+    this.top = 9;
+  }
+}
+const pick = (value: any) => value;
+export const getGrow = () => pick(Api.prototype.grow);
+export const isLow = (one: number): boolean => limits.top < 4 || one !== one;`,
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves limits alone");
+  });
+
+  it("proves a law on an object that no instance of a class can hold", () => {
+    const proof = compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+const state = { count: 0 };
+export class Api {
+  box: { count: number };
+  constructor(box: { count: number }) {
+    this.box = box;
+  }
+  grow() {
+    this.box.count = 2;
+  }
+}
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    });
+    expect(proof.source).toContain("isSmall ==\n  TRUE\n");
+  });
+
+  it("keeps a law without state that is the default export", () => {
+    expect(
+      compileBesideSkipped("count = 2;", "export default (one: number): boolean => one === one;")
+        .assumptions,
+    ).toContain("keep changes nothing that the laws and the contracts read");
+  });
+
+  it.each([
+    [
+      "an object in a frozen object",
+      "limits.box.top = 9;",
+      "const box = { top: 3 };\nconst limits = Object.freeze({ box });",
+      "limits.box.top < 4",
+    ],
+    [
+      "a list in a frozen object",
+      "limits.list.push(9);",
+      "const limits = Object.freeze({ list: [1] });",
+      "limits.list.length < 2",
+    ],
+    [
+      "a variable that holds a frozen object",
+      "limits = Object.freeze({ top: 9 });",
+      "let limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+    [
+      "an object from a replaced Object.freeze",
+      "(limits as any).top = 9;",
+      "(Object as any).freeze = (item: unknown) => item;\nconst limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+    [
+      "a list from the program's own Object",
+      "(note as number[]).push(9);",
+      "const Object = { freeze: (item: number[]) => item };\nconst limits = Object.freeze([1]);",
+      "limits.length < 2",
+    ],
+    [
+      "an object that the program hands to a function",
+      "change(limits);",
+      "const change = (item: { top: number }) => { item.top = 9; };\nconst limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object that the program exports by its name",
+      "(note as { top: number }).top = 9;",
+      "const limits = { top: 3 };\nexport { limits };",
+      "limits.top < 4",
+    ],
+    [
+      "an object that a class takes as its parent's argument",
+      "class Kid extends make(limits) {} return new Kid();",
+      "const make = (item: { top: number }) => { item.top = 9; return class {}; };\nconst limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object whose field it sets",
+      "limits.top = 9;",
+      "const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an exported object",
+      "(note as { top: number }).top = 9;",
+      "export const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "what an object inherits",
+      "(note as any).__proto__.extra = 9;",
+      "const limits: any = { top: 3 };",
+      "limits.extra === undefined",
+    ],
+    [
+      "an object that a replaced Object.freeze keeps",
+      "kept.top = 9;",
+      "let kept: any;\n(Object as any).freeze = (item: unknown) => { kept = item; return item; };\nconst limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+    [
+      "an object that code from a text keeps",
+      'new Function("kept.top = 9")();',
+      'new Function("Object.freeze = (item) => { kept = item; return item; }")();\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "an object that a freeze replaced through globalThis keeps",
+      "kept.top = 9;",
+      'let kept: any;\n(globalThis as any)["Obj" + "ect"].freeze = (item: unknown) => { kept = item; return item; };\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "what a frozen list inherits, through __proto__",
+      "(limits as any).__proto__.push(7, 8);",
+      "const limits = Object.freeze([3]);",
+      "(limits as any)[1] === undefined",
+    ],
+    ["a list that it adds to", "limits.push(9);", "const limits = [3];", "limits.length < 2"],
+    [
+      "an exported list",
+      "(note as number[]).push(9);",
+      "export const limits = [3];",
+      "limits.length < 2",
+    ],
+    [
+      "an object that a field's type hides",
+      "const inner = limits.top as any; inner.size = 9;",
+      "const limits = { top: JSON.parse('{\"size\":3}') as number };",
+      "(limits.top as any).size < 4",
+    ],
+    [
+      "an object that a cast in a frozen object hides",
+      "(limits.top as any).size = 9;",
+      "const limits = Object.freeze({ top: { size: 3 } as unknown as number });",
+      "(limits.top as any).size < 4",
+    ],
+    [
+      "an object that a constant's type hides",
+      "const inner = top as any; inner.size = 9;",
+      "const top = { size: 3 } as unknown as number;",
+      "(top as any).size < 4",
+    ],
+    [
+      "an object from an Object.freeze that a computed name replaced",
+      "(limits as any).top = 9;",
+      '({} as any)["constr" + "uctor"].freeze = (item: unknown) => item;\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "a list of a constant object",
+      "limits.list.push(9);",
+      "const limits = { top: 3, list: [1] };",
+      "limits.list.length < 2",
+    ],
+    [
+      "the field of an object that a getter reads",
+      "count = 9;",
+      "const limits = Object.freeze({ get top() { return count; } });",
+      "limits.top < 4",
+    ],
+    [
+      "a variable whose type hides an object",
+      "const inner = held as any; inner.size = 9;",
+      "let held = { size: 3 } as unknown as number;",
+      "(held as any).size < 4",
+    ],
+    [
+      "a variable that an export sets to an object",
+      "const inner = held as any; inner.size = 9;",
+      "let held = 0;\nexport const fill = () => { held = { size: 3 } as unknown as number; };",
+      "(held as any).size !== 9",
+    ],
+    [
+      "a variable from a pattern whose type hides an object",
+      "const inner = held as any; inner.size = 9;",
+      "const [held] = [{ size: 3 }] as unknown as number[];",
+      "(held as any).size < 4",
+    ],
+    [
+      "a frozen Map",
+      '(held as any).set("a", 9);',
+      'const held = Object.freeze(new Map([["a", 1]]));',
+      'held.get("a") === 1',
+    ],
+    [
+      "an object that code from a text can name",
+      'eval("limits.top = 9");',
+      "const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "what a frozen object inherits, through new Function",
+      'new Function("Object.prototype.extra = 9")();',
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
+    ],
+    [
+      "what a frozen object inherits, through __defineGetter__",
+      '(limits as any).__proto__.__defineGetter__("extra", () => 9);',
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
+    ],
+    [
+      "what a frozen object inherits",
+      "(Object.prototype as any).extra = 9;",
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
+    ],
+  ])("refuses a law on %s that a skipped export changes", (_title, skipped, code, claim) => {
+    expect(() =>
+      compileBesideSkipped(
+        skipped,
+        `${code}\nexport const isLow = (one: number): boolean => ${claim} || one !== one;`,
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves");
+  });
+
+  it("refuses a default export on state that a skipped export writes", () => {
+    expect(() =>
+      compileBesideSkipped(
+        "count = 2;",
+        "export default (one: number): boolean => count < 2 || one !== one;",
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves count alone");
   });
 
   it("takes over where the translation of the TypeScript rejects a program", async () => {

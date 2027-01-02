@@ -1,3 +1,4 @@
+import type ts from "@typescript/typescript6";
 import type { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
@@ -9,6 +10,7 @@ import type { Heap } from "./heap";
 import type { createSnapshots } from "./snapshots";
 import {
   Choice,
+  isMaybeObject,
   isPrimitive,
   getTypeName,
   isSame,
@@ -43,6 +45,8 @@ interface RecordShape {
   kind: "record";
   /** Whether the object is frozen in every state. */
   isFrozen: boolean;
+  /** The declared type of the caller's object that the place may hold. */
+  givenType: ts.Type | undefined;
   fields: readonly { name: string; shape: Shape }[];
 }
 
@@ -73,6 +77,10 @@ export interface Listing {
 
 const MOST_MEMBERS = 200;
 
+const MOST_GROWING_TEXT = 500_000;
+
+const MOST_GROWTHS = 8;
+
 /** Thrown where the parts of the state take too many values when the proof lists each on its own. */
 export class Overflow {
   readonly error: TlaTypeScriptError;
@@ -97,6 +105,12 @@ export const isConstantShape = (shape: Shape): boolean =>
   shape.kind === "unknown" ||
   (shape.kind === "choice" && shape.members.length === 1) ||
   (shape.kind === "record" && shape.fields.every((field) => isConstantShape(field.shape)));
+
+/** Whether a place that starts with a primitive may hold an object in a later state. */
+export const isMaybeObjectShape = (shape: Shape) =>
+  shape.kind === "choice"
+    ? shape.members.some((member) => isMaybeObject(member.value))
+    : shape.kind === "unknown" && (shape.type === "opaque" || shape.constants.some(isMaybeObject));
 
 const getKeptFields = (shape: RecordShape) =>
   shape.fields.filter((field) => !isConstantShape(field.shape));
@@ -141,6 +155,15 @@ const joinMembers = (left: readonly Member[], right: readonly Member[]) => {
   return [...left, ...right.filter((member) => !known.has(member.text))];
 };
 
+const isGrowing = (members: readonly Member[]) => {
+  const sizes = members.slice(-MOST_GROWTHS).map((member) => member.text.length);
+  return (
+    sizes.length === MOST_GROWTHS &&
+    sizes[MOST_GROWTHS - 1] > MOST_GROWING_TEXT &&
+    sizes.every((size, index) => index === 0 || size > sizes[index - 1] * 1.2)
+  );
+};
+
 const encodeText = (text: string) =>
   text.replace(/[^\x20-\x7e]|["%\\]/g, (character) => `%${character.charCodeAt(0).toString(16)}.`);
 
@@ -174,6 +197,7 @@ export const createShapes = (
 
   const isRecord = (object: JsObject) =>
     isPlain(object) &&
+    (object.unknownKeys === undefined || object.unknownKeys.givenType !== undefined) &&
     object.properties.size > 0 &&
     [...object.properties].every(
       (entry) =>
@@ -189,6 +213,7 @@ export const createShapes = (
     return {
       kind: "record",
       isFrozen: heap.isLocked(object),
+      givenType: object.givenType ?? object.unknownKeys?.givenType,
       fields: [...object.properties].map((entry) => ({
         name: String(entry[0]),
         shape:
@@ -234,6 +259,7 @@ export const createShapes = (
       );
     }
     copy.isExtensible = value.isExtensible;
+    copy.givenType = value.givenType ?? value.unknownKeys?.givenType;
     return copy;
   };
 
@@ -278,7 +304,8 @@ export const createShapes = (
     }
     if (
       isOpaque(stored) ||
-      (stored instanceof JsObject && (stored.opened !== undefined || stored.base !== undefined))
+      (stored instanceof JsObject &&
+        (stored.base !== undefined || (stored.opened !== undefined && stored.term === undefined)))
     ) {
       throw heap.refuse("a write into the state of a value that only its type describes");
     }
@@ -320,6 +347,13 @@ export const createShapes = (
     throw heap.refuse("a place of the state that holds a time, a random value or something else");
   };
 
+  const createOverflow = () =>
+    new Overflow(
+      heap.refuse(
+        `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
+      ),
+    );
+
   const join = (left: Shape, right: Shape, origin: Origin): Shape => {
     if (left.kind === "constant" && right.kind === "constant" && isSame(left.value, right.value)) {
       return left;
@@ -327,9 +361,12 @@ export const createShapes = (
     if (left.kind === "choice" && right.kind === "choice") {
       const members = joinMembers(left.members, right.members);
       if (members.length > MOST_MEMBERS) {
+        throw createOverflow();
+      }
+      if (isGrowing(members)) {
         throw new Overflow(
           heap.refuse(
-            `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
+            "a place of the state whose values keep growing, such as a list that doubles",
           ),
         );
       }
@@ -353,6 +390,7 @@ export const createShapes = (
     return {
       kind: "record",
       isFrozen: first.isFrozen && second.isFrozen,
+      givenType: first.givenType ?? second.givenType,
       fields: first.fields.map((field, index) => ({
         name: field.name,
         shape: join(field.shape, second.fields[index].shape, getField(origin, field.name)),
@@ -414,6 +452,7 @@ export const createShapes = (
     );
     if (shape.isFrozen) heap.freeze(object);
     object.term = term;
+    if (shape.givenType !== undefined) heap.noteGiven(object, shape.givenType);
     listing.addRecord(term, origin);
     return object;
   };
@@ -432,6 +471,7 @@ export const createShapes = (
               joinMembers(left.members, right.members).length === left.members.length
             : right.kind === "record" &&
               (right.isFrozen || !left.isFrozen) &&
+              (left.givenType !== undefined || right.givenType === undefined) &&
               left.fields.length === right.fields.length &&
               left.fields.every(
                 (field, index) =>
@@ -491,6 +531,7 @@ export const createShapes = (
     createKnownChoice,
     settle,
     getShape,
+    createOverflow,
     join,
     open,
     createChoice,

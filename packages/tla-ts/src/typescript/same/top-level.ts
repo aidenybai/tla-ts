@@ -43,7 +43,7 @@ export const getSymbol = (checker: ts.TypeChecker, node: ts.Identifier) =>
     ? checker.getShorthandAssignmentValueSymbol(node.parent)
     : checker.getSymbolAtLocation(node);
 
-const isInTarget = (node: ts.Node): boolean => {
+export const isInTarget = (node: ts.Node): boolean => {
   let current = node;
   for (;;) {
     const parent = current.parent;

@@ -1,10 +1,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Hash } from "node:crypto";
+import { format } from "node:path";
+import { getPresent } from "../../get-present";
 import { isUint8Array } from "../../realm-checks";
+import { getArithmetic, getRelation } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
-import { listNothing, type Heap } from "./heap";
+import { createChannels } from "./channels";
+import { listNothing, Thrown, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
-import { createDataProperty, JsObject, type JsValue } from "./values";
+import {
+  createDataProperty,
+  isIncomplete,
+  isOpaque,
+  JsObject,
+  PrivateName,
+  Symbolic,
+  type JsValue,
+} from "./values";
 
 const listClasses = (host: object) =>
   Object.getOwnPropertyNames(host).flatMap((name) => {
@@ -34,6 +46,45 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     throw heap.createError("TypeError", "Method called on an incompatible receiver");
   };
 
+  const unknownFormats = new Set<object>();
+
+  const isUnknownFormat = (options: JsValue) => {
+    let isUnknown = false;
+    let holder = options instanceof JsObject ? options : null;
+    while (holder !== null && !heap.isBuiltin(holder)) {
+      if (isIncomplete(holder) || holder.proxy !== undefined) return false;
+      for (const [key, property] of holder.properties) {
+        if (property.kind !== "data" || key instanceof PrivateName) return false;
+        const value = heap.get(holder, key);
+        if (value instanceof JsObject || isOpaque(value)) return false;
+        if (!(value instanceof Symbolic) || value.type === "boolean") continue;
+        heap.listPlaces(value.value.text);
+        isUnknown = true;
+      }
+      holder = heap.getPrototypeOf(holder);
+    }
+    return isUnknown;
+  };
+
+  const createUnknownFormat = (locales: unknown) => {
+    const host = tools.runHost("NumberFormat", () =>
+      Reflect.construct(Intl.NumberFormat, [locales]),
+    );
+    if (heap.test(heap.createUnknown("boolean"))) {
+      throw new Thrown(heap.createOpaque("what a NumberFormat throws"), heap.node);
+    }
+    unknownFormats.add(host);
+    return host;
+  };
+
+  const createFormatted = () => {
+    const text = getPresent(heap.createUnknownText)(heap.nameUnknown("a formatted number"));
+    if (!(text instanceof Symbolic)) return text;
+    const length = getPresent(heap.unknownTextLengths.get(text.value.text));
+    heap.unknownTextLengths.set(text.value.text, getArithmetic("+", length, 1, heap.node));
+    return text;
+  };
+
   const createMethod = (name: string, method: Function, bound?: object) =>
     heap.createFunction(
       name,
@@ -42,16 +93,26 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         const host = bound ?? requireHost(receiver);
         if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
           if (name === "format") return heap.createUnknown("string");
-          throw heap.refuse("a read of the time now");
-        }
-        if (
-          host instanceof TextDecoder &&
-          args[1] instanceof JsObject &&
-          Boolean(heap.toConcrete(heap.get(args[1], "stream")))
-        ) {
-          throw heap.refuse("a TextDecoder that keeps part of its input for the next call");
+          throw heap.refuseValue("a read of the time now");
         }
         const inputs = args.map(tools.toHost);
+        if (unknownFormats.has(host)) {
+          if (name !== "format") throw heap.refuseValue("a format that depends on the state");
+          tools.runHost(name, () => Reflect.apply(method, host, inputs));
+          return createFormatted();
+        }
+        const options = args[1];
+        if (host instanceof TextDecoder && options instanceof JsObject) {
+          inputs[1] = {
+            get stream() {
+              if (!heap.toConcrete(heap.get(options, "stream"))) return false;
+              throw heap.refuse("a TextDecoder that keeps part of its input for the next call");
+            },
+          };
+        }
+        if (name === "encodeInto" && options instanceof JsObject && options.typed !== undefined) {
+          heap.touch(options.typed.owner);
+        }
         return fromHost(
           tools.runHost(name, () => Reflect.apply(method, host, inputs)),
           name,
@@ -66,11 +127,13 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     hosted.call = (_receiver, args, newTarget) => {
       const inputs = args.map(tools.toHost);
       const made = fromHost(
-        tools.runHost(name, () =>
-          newTarget === undefined
-            ? Reflect.apply(constructor, undefined, inputs)
-            : Reflect.construct(constructor, inputs),
-        ),
+        constructor === Intl.NumberFormat && isUnknownFormat(args[1])
+          ? createUnknownFormat(inputs[0])
+          : tools.runHost(name, () =>
+              newTarget === undefined
+                ? Reflect.apply(constructor, undefined, inputs)
+                : Reflect.construct(constructor, inputs),
+            ),
         name,
       );
       if (newTarget !== undefined && made instanceof JsObject) {
@@ -131,6 +194,31 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
             listNothing,
           ),
         );
+        heap.defineHidden(
+          prototype,
+          "containing",
+          heap.createFunction(
+            "containing",
+            1,
+            (inner, positions) => {
+              const host = requireHost(inner);
+              const position = positions[0];
+              if (!(position instanceof Symbolic && position.type === "number")) {
+                const index = heap.toKnownNumber(position, "a position that depends on the state");
+                const held = Reflect.apply(segments.containing, host, [index]);
+                return held && tools.fromHost({ ...held });
+              }
+              const isBelow = (end: number) =>
+                heap.test(getRelation("<", position, end, heap.node));
+              if (heap.test(getRelation("<=", position, -1, heap.node))) return undefined;
+              const found = [...Reflect.apply(segments[Symbol.iterator], host, [])].find(
+                (segment) => isBelow(segment.index + segment.segment.length),
+              );
+              return found && tools.fromHost({ ...found });
+            },
+            listNothing,
+          ),
+        );
       }
       return heap.getHosted(segments, "segments");
     },
@@ -142,7 +230,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       const host = requireHost(receiver);
       if (!(host instanceof crypto.Hash)) throw heap.refuse("a method of a hash on another object");
       if (receiver instanceof JsObject && heap.isOld(receiver)) {
-        throw heap.refuse("a hash that outlives its step");
+        throw heap.refuseValue("a hash that outlives its step");
       }
       return host;
     };
@@ -152,6 +240,14 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         const inputs = args.map((value) => tools.toHost(value));
         tools.runHost("update", () => Reflect.apply(hash.update, hash, inputs));
         return receiver;
+      },
+      copy: (receiver, args) => {
+        const hash = requireHash(receiver);
+        const inputs = args.map((value) => tools.toHost(value));
+        return heap.getHosted(
+          tools.runHost("copy", () => Reflect.apply(hash.copy, hash, inputs)),
+          "a hash",
+        );
       },
       digest: (receiver, args) => {
         const hash = requireHash(receiver);
@@ -175,44 +271,32 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     });
   };
 
-  const readChannelName = (value: JsValue) => {
-    if (heap.isText(value)) return heap.toText(value);
-    throw heap.refuse("a diagnostics channel whose name isn't a string");
+  const store = heap.createPrivateName("store");
+
+  const requireStorage = (receiver: JsValue): JsObject => {
+    if (receiver instanceof JsObject && receiver.properties.has(store)) return receiver;
+    throw heap.refuse("a method of AsyncLocalStorage on another object");
   };
 
-  const addChannels = (object: JsObject) => {
-    const diagnostics = process.getBuiltinModule("diagnostics_channel");
-    const channelPrototype = heap.getHosted(diagnostics.Channel.prototype, "a channel's prototype");
-    const tracingPrototype = heap.getHosted(
-      Object.getPrototypeOf(diagnostics.tracingChannel("tla")),
-      "a tracing channel's prototype",
-    );
-    for (const prototype of [channelPrototype, tracingPrototype]) {
-      tools.addAccessor(prototype, "hasSubscribers", () => false);
+  const getStore = (receiver: JsValue) => {
+    const storage = requireStorage(receiver);
+    if (heap.isUnread(storage)) throw heap.createUnread();
+    const property = storage.properties.get(store);
+    return property?.kind === "data" ? heap.resolve(property.value) : undefined;
+  };
+
+  const runInStorage = (receiver: JsValue, value: JsValue, run: () => JsValue) => {
+    const storage = requireStorage(receiver);
+    const previous = getStore(storage);
+    heap.setProperty(storage, store, createDataProperty(value));
+    try {
+      return run();
+    } finally {
+      heap.setProperty(storage, store, createDataProperty(previous));
     }
-    tools.addMethods(channelPrototype, { publish: () => undefined });
-    tools.addMethods(object, {
-      channel: (_receiver, args) => {
-        const label = readChannelName(args[0]);
-        const channel = heap.getHosted(diagnostics.channel(label), "a channel");
-        heap.defineHidden(channel, "name", label);
-        return channel;
-      },
-      tracingChannel: (_receiver, args) =>
-        heap.getHosted(diagnostics.tracingChannel(readChannelName(args[0])), "a tracing channel"),
-    });
   };
 
   const addStorages = (object: JsObject) => {
-    const store = heap.createPrivateName("store");
-    const requireStorage = (receiver: JsValue): JsObject => {
-      if (receiver instanceof JsObject && receiver.properties.has(store)) return receiver;
-      throw heap.refuse("a method of AsyncLocalStorage on another object");
-    };
-    const getStore = (receiver: JsValue) => {
-      const property = requireStorage(receiver).properties.get(store);
-      return property?.kind === "data" ? heap.resolve(property.value) : undefined;
-    };
     const hosted = heap.getHosted(AsyncLocalStorage, "AsyncLocalStorage");
     const prototype = heap.getHosted(AsyncLocalStorage.prototype, "AsyncLocalStorage's prototype");
     hosted.call = (_receiver, args, newTarget) => {
@@ -226,24 +310,22 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     heap.defineHidden(object, "AsyncLocalStorage", hosted);
     tools.addMethods(prototype, {
       getStore,
-      run: (receiver, args) => {
-        const storage = requireStorage(receiver);
-        const previous = getStore(storage);
-        heap.setProperty(storage, store, createDataProperty(args[0]));
-        try {
-          return heap.call(args[1], null, args.slice(2));
-        } finally {
-          heap.setProperty(storage, store, createDataProperty(previous));
-        }
-      },
+      run: (receiver, args) =>
+        runInStorage(receiver, args[0], () => heap.call(args[1], null, args.slice(2))),
     });
   };
 
+  const addChannels = createChannels(heap, tools, runInStorage);
+
   const addModule = (name: string, host: object, object: JsObject) => {
     if (name === "async_hooks") addStorages(object);
-    if (name === "path") tools.addHostMethods(object, host, true);
+    if (name === "path") {
+      heap.defineHidden(object, "format", createMethod("format", format, host));
+      tools.addHostMethods(object, host, true);
+    }
     if (name === "crypto") addHashes(object);
     if (name === "diagnostics_channel") addChannels(object);
+    heap.matchHost();
   };
 
   const modules = new Map<string, JsObject>();
@@ -266,7 +348,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   });
   const write = (_receiver: JsValue, args: readonly JsValue[]) => {
     if (args.some((value) => value instanceof JsObject)) {
-      throw heap.refuse("a write of an object to the host's console");
+      throw heap.refuseValue("a write of an object to the host's console");
     }
     return undefined;
   };

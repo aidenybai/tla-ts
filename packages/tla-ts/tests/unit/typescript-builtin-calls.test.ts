@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
@@ -14,6 +15,10 @@ interface BuiltIn {
   path: string;
   owner: string;
   kind: "accessor" | "method" | "constructor" | "function";
+}
+
+interface NamedItem {
+  name: number;
 }
 
 const SHOW = `(value) => {
@@ -107,6 +112,8 @@ const FOREIGN_RECEIVERS = [
 
 const READ_ONLY = 'Object.defineProperty({}, "a", { value: 1 })';
 const SPECIAL_ARGUMENTS = new Map([
+  ["Object.prototype.__lookupGetter__", [['"__proto__"']]],
+  ["Object.prototype.__lookupSetter__", [['"__proto__"']]],
   ["Object.defineProperty", [["{}", '"a"', "{ value: 1, enumerable: true }"]]],
   ["Reflect.defineProperty", [[READ_ONLY, '"a"', "{ value: 2 }"]]],
   ["Reflect.deleteProperty", [[READ_ONLY, '"a"']]],
@@ -158,9 +165,12 @@ const createRealm = () => {
     (_fact, name) => new Symbolic("boolean", simple(name)),
     () => undefined,
     () => undefined,
+    { count: () => 0, getPath: () => "", listSince: () => [] },
+    () => assert.fail("a built-in asked for another run"),
+    () => assert.fail("a built-in waits for another function"),
   );
   const realm = createGlobals(heap, undefined, (texts) => interpreter.compileFunction(texts));
-  const interpreter = createInterpreter(heap, realm);
+  const interpreter = createInterpreter(heap, realm, ts.createProgram([], {}).getTypeChecker());
   heap.settleBuiltins();
   const show = heap.call(interpreter.compileFunction([`return ${SHOW};`]), undefined, []);
 
@@ -596,6 +606,23 @@ export const isRight = () => ${claim} && count < 3;
     ["new Uint8Array(items).includes(1, 1)", "!new Uint8Array(items).includes(1, 1)"],
     ['"a".split(undefined, NaN).length === 0', '"a".split(undefined, NaN).length === 1'],
     [
+      "'aa'.split(Object.assign(/a/, { constructor: Object })).length === 3",
+      "'aa'.split(Object.assign(/a/, { constructor: Object })).length === 2",
+    ],
+    [
+      "Object.keys(Object.assign('a', {})).length === 1",
+      "Object.keys(Object.assign('a', {})).length === 0",
+    ],
+    [
+      '"a-b".split("-", true as never).length === 1',
+      '"a-b".split("-", true as never).length === 0',
+    ],
+    [
+      '"a-b".split(/-/, true as never).length === 1',
+      '"a-b".split(/-/, true as never).length === 0',
+    ],
+    ["Number(2n) === 2", "Number(2n) === 0"],
+    [
       'createHash("shake256", { outputLength: 4 }).digest("hex").length === 8',
       'createHash("shake256", { outputLength: 4 }).digest("hex").length === 64',
     ],
@@ -646,6 +673,253 @@ export const isRight = () => ${claim} && count < 3;
     ['Array.prototype.includes.call("abc", "b")', '!Array.prototype.includes.call("abc", "b")'],
     ["Array.prototype.slice.call(5).length === 0", "Array.prototype.slice.call(5).length === 1"],
     [
+      'Array.prototype.map.call("ab", () => 1).length === 2',
+      'Array.prototype.map.call("ab", () => 1).length === 0',
+    ],
+    [
+      "[...Array.prototype.keys.call(5)].length === 0",
+      "[...Array.prototype.keys.call(5)].length === 1",
+    ],
+    [
+      'Array.prototype.find.call("ab", (one) => one === "b") === "b"',
+      'Array.prototype.find.call("ab", (one) => one === "b") === undefined',
+    ],
+    [
+      'Array.prototype.concat.call("ab", "c").length === 2',
+      'Array.prototype.concat.call("ab", "c").length === 3',
+    ],
+    [
+      "Array.prototype.concat.call(1, 2).length === 2",
+      "Array.prototype.concat.call(1, 2).length === 1",
+    ],
+    ["Array.prototype.push.call(5, 1) === 1", "Array.prototype.push.call(5, 1) === undefined"],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => typeof all)[0] === "object"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => typeof all)[0] === "string"',
+    ],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => all.toUpperCase())[0] === "AB"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => all.toUpperCase())[0] === "A"',
+    ],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => all + "!")[0] === "ab!"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => all + "!")[0] === "a!"',
+    ],
+    [
+      'Object.keys(Array.prototype.concat.call("ab")[0]).join() === "0,1"',
+      'Object.keys(Array.prototype.concat.call("ab")[0]).join() === "0,1,length"',
+    ],
+    [
+      'JSON.stringify(Array.prototype.concat.call("ab")) === \'["ab"]\'',
+      'JSON.stringify(Array.prototype.concat.call("ab")) === \'[{"0":"a","1":"b"}]\'',
+    ],
+    [
+      'JSON.stringify([1], null, Array.prototype.concat.call(1)[0]) === "[\\n 1\\n]"',
+      'JSON.stringify([1], null, Array.prototype.concat.call(1)[0]) === "[1]"',
+    ],
+    [
+      'JSON.stringify(Array.prototype.concat.call(Symbol.iterator)) === "[{}]"',
+      'JSON.stringify(Array.prototype.concat.call(Symbol.iterator)) === "[null]"',
+    ],
+    [
+      'Object.prototype.toString.call(Array.prototype.concat.call(5)[0]) === "[object Number]"',
+      'Object.prototype.toString.call(Array.prototype.concat.call(5)[0]) === "[object Object]"',
+    ],
+    [
+      'Array.prototype.concat.call(5)[0].toFixed(1) === "5.0"',
+      'Array.prototype.concat.call(5)[0].toFixed(1) === "5"',
+    ],
+    [
+      "Array.prototype.concat.call(5)[0] + 1 === 6",
+      'Array.prototype.concat.call(5)[0] + 1 === "51"',
+    ],
+    [
+      'Array.prototype.concat.call(Symbol.iterator)[0].description === "Symbol.iterator"',
+      "Array.prototype.concat.call(Symbol.iterator)[0].description === undefined",
+    ],
+    [
+      'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol(Symbol.iterator)"',
+      'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol()"',
+    ],
+    [
+      "`${Array.prototype.concat.call(true)[0]}` === 'true'",
+      "`${Array.prototype.concat.call(true)[0]}` === '[object Boolean]'",
+    ],
+    [
+      "'atrue'.indexOf(Array.prototype.concat.call(true)[0]) === 1",
+      "'atrue'.indexOf(Array.prototype.concat.call(true)[0]) === -1",
+    ],
+    ["true.toString() === 'true'", "true.toString() === '1'"],
+    [
+      "Array.prototype.concat.call(Symbol.iterator)[0] == Symbol.iterator",
+      "Array.prototype.concat.call(Symbol.iterator)[0] == Symbol.match",
+    ],
+    [
+      "typeof Reflect.get([1], Array.prototype.concat.call(Symbol.iterator)[0]) === 'function'",
+      "typeof Reflect.get([1], Array.prototype.concat.call(Symbol.iterator)[0]) === 'undefined'",
+    ],
+    [
+      "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Symbol.iterator",
+      "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Array.prototype.concat.call(Symbol.iterator)[0]",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { valueOf: () => 7 }) == Symbol.iterator",
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { valueOf: () => 7 }) == Symbol.match",
+    ],
+    [
+      "typeof Reflect.get([1], Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => '0' })) === 'function'",
+      "typeof Reflect.get([1], Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => '0' })) === 'number'",
+    ],
+    [
+      "Symbol.prototype.toString.call(Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' })) === 'Symbol(Symbol.iterator)'",
+      "Symbol.prototype.toString.call(Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' })) === 'a'",
+    ],
+    [
+      "Symbol.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === Symbol.iterator",
+      "Symbol.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === undefined",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' }).description === 'Symbol.iterator'",
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' }).description === 'a'",
+    ],
+    [
+      "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Object]'",
+      "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Symbol]'",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }).at(0) === 'x'",
+      "Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }).at(0) === 'a'",
+    ],
+    [
+      "String.prototype.at.call(Object.setPrototypeOf(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }), 0) === 'x'",
+      "String.prototype.at.call(Object.setPrototypeOf(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }), 0) === 'a'",
+    ],
+    [
+      "String.prototype.at.call({ toString: () => 'xy' }, 0) === 'x'",
+      "String.prototype.at.call({ toString: () => 'xy' }, 0) === '['",
+    ],
+    [
+      "String.prototype.toString.call(Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })) === 'ab'",
+      "String.prototype.toString.call(Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })) === 'xy'",
+    ],
+    [
+      "Number.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(5)[0], null)) === 5",
+      "Number.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(5)[0], null)) === 0",
+    ],
+    [
+      "Number.prototype.toFixed.call(Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 }), 1) === '5.0'",
+      "Number.prototype.toFixed.call(Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 }), 1) === '7.0'",
+    ],
+    [
+      "Object.prototype.toString.call(Boolean.prototype) === '[object Boolean]'",
+      "Object.prototype.toString.call(Boolean.prototype) === '[object Object]'",
+    ],
+    ["Number.prototype.valueOf() === 0", "Number.prototype.valueOf() === 1"],
+    ["String.prototype.valueOf() === ''", "String.prototype.valueOf() === 'a'"],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 })]) === '[7]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 })]) === '[5]'",
+    ],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })]) === '[\"xy\"]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })]) === '[\"ab\"]'",
+    ],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(true)[0], { valueOf: () => 7 })]) === '[true]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(true)[0], { valueOf: () => 7 })]) === '[7]'",
+    ],
+    [
+      "JSON.stringify([1], null, Object.assign(Array.prototype.concat.call(1)[0], { valueOf: () => 2 })) === '[\\n  1\\n]'",
+      "JSON.stringify([1], null, Object.assign(Array.prototype.concat.call(1)[0], { valueOf: () => 2 })) === '[1]'",
+    ],
+    [
+      "JSON.stringify({ true: 1, null: 2, 3: 4, a: 5 }, [true, null, 3, { toString: () => 'a' }] as never) === '{\"3\":4}'",
+      'JSON.stringify({ true: 1, null: 2, 3: 4, a: 5 }, [true, null, 3, { toString: () => \'a\' }] as never) === \'{"true":1,"null":2,"3":4,"a":5}\'',
+    ],
+    [
+      "JSON.stringify({ ab: 1, 5: 2 }, [Array.prototype.concat.call('ab')[0], Array.prototype.concat.call(5)[0]]) === '{\"ab\":1,\"5\":2}'",
+      "JSON.stringify({ ab: 1, 5: 2 }, [Array.prototype.concat.call('ab')[0], Array.prototype.concat.call(5)[0]]) === '{}'",
+    ],
+    [
+      "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === Symbol.match",
+      "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === 'Symbol(Symbol.match)'",
+    ],
+    [
+      'Object.prototype.toString.call(count / 2) === "[object Number]"',
+      'Object.prototype.toString.call(count / 2) === "[object Object]"',
+    ],
+    [
+      "typeof Object.prototype.valueOf.call(1) === 'object'",
+      "typeof Object.prototype.valueOf.call(1) === 'number'",
+    ],
+    [
+      "(Object.prototype.valueOf.call(1) as never) == 1",
+      "(Object.prototype.valueOf.call(1) as never) == 2",
+    ],
+    [
+      'Reflect.get(RegExp.prototype, "source") === "(?:)"',
+      'Reflect.get(RegExp.prototype, "source") === undefined',
+    ],
+    [
+      'Reflect.get(RegExp.prototype, "global") === undefined',
+      'Reflect.get(RegExp.prototype, "global") === false',
+    ],
+    [
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/(?:)/'",
+    ],
+    [
+      "String(Object.create(/a/, { source: { value: 'b' }, flags: { value: 'i' } })) === '/b/i'",
+      "String(Object.create(/a/, { source: { value: 'b' }, flags: { value: 'i' } })) === '/a/'",
+    ],
+    [
+      "String(new Proxy(/a/g, { get: (held, key) => Reflect.get(held, key, held) })) === '/a/g'",
+      "String(new Proxy(/a/g, { get: (held, key) => Reflect.get(held, key, held) })) === '/a/'",
+    ],
+    [
+      "Reflect.get(RegExp.prototype, 'flags', { sticky: 'x', dotAll: 0, hasIndices: {} }) === 'dy'",
+      "Reflect.get(RegExp.prototype, 'flags', { sticky: 'x', dotAll: 0, hasIndices: {} }) === 'yd'",
+    ],
+    ["/a/dgimsuy.flags === 'dgimsuy'", "/a/dgimsuy.flags === 'dgimsyu'"],
+    ["/a/v.flags === 'v'", "/a/v.flags === 'u'"],
+    [
+      "String(Object.defineProperty(/a/g, 'source', { value: 'b' })) === '/b/g'",
+      "String(Object.defineProperty(/a/g, 'source', { value: 'b' })) === '/a/g'",
+    ],
+    [
+      "Object.defineProperty(/a/, 'sticky', { value: true }).flags === 'y'",
+      "Object.defineProperty(/a/, 'sticky', { value: true }).flags === ''",
+    ],
+    [
+      "JSON.stringify({ valueOf: () => 1 / 0, toJSON: Date.prototype.toJSON }) === 'null'",
+      "JSON.stringify({ valueOf: () => 1 / 0, toJSON: Date.prototype.toJSON }) === '{}'",
+    ],
+    [
+      "JSON.stringify({ toISOString: () => 'now', toJSON: Date.prototype.toJSON }) === '\"now\"'",
+      "JSON.stringify({ toISOString: () => 'now', toJSON: Date.prototype.toJSON }) === '{}'",
+    ],
+    [
+      "JSON.stringify(Object.assign(new Date(0), { toISOString: () => 'now' })) === '\"now\"'",
+      "JSON.stringify(Object.assign(new Date(0), { toISOString: () => 'now' })) === '\"1970-01-01T00:00:00.000Z\"'",
+    ],
+    ["new Date(NaN).toJSON() === null", "new Date(NaN).toJSON() === ''"],
+    [
+      "'aa'.replace(Object.assign(/a/g, { constructor: Object }), 'b') === 'bb'",
+      "'aa'.replace(Object.assign(/a/g, { constructor: Object }), 'b') === 'ba'",
+    ],
+    [
+      "'aa'.match(Object.assign(/a/g, { constructor: Object })).length === 2",
+      "'aa'.match(Object.assign(/a/g, { constructor: Object })).length === 1",
+    ],
+    [
+      "'aa'.split(Object.assign(/a/g, { constructor: RegExp })).length === 3",
+      "'aa'.split(Object.assign(/a/g, { constructor: RegExp })).length === 2",
+    ],
+    [
+      "'xxzz'.search(Object.defineProperty(/z/, 'flags', { value: 1 })) === 2",
+      "'xxzz'.search(Object.defineProperty(/z/, 'flags', { value: 1 })) === -1",
+    ],
+    [
       "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
       "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 1",
     ],
@@ -669,13 +943,49 @@ export const isRight = () => ${claim} && count < 3;
       "[1].concat(new Proxy([2, 3], {})).length === 3",
       "[1].concat(new Proxy([2, 3], {})).length === 2",
     ],
+    [
+      "items.values().take(1).toArray().length === 1",
+      "items.values().take(1).toArray().length === 2",
+    ],
+    [
+      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",
+      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 2; })()",
+    ],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
   });
 
+  it("indents JSON by a number that the state gives", () => {
+    const claim = 'JSON.stringify([1], null, count < 3 ? count + 1 : 1) === "[1]"';
+    expect(compileClaim(claim)).toContain("isRight ==\n  count < 3 /\\ count + 1 < 1\n");
+  });
+
   it.each([
+    '"a-b".split("-", 1n as never)',
+    '"a-b".split(/-/, 1n as never)',
+    "items.slice(1n as never)",
+    "items.copyWithin(1n as never, 0)",
+    "items.splice(1n as never)",
+    "items.includes(2, 1n as never)",
+    "items.fill(0, 1n as never)",
+    "(items.length = 1n as never)",
+    "(items.length = Symbol.iterator as never)",
+    "[[1]].flat(1n as never)",
+    "Array.from({ length: 1n as never })",
+    "new ArrayBuffer(1n as never)",
+    "items.at({ valueOf: () => 1n } as never)",
+    "items.at(Symbol.iterator as never)",
+    "[2, 1].sort(() => 1n as never)",
+    "Math.abs(1n as never)",
+    "Math.max(1n as never, 0)",
+    "isNaN(1n as never)",
+    "new Date(1n as never)",
+    "Date.UTC(1n as never)",
+    "new Uint8Array(1n as never)",
     "Object.setPrototypeOf({}, 1 as never)",
+    "[{}].forEach((one) => Object.setPrototypeOf(one, one))",
+    "[{}].forEach((one) => Object.setPrototypeOf(one, Object.create(one)))",
     "Object.fromEntries('a' as never)",
     "new Map('a' as never)",
     "new WeakMap().set(1 as never, 1)",
@@ -688,30 +998,58 @@ export const isRight = () => ${claim} && count < 3;
     "String.raw(0 as never)",
     "Reflect.apply(Math.max, undefined, 1 as never)",
     "Symbol.prototype.toString.call(1)",
+    "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
+    "Symbol.prototype.valueOf.call(1)",
+    "Number.prototype.toFixed.call(Object.create(Array.prototype.concat.call(5)[0]), 1)",
+    "Object.create(Array.prototype.concat.call(true)[0]) + 1",
+    "String.prototype.valueOf.call(Object.create(Object.create(Array.prototype.concat.call('ab')[0])))",
+    "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
+    "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
+    "RegExp.prototype.toString.call(Object.create(/a/))",
+    "RegExp.prototype.toString.call(new Proxy(/a/, {}))",
+    "JSON.stringify(Object.setPrototypeOf(Array.prototype.concat.call(3n)[0], Date.prototype))",
+    "Date.prototype.toJSON.call({ valueOf: () => 1 })",
+    "Boolean.prototype.toString.call(1 as never)",
+    'Array.prototype.push.call("ab", "c")',
+    'Array.prototype.pop.call("ab")',
+    'Array.prototype.pop.call("")',
+    'Array.prototype.fill.call("ab", 1)',
+    'Array.prototype.sort.call("ab")',
+    'Array.prototype.map.call("ab", (_one, _at, all: any) => delete all[0])',
+    'Array.prototype.map.call("ab", (_one, _at, all: any) => (all.length = 0))',
+    'Array.prototype.forEach.call("a", () => { throw new RangeError("a"); })',
+    'RegExp.prototype.exec.call({} as never, "a")',
+    'RegExp.prototype.test.call({} as never, "a")',
+    'Object.create(/a/).test("a")',
+    "Object.prototype.valueOf.call(undefined)",
+    'Reflect.get(RegExp.prototype, "source", {})',
+    'Reflect.get(RegExp.prototype, "global", {})',
     "new (BigInt as never as new (value: number) => bigint)(1)",
+    "[1].concat({ length: 2 ** 53, [Symbol.isConcatSpreadable]: true } as never)",
+    "Number.prototype.valueOf.call({} as never)",
+    "Symbol.prototype.toString.call({})",
+    "Reflect.get(Symbol.prototype, 'description')",
   ])("knows that %s throws", (call) => {
     const claim = `(() => { try { ${call}; return false; } catch { return true; } })()`;
     expect(compileClaim(claim)).toContain("isRight ==\n  count < 3\n");
   });
 
   it.each([
-    ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
-    ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
     [
-      "Array.prototype.map.call('ab', () => 1).length === 0",
-      "Array's map on a primitive, other than a list of its characters",
+      "'aa'.replace(Object.defineProperty(/a/g, 'flags', { value: 1 }), 'b') === 'ba'",
+      "a RegExp with flags of its own",
+    ],
+    [
+      "new Intl.NumberFormat('en', Array.prototype.concat.call('ab')[0]).format(1) === '1'",
+      "a call of one of JavaScript's own functions with an object",
     ],
     [
       "[].concat({ length: 2 ** 53, [Symbol.isConcatSpreadable]: true } as never).length === 0",
-      "an array with a hole",
+      "a concat with a list of more than 100000 elements",
     ],
     [
-      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
-      "RegExp.prototype.toString of an object that is not a RegExp",
-    ],
-    [
-      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",
-      "an array length that is an object",
+      "RegExp.prototype.test.call({ exec: () => null } as never, 'a') === false",
+      "RegExp.prototype.test of an object that is not a RegExp",
     ],
   ])("refuses %s", (claim, reason) => {
     const guarded = `(() => { try { return ${claim}; } catch { return true; } })()`;
@@ -746,6 +1084,10 @@ interface OwnField {
 interface Renamed {
   [flag](): void;
   length: 0;
+}
+interface Never {
+  [Symbol.isConcatSpreadable]: false;
+  length: number;
 }
 interface Hidden {
   get [Symbol.isConcatSpreadable](): boolean;
@@ -797,7 +1139,6 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     'if (typeof note !== "object" || note === null) return 1; const seen = new WeakSet(); seen.add(note); if (!seen.has(note)) return 2;',
     'if (typeof note === "function") new WeakMap().set(note, 1);',
     'if (note && typeof note === "object") new WeakSet().add(note);',
-    "if (note instanceof Array) new WeakSet().add(note);",
     "const seen = new WeakSet(); try { seen.add(note as object); } catch { return 1; } if (!seen.has(note as object)) return 2;",
   ])("knows which unknown values fit in a WeakSet: %s", (body) => {
     for (const note of [undefined, null, 1, "a", {}, [], () => 1, Symbol("a"), Symbol.for("a")]) {
@@ -848,22 +1189,48 @@ TLA.contract(read, ({ args, exit }) => ${claim});
       "(first: Item, second: Item) => [first].concat(second)[1] === second",
       "exit.value",
       "!exit.value",
+      'typeof exit.value === "boolean"',
     ],
     [
       "(first: Item, second: Item) => [first, second].reduce<Item[]>((all, item) => all.concat(item), [])[1] === second",
       "exit.value",
       "!exit.value",
+      'typeof exit.value === "boolean"',
     ],
-    ["(shape: Shape) => [shape].concat(shape).length", "exit.value === 2", "exit.value === 3"],
-  ])("takes an object for one element of a concat: %s", (reader, right, wrong) => {
-    expect(compileReader(reader, right)).toMatch(PROVED);
+    [
+      "(shape: Shape) => [0].concat(shape as never).length",
+      "exit.value === 2",
+      "exit.value === 3",
+      'typeof exit.value === "number"',
+    ],
+  ])("asks whether an object in a concat is a list: %s", (reader, right, wrong, holds) => {
+    expect(compileReader(reader, right)).not.toMatch(PROVED);
     expect(compileReader(reader, wrong)).not.toMatch(PROVED);
+    expect(compileReader(reader, `!exit.ok || ${holds}`)).toMatch(PROVED);
+  });
+
+  it("finds the callers that pass a list for an object", () => {
+    const first: NamedItem = { name: 0 };
+    const second: NamedItem = Object.assign([1, 2], { name: 1 });
+    expect([first].concat(second)[1]).not.toBe(second);
+    const isOwn: unique symbol = Symbol("own");
+    const empty: [] = [];
+    const marked: { [isOwn]: true } = { [isOwn]: true };
+    const own: { [isOwn]: true; length: 0 } = Object.assign(empty, marked);
+    const numbers: unknown[] = [1];
+    expect(numbers.concat(own)).toEqual([1]);
+  });
+
+  it.each(["Own", "OwnField"])("asks whether an empty %s in a concat is a list", (type) => {
+    const reader = `(item: ${type}) => [1].concat(item as never).length`;
+    expect(compileReader(reader, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileReader(reader, "exit.value === 2")).not.toMatch(PROVED);
+    expect(compileReader(reader, '!exit.ok || typeof exit.value === "number"')).toMatch(PROVED);
   });
 
   it.each([
-    ["Own", 2, 1],
-    ["OwnField", 2, 1],
     ["Renamed", 1, 2],
+    ["Never", 2, 1],
   ])("tells the symbol of a concat from the program's own: %s", (type, right, wrong) => {
     const reader = `(item: ${type}) => [1].concat(item as never).length`;
     expect(compileReader(reader, `exit.value === ${right}`)).toMatch(PROVED);
@@ -894,11 +1261,29 @@ TLA.contract(read, ({ args, exit }) => ${claim});
   });
 
   it.each([
+    "if (note instanceof Array) new WeakSet().add(note);",
     "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
     "const Bare = Object.setPrototypeOf(function () {}, null); if (note instanceof Bare) new WeakSet().add(note);",
-  ])("trusts a class with the usual instanceof: %s", (body) => {
+  ])("throws only what a Proxy throws in the usual instanceof: %s", (body) => {
+    const trapped = new Proxy(
+      {},
+      {
+        getPrototypeOf: () => {
+          throw new RangeError("trap");
+        },
+      },
+    );
     expect(runWithNote(body, 5)).toBe(1);
-    expect(compileContract(body, "exit.ok")).toMatch(PROVED);
+    expect(() => runWithNote(body, trapped)).toThrow(RangeError);
+    expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
+    expect(compileContract(body, "!exit.ok || exit.value === 1")).toMatch(PROVED);
+    expect(compileContract(body, 'typeof args[0] === "object" || exit.ok')).not.toMatch(PROVED);
+    expect(
+      compileContract(
+        body,
+        'typeof args[0] === "object" || typeof args[0] === "function" || exit.ok',
+      ),
+    ).toMatch(PROVED);
   });
 
   it.each([

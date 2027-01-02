@@ -260,6 +260,170 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     },
   );
 
+  it.each([
+    [
+      "{ size: number }",
+      "Reflect.apply(Number.prototype.valueOf, held, []) === 0",
+      "the primitive that an object may hold",
+    ],
+    [
+      "{ size: number }",
+      "Reflect.apply(Number.prototype.valueOf, Object.setPrototypeOf(held, Number.prototype), []) === 0",
+      "a write into an object that the state or a parameter holds",
+    ],
+    ...["{ size: number }", "number[]", "[number]"].flatMap((type) => [
+      [
+        type,
+        'JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ held }, "held")]) === "{}"',
+        "the primitive that an object from a caller may hold",
+      ],
+      [
+        type,
+        'JSON.stringify([1], null, Reflect.get({ held }, "held")) === "[1]"',
+        "the primitive that an object from a caller may hold",
+      ],
+      [
+        type,
+        'Reflect.get(RegExp.prototype, "source", held) === "a"',
+        "whether an object from a caller is a RegExp",
+      ],
+      [
+        type,
+        'Reflect.get(RegExp.prototype, "flags", held) === ""',
+        "an object that may have more properties than its type lists",
+      ],
+    ]),
+    [
+      "{ size: number }",
+      'Reflect.get(RegExp.prototype, "flags", Object.setPrototypeOf(/a/g, held)) === ""',
+      "an object that may have more properties than its type lists",
+    ],
+    [
+      "{ size: number }",
+      "Reflect.apply(Date.prototype.toJSON, Object.setPrototypeOf(new Date(0), held), []) === null",
+      "an object that may have more properties than its type lists",
+    ],
+    ...["held", "Object.create(held)", "new Proxy(held, {})"].flatMap((object) => [
+      [
+        "{ size: number }",
+        `Reflect.apply(RegExp.prototype.toString, ${object}, []) === "/undefined/undefined"`,
+        "an object that may have more properties than its type lists",
+      ],
+      [
+        "{ size: number }",
+        `Reflect.apply(Date.prototype.toJSON, ${object}, []) === null`,
+        "an object that may have more properties than its type lists",
+      ],
+    ]),
+  ])("refuses a %s from a caller in %s", async (type, claim, refused) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (held: ${type}) => (${claim} ? 1 : 2);
+TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(`tla-ts can't prove ${refused}`);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["{ size: number }", "kept"],
+    ["{ size: 1 }", "kept"],
+    ["{ size: 1 }", "Object.setPrototypeOf(kept, Number.prototype)"],
+  ])(
+    "refuses to say what a %s from a caller holds once the state keeps it as %s",
+    async (type, held) => {
+      const folder = writeFiles({
+        "main.ts": `let kept: ${type} = { size: 1 };
+export const keep = (value: ${type}) => {
+  kept = value;
+};
+export const holdsNothing = TLA.invariant(() => {
+  try {
+    Reflect.apply(Number.prototype.valueOf, ${held}, []);
+    return false;
+  } catch {
+    return true;
+  }
+});
+`,
+      });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toContain("tla-ts can't prove the primitive that an object may hold");
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it("refuses to read the flags of an object from a caller that the state keeps", async () => {
+    const folder = writeFiles({
+      "main.ts": `let kept: { size: number } = { size: 1 };
+export const keep = (value: { size: number }) => {
+  kept = value;
+};
+export const hasNoFlags = TLA.invariant(
+  () => Reflect.get(RegExp.prototype, "flags", kept) === "",
+);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove an object that may have more properties than its type lists",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses to say what an earlier copy of a tuple from a caller holds", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (held: [number]) => {
+  held[0] += 1;
+  return 1;
+};
+TLA.contract(read, ({ args, pre }) => {
+  const before = pre(() => args[0]);
+  return (
+    before[0] === args[0][0] ||
+    JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ before }, "before")]) === "{}"
+  );
+});
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove the primitive that an object from a caller may hold",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses to leave an item of unknown type out of JSON.stringify's list", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (box: unknown) =>
+  JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ box }, "box")]) === "{}";
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove a use of box, whose type says nothing about it",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it("proves that JSON.stringify ignores a function as a list item and as the indent", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (run: () => void) =>
+  JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ run }, "run")]) === "{}" &&
+  JSON.stringify([1], null, Reflect.get({ run }, "run")) === "[1]";
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
@@ -641,6 +805,188 @@ TLA.contract(change, ({ exit, pre }) => {
       expect(results.proved.status).toBe(3);
     },
   );
+
+  const runWithNote = (body: string, note: unknown): unknown =>
+    Function("held", `"use strict"; const note = held.note; ${body}`)({ note });
+
+  const proveWithNote = (bodies: readonly string[], claim = "exit.ok && exit.value === 1") => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+${bodies
+  .map(
+    (body, index) => `const isRight${index} = (held: { note: unknown }) => {
+  const note = held.note;
+  ${body}
+};
+export const read${index} = (held: { note: unknown }) => (isRight${index}(held) ? 1 : 2);
+TLA.contract(read${index}, ({ exit }) => ${claim});
+`,
+  )
+  .join("")}`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it("proves what holds of every value that a caller passes as unknown", async () => {
+    const bodies = [
+      'return (typeof note === "undefined") === (note === undefined);',
+      'return note === undefined || typeof note !== "undefined";',
+      "return !!note === true || !!note === false;",
+      "return Boolean(note) === !!note;",
+      "return Number.isInteger(note) || !Number.isInteger(note);",
+      "return Number.isFinite(note) === Number.isFinite(note);",
+      "return Number.isNaN(note) === Number.isNaN(note);",
+      "return Number.isSafeInteger(note) === Number.isSafeInteger(note);",
+      "return Object.is(note, note);",
+      "return Object.is(note, undefined) === (note === undefined);",
+      'return Object.is(note, "a") === (note === "a");',
+      "return Number.isNaN(note) === (note !== note);",
+      "return [note].includes(note) && new Set([note]).has(note);",
+      'return typeof note !== "string" || note === note;',
+      'return !Number.isInteger(note) || (typeof note === "number" && Number.isFinite(note));',
+      'return note !== "a" || (typeof note === "string" && !!note && note !== "b");',
+      "return note !== 0 || (!note && Number.isSafeInteger(note));",
+      "return note !== note || [...new Set([note])][0] === note;",
+      "return !Object.is([...new Set([note])][0], -0);",
+      "return Object.is([...new Map([[1, note]]).values()][0], note);",
+      "return ([note].indexOf(note) === 0 || (note ?? 1) === 0) === (note === note);",
+    ];
+    const notes = [
+      undefined,
+      null,
+      0,
+      -0,
+      NaN,
+      1,
+      1.5,
+      "",
+      "a",
+      true,
+      false,
+      Symbol("a"),
+      1n,
+      [],
+      {},
+      () => 1,
+    ];
+    for (const body of bodies) {
+      for (const note of notes) expect(runWithNote(body, note)).toBe(true);
+    }
+    const result = await proveWithNote(bodies);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it("proves that Array.isArray gives one answer or throws", async () => {
+    const body = "return Array.isArray(note) === Array.isArray(note);";
+    const revocable = Proxy.revocable([], {});
+    revocable.revoke();
+    expect(() => runWithNote(body, revocable.proxy)).toThrow(TypeError);
+    expect((await proveWithNote([body])).status).toBe(3);
+    expect((await proveWithNote([body], "!exit.ok || exit.value === 1")).status).toBe(0);
+  });
+
+  it.each([
+    ["return !Array.isArray(note);", []],
+    ["return Array.isArray(note);", 1],
+    ["return !Number.isInteger(note);", 1],
+    ['return Number.isInteger(note) || typeof note !== "number";', 1.5],
+    ["return Number.isFinite(note) === Number.isInteger(note);", 1.5],
+    ["return !Number.isNaN(note);", NaN],
+    ["return !Number.isSafeInteger(note);", 1],
+    ["return Object.is(note, 0) === (note === 0);", -0],
+    ["return Object.is(note, NaN) === (note === NaN);", NaN],
+    ["return Object.is(note, 0) === Object.is(note, -0);", 0],
+    ["return note !== 0 || Object.is(note, 0);", -0],
+    ["return !Number.isInteger(note) || Number.isSafeInteger(note);", 2 ** 60],
+    ["return !!note || note === undefined || note === null || note === false;", ""],
+    ["return note === note;", NaN],
+    ["return note == note;", NaN],
+    ["return !(note !== note);", NaN],
+    ["return [note].indexOf(note) === 0;", NaN],
+    ["switch (note) { case note: return true; } return false;", NaN],
+    ["return Object.is([...new Set([note])][0], note);", -0],
+    ["return Object.is([...new Map([[note, 1]]).keys()][0], note);", -0],
+    ["return Object.is([...new Map([[note, 1]])][0][0], note);", -0],
+    [
+      "let isKept = true; new Set([note]).forEach((item) => { isKept = Object.is(item, note); }); return isKept;",
+      -0,
+    ],
+    ["return !!note === true;", 0],
+    ["return !!note === (note !== undefined);", 0],
+    ['return typeof note === "undefined" || typeof note === "string";', 1n],
+  ])("doesn't prove what one unknown value breaks: %s", async (body, note) => {
+    expect(runWithNote(body, note)).toBe(false);
+    expect((await proveWithNote([body])).status).toBe(3);
+  });
+
+  const proveWithNotes = (body: string) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (note: unknown, other: unknown) => {
+  ${body}
+};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);
+`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it.each([
+    "return (note === other) === (other === note);",
+    "return note !== other || [note].includes(other);",
+    "return (note === other) === ([other].indexOf(note) === 0);",
+    "return (note === other || (note !== note && other !== other)) === [note].includes(other);",
+    "const notes = new Set([note]); notes.add(other); notes.delete(note); return !notes.has(note);",
+  ])("proves what holds of every two unknown values: %s", async (body) => {
+    const evaluatePair = Function("note", "other", body);
+    for (const note of [undefined, 0, -0, NaN, "a"]) {
+      for (const other of [undefined, 0, -0, NaN, "a"])
+        expect(evaluatePair(note, other)).toBe(true);
+    }
+    const result = await proveWithNotes(body);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it.each([
+    ["return (note === other) === [note].includes(other);", NaN, NaN],
+    ["return (note === other) === new Set([note]).has(other);", NaN, NaN],
+    ["return note === other || [note].includes(other);", 1, 2],
+    ["return note === other || typeof note === typeof other;", 1, "a"],
+    ["return note === other || note !== note;", 1, 2],
+  ])("doesn't prove what two unknown values break: %s", async (body, note, other) => {
+    expect(Function("note", "other", body)(note, other)).toBe(false);
+    expect((await proveWithNotes(body)).status).toBe(3);
+  });
+
+  it.each([
+    ["the numbers left / 2 and right / 3", "left / 2", "right / 3"],
+    ["two symbols of one description", 'Symbol("a")', 'Symbol("a")'],
+  ])("doesn't take %s for one value", async (_title, first, second) => {
+    const body = `const first = ${first}; const second = ${second}; const note = pick === 1 ? first : second;`;
+    const compared = "(note === first) === (note === second)";
+    expect(Function("left", "right", "pick", `${body} return ${compared};`)(1, 1, 1)).toBe(false);
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (note: unknown, left: number, right: number) => {
+  const first = ${first};
+  const second = ${second};
+  return ${compared};
+};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(3);
+  });
 
   it("doesn't prove that a function keeps an argument that it freezes", async () => {
     const results = await runBoth({
@@ -1437,7 +1783,7 @@ export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
     ],
     [
       "that its constructor takes",
-      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; }",
+      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; } static make() { return new Api(state); }",
     ],
   ])("refuses a law on an object that a class holds %s", async (_title, members) => {
     const folder = writeFiles({

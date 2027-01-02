@@ -1,8 +1,11 @@
 import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
+import { skipCasts } from "../context";
+import { isLocalsTypeNode } from "../spec/locals";
 import { isLibraryNode } from "./class-members";
+import type { ModuleValues } from "./module-values";
 
-const HELPER_PREFIX = "$tla";
+export const HELPER_PREFIX = "$tla";
 
 type StateKind = "primitive" | "constant" | "object";
 
@@ -10,6 +13,7 @@ interface NamedState {
   name: string;
   kind: StateKind;
   isAssigned: boolean;
+  isWritten: boolean;
 }
 
 /** What a piece of code does with state, through every function that it names. */
@@ -18,20 +22,24 @@ export interface StateUse {
   isWriting: boolean;
 }
 
-const isFunctionValue = (node: ts.Expression | undefined) =>
+export const isFunctionValue = (node: ts.Expression | undefined) =>
   node !== undefined &&
   (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
 
 const isInFunction = (node: ts.Node) =>
   ts.findAncestor(node.parent, (outer) => ts.isFunctionLike(outer)) !== undefined;
 
-const isStatic = (node: ts.Declaration) =>
+export const isStatic = (node: ts.Declaration) =>
   (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) !== 0;
 
-const isConst = (node: ts.VariableDeclaration) =>
+export const isConst = (node: ts.Declaration) =>
   (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
 
-const isAssignmentTarget = (node: ts.Node) =>
+const isLabel = (node: ts.Identifier) =>
+  (ts.isLabeledStatement(node.parent) || ts.isBreakOrContinueStatement(node.parent)) &&
+  node.parent.label === node;
+
+export const isAssignmentTarget = (node: ts.Node) =>
   ts.isBinaryExpression(node.parent) &&
   node.parent.left === node &&
   node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
@@ -63,29 +71,124 @@ const isOwnField = (target: ts.Expression) => {
   return owner !== undefined && ts.isClassLike(owner.parent);
 };
 
-const getWrittenTarget = (node: ts.Node) => {
+export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
   if (isUpdate(node)) return node.operand;
   return isAssignment(node) ? node.left : undefined;
 };
 
-const WRITING_NAMES = new Set(["Object", "Reflect", "apply", "bind", "call"]);
+const CODE_NAMES = new Set([
+  "Function",
+  "__defineGetter__",
+  "__defineSetter__",
+  "constructor",
+  "eval",
+]);
 
-const isObjectWrite = (node: ts.Node) => {
+const WRITING_NAMES = new Set([
+  ...CODE_NAMES,
+  "Object",
+  "Reflect",
+  "__proto__",
+  "apply",
+  "bind",
+  "call",
+  "prototype",
+]);
+
+export const isWritingName = (name: string) => WRITING_NAMES.has(name);
+
+const isNamed = (node: ts.Node, names: ReadonlySet<string>) =>
+  (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text);
+
+export const getOutermostCast = (node: ts.Node): ts.Node => {
+  let current = node;
+  while (ts.isExpression(current.parent) && skipCasts(current.parent) !== current.parent) {
+    current = current.parent;
+  }
+  return current;
+};
+
+export const isCalled = (node: ts.Node) =>
+  (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+  node.parent.expression === node;
+
+export const isCalledWithHolder = (access: ts.Node) =>
+  isCalled(access) ||
+  (ts.isTaggedTemplateExpression(access.parent) && access.parent.tag === access);
+
+export const SCHEDULERS = new Set([
+  "clearImmediate",
+  "clearInterval",
+  "clearTimeout",
+  "queueMicrotask",
+  "setImmediate",
+  "setInterval",
+  "setTimeout",
+]);
+
+/** Whether a global only makes the host run a function after this code. */
+export const isScheduling = (node: ts.Identifier) =>
+  (SCHEDULERS.has(node.text) && isCalled(node)) ||
+  (node.text === "process" &&
+    ts.isPropertyAccessExpression(node.parent) &&
+    node.parent.name.text === "nextTick" &&
+    isCalled(node.parent));
+
+const getInitializer = (declaration: ts.Declaration) =>
+  ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined
+    ? skipCasts(declaration.initializer)
+    : declaration;
+
+const getFrozenLiteral = (node: ts.Node | undefined) => {
+  if (
+    node === undefined ||
+    !ts.isCallExpression(node) ||
+    !ts.isPropertyAccessExpression(node.expression) ||
+    node.expression.name.text !== "freeze" ||
+    !ts.isIdentifier(node.expression.expression) ||
+    node.expression.expression.text !== "Object" ||
+    node.arguments.length !== 1
+  ) {
+    return undefined;
+  }
+  const argument = node.arguments[0];
+  const held = ts.isAsExpression(argument) ? argument.expression : argument;
+  return ts.isObjectLiteralExpression(held) || ts.isArrayLiteralExpression(held)
+    ? { freezer: node.expression.expression, held }
+    : undefined;
+};
+
+export const isObjectWrite = (node: ts.Node) => {
   const target = getWrittenTarget(node);
   return (
     (target !== undefined && !ts.isIdentifier(target)) ||
     ((ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
       !ts.isVariableDeclarationList(node.initializer)) ||
-    (ts.isIdentifier(node) && WRITING_NAMES.has(node.text))
+    (isNamed(node, WRITING_NAMES) && getFrozenLiteral(node.parent.parent) === undefined)
   );
 };
 
-const isPropertyName = (node: ts.Identifier) =>
-  (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
-  (ts.isBindingElement(node.parent) && node.parent.propertyName === node);
+export const isDeclared = (node: ts.Identifier) =>
+  (ts.isVariableDeclaration(node.parent) ||
+    ts.isParameter(node.parent) ||
+    ts.isBindingElement(node.parent) ||
+    ts.isFunctionDeclaration(node.parent) ||
+    ts.isClassDeclaration(node.parent)) &&
+  node.parent.name === node;
 
-const isHelper = (node: ts.Node) =>
+export const isPropertyName = (node: ts.Identifier) =>
+  (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
+  (ts.isBindingElement(node.parent) && node.parent.propertyName === node) ||
+  ts.isLabeledStatement(node.parent) ||
+  ts.isBreakOrContinueStatement(node.parent);
+
+export const isHelperCall = (node: ts.Node) =>
+  ts.isCallExpression(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.expression.text.startsWith(HELPER_PREFIX);
+
+export const isHelper = (node: ts.Node) =>
   (ts.isVariableDeclaration(node) ||
     ts.isFunctionDeclaration(node) ||
     ts.isClassDeclaration(node)) &&
@@ -93,15 +196,37 @@ const isHelper = (node: ts.Node) =>
   ts.isIdentifier(node.name) &&
   node.name.text.startsWith(HELPER_PREFIX);
 
+export const isInHelper = (node: ts.Node) => ts.findAncestor(node, isHelper) !== undefined;
+
+const isContractMethod = (node: ts.Node) => {
+  if (!ts.isPropertyAccessExpression(node)) return false;
+  const argument = ts.isArrowFunction(node.parent) ? node.parent : node;
+  return (
+    ts.isCallExpression(argument.parent) &&
+    ts.isIdentifier(argument.parent.expression) &&
+    argument.parent.expression.text.startsWith(HELPER_PREFIX)
+  );
+};
+
 const isPackageImport = (node: ts.Node) =>
   ts.isImportDeclaration(node) &&
   ts.isStringLiteral(node.moduleSpecifier) &&
   node.moduleSpecifier.text !== "tla" &&
   !node.moduleSpecifier.text.startsWith(".");
 
+const isInWrittenTarget = (node: ts.Node) =>
+  ts.findAncestor(
+    node,
+    (outer) =>
+      outer.parent !== undefined &&
+      (getWrittenTarget(outer.parent) === outer ||
+        ((ts.isForOfStatement(outer.parent) || ts.isForInStatement(outer.parent)) &&
+          outer.parent.initializer === outer)),
+  ) !== undefined;
+
 /** Whether this code may write into an object that isn't the instance whose method runs. */
 export const isWritingObjects = (node: ts.Node): boolean => {
-  if (ts.isTypeNode(node) || isHelper(node)) return false;
+  if (isLocalsTypeNode(node) || isHelper(node) || isContractMethod(node)) return false;
   const target = getWrittenTarget(node);
   return (
     (isObjectWrite(node) && (target === undefined || !isOwnField(target))) ||
@@ -110,32 +235,79 @@ export const isWritingObjects = (node: ts.Node): boolean => {
   );
 };
 
+export const getReadKey = (node: ts.Node) => {
+  const owner = getOutermostCast(node);
+  const read = owner.parent;
+  if (ts.isPropertyAccessExpression(read) && read.expression === owner) return read.name.text;
+  return ts.isElementAccessExpression(read) &&
+    read.expression === owner &&
+    (ts.isStringLiteralLike(read.argumentExpression) ||
+      ts.isNumericLiteral(read.argumentExpression))
+    ? read.argumentExpression.text
+    : undefined;
+};
+
 /** Reads what the code of these declarations may do with the variables and objects of the program's modules. */
 export const readStateUse = (
   checker: ts.TypeChecker,
   roots: readonly ts.Declaration[],
+  files: readonly ts.SourceFile[],
+  values: ModuleValues,
 ): StateUse => {
   const seen = new Set<ts.Node>();
+  const unshared = new Set<ts.Node>();
   const use: StateUse = { states: [], isWriting: false };
 
-  const isPlainObject = (node: ts.Expression | undefined) =>
-    node !== undefined &&
-    ts.isObjectLiteralExpression(node) &&
-    node.properties.every(
-      (property) =>
-        ts.isPropertyAssignment(property) &&
-        ts.isIdentifier(property.name) &&
-        property.name.text !== "__proto__" &&
-        isPrimitiveType(checker.getTypeAtLocation(property.initializer)),
-    );
-
   const getKind = (declaration: ts.Declaration): StateKind => {
-    if (isPrimitiveType(checker.getTypeAtLocation(declaration))) return "primitive";
-    return ts.isVariableDeclaration(declaration) &&
+    const value = values.get(declaration)?.value;
+    if (
+      (value?.kind === "primitive" || ts.isPropertyDeclaration(declaration)) &&
+      isPrimitiveType(checker.getTypeAtLocation(declaration))
+    ) {
+      return "primitive";
+    }
+    return value?.kind === "plain" &&
+      value.isFlat &&
       isConst(declaration) &&
-      isPlainObject(declaration.initializer)
+      (value.isLocked || ts.isObjectLiteralExpression(getInitializer(declaration)))
       ? "constant"
       : "object";
+  };
+
+  const isUnshared = (declaration: ts.Declaration) => {
+    const held = values.get(declaration)?.value;
+    const name = ts.getNameOfDeclaration(declaration);
+    const value = getInitializer(declaration);
+    if (
+      held?.kind !== "plain" ||
+      name === undefined ||
+      !ts.isIdentifier(name) ||
+      !(
+        held.isLocked ||
+        ts.isObjectLiteralExpression(value) ||
+        ts.isArrayLiteralExpression(value)
+      ) ||
+      (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0
+    ) {
+      return false;
+    }
+    const isShared = (node: ts.Node): boolean => {
+      if (isLocalsTypeNode(node)) return false;
+      if (!ts.isIdentifier(node)) return ts.forEachChild(node, isShared) === true;
+      if (node.text === "eval") return true;
+      if (
+        node === name ||
+        node.text !== name.text ||
+        getValueSymbol(checker, node)?.valueDeclaration !== declaration
+      ) {
+        return false;
+      }
+      const key = getReadKey(node);
+      return (
+        key === undefined || !held.keys.has(key) || (!held.isLocked && isInWrittenTarget(node))
+      );
+    };
+    return !files.some(isShared);
   };
 
   const isFixed = (declaration: ts.Declaration) =>
@@ -146,13 +318,19 @@ export const readStateUse = (
   const visitDeclaration = (
     declaration: ts.Declaration,
     name: string,
-    options: { isAssigned: boolean },
+    options: { isAssigned: boolean; isWritten: boolean },
   ) => {
     if (isLibraryNode(declaration)) return;
+    if (ts.isExportAssignment(declaration)) return visit(declaration.expression);
+    if (unshared.has(declaration)) return;
+    if (isUnshared(declaration)) {
+      unshared.add(declaration);
+      return;
+    }
     if (declaration.getSourceFile().isDeclarationFile) {
-      use.states.push({ name, kind: "object", isAssigned: options.isAssigned });
+      use.states.push({ name, kind: "object", ...options });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned: options.isAssigned });
+      use.states.push({ name, kind: getKind(declaration), ...options, isWritten: true });
     } else if (
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
@@ -170,26 +348,32 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned: options.isAssigned });
+      use.states.push({ name, kind: getKind(declaration), ...options });
     }
   };
 
   const visitName = (node: ts.Identifier) => {
-    if (node.text.startsWith(HELPER_PREFIX)) return;
+    if (node.text.startsWith(HELPER_PREFIX) || isLabel(node)) return;
     const symbol = getValueSymbol(checker, node);
+    const isOfHost =
+      symbol?.declarations?.every((held) => held.getSourceFile().isDeclarationFile) !== false;
+    if (isOfHost && isScheduling(node)) return;
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
     if (symbol === undefined || ["constructor", "eval", "globalThis"].includes(node.text)) {
-      use.states.push({ name: node.text, kind: "object", isAssigned: false });
+      use.states.push({ name: node.text, kind: "object", isAssigned: false, isWritten: true });
       return;
     }
     for (const declaration of symbol.declarations ?? []) {
       if (ts.isSourceFile(declaration)) {
         if (!ts.isPropertyAccessExpression(node.parent) || node.parent.expression !== node) {
-          use.states.push({ name: node.text, kind: "object", isAssigned: false });
+          use.states.push({ name: node.text, kind: "object", isAssigned: false, isWritten: true });
         }
         continue;
       }
-      visitDeclaration(declaration, node.text, { isAssigned: isAssignmentTarget(node) });
+      visitDeclaration(declaration, node.text, {
+        isAssigned: isAssignmentTarget(node),
+        isWritten: isInWrittenTarget(node),
+      });
     }
   };
 
@@ -203,11 +387,16 @@ export const readStateUse = (
       ?.declarations?.every((declaration) => !isLibraryNode(declaration)) !== true;
 
   const visit = (node: ts.Node) => {
-    if (seen.has(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
+    if (seen.has(node) || isLocalsTypeNode(node)) return;
     seen.add(node);
     if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
-      use.states.push({ name: "an imported module", kind: "object", isAssigned: false });
+      use.states.push({
+        name: "an imported module",
+        kind: "object",
+        isAssigned: false,
+        isWritten: true,
+      });
     }
     if (ts.isIdentifier(node)) visitName(node);
     else ts.forEachChild(node, visit);
@@ -216,6 +405,7 @@ export const readStateUse = (
   for (const root of roots) {
     visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", {
       isAssigned: false,
+      isWritten: false,
     });
   }
   return use;
@@ -230,8 +420,9 @@ export const isMaybeWriting = (
   code: StateUse,
   isConstantFixed: boolean,
 ) =>
-  code.states.some((state) => state.kind !== "constant" || !isConstantFixed) ||
-  isWritingShared(reads, code);
+  code.states.some((state) =>
+    state.kind === "primitive" ? state.isWritten : state.kind === "object" || !isConstantFixed,
+  ) || isWritingShared(reads, code);
 
 /** Whether an instance of a class may hold, or be, an object that a module holds too. */
 export const isMaybeShared = (reads: readonly NamedState[], code: StateUse) =>

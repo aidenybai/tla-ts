@@ -49,14 +49,15 @@ export const createSnapshots = (heap: Heap) => {
 
   const isNamed = (object: JsObject) => heap.isOld(object) || object.host !== undefined;
 
-  const files = new Map<string, number>();
+  const files = new Map<string, Map<string, number>>();
+  let fileCount = 0;
 
   const getNodeText = (node: ts.Node) => {
     const file = node.getSourceFile();
-    const name = `${file.fileName}\0${file.text}`;
-    const known = files.get(name) ?? files.size;
-    files.set(name, known);
-    return `${known}:${node.pos}`;
+    const texts = files.get(file.fileName) ?? new Map<string, number>();
+    files.set(file.fileName, texts);
+    if (!texts.has(file.text)) texts.set(file.text, fileCount++);
+    return `${texts.get(file.text)}:${node.pos}`;
   };
 
   const copyClosure = (object: JsObject, closure: Closure, depth: number, copies: Copies) => {
@@ -93,11 +94,8 @@ export const createSnapshots = (heap: Heap) => {
     depth: number,
     copies: Copies,
   ): { text: string; copy: Property } => {
-    const flags = [
-      property.isEnumerable ? "" : "e",
-      property.isConfigurable ? "" : "c",
-      property.kind === "accessor" || property.isWritable ? "" : "w",
-    ].join("");
+    const isWritable = property.kind === "accessor" || property.isWritable;
+    const flags = `${property.isEnumerable ? "" : "e"}${property.isConfigurable ? "" : "c"}${isWritable ? "" : "w"}`;
     if (property.kind === "accessor") {
       const get = copy(property.get, depth, copies);
       const set = copy(property.set, depth, copies);
@@ -127,6 +125,9 @@ export const createSnapshots = (heap: Heap) => {
 
   const requireCopyable = (object: JsObject) => {
     if (object.proxy !== undefined) throw heap.refuse("a proxy in the state");
+    if (object.unknownKeys !== undefined) {
+      throw heap.refuse(`a copy of ${object.unknownKeys.source} in the state`);
+    }
     if (object.call !== undefined && object.getClosure === undefined)
       throw heap.refuse("a function that a step makes in the state");
     if (object.mapped !== undefined) throw heap.refuse("a function's arguments in the state");
@@ -137,19 +138,18 @@ export const createSnapshots = (heap: Heap) => {
   };
 
   const copyContents = (object: JsObject, target: JsObject, depth: number, copies: Copies) => {
-    const keys: MemberKey[] = [
-      ...getOrderedKeys({ properties: object.properties, typed: undefined }),
-      ...[...object.properties.keys()].filter((key) => key instanceof PrivateName),
-    ];
+    const keys: MemberKey[] = getOrderedKeys({ properties: object.properties, typed: undefined });
+    for (const key of object.properties.keys()) if (key instanceof PrivateName) keys.push(key);
     const isList = object.className === "Array";
     target.properties = new Map();
-    const parts = keys.flatMap((key) => {
+    const parts: string[] = [];
+    for (const key of keys) {
       const property = object.properties.get(key);
-      if (property === undefined) return [];
+      if (property === undefined) continue;
       const copied = copyProperty(property, depth + 1, copies);
       target.properties.set(key, copied.copy);
-      return [`${getKeyText(key)}:${copied.text}`];
-    });
+      parts.push(`${getKeyText(key)}:${copied.text}`);
+    }
     if (object.entries !== undefined) {
       const entries = new Map<JsValue, JsValue>();
       for (const [key, value] of object.entries) {
@@ -171,6 +171,11 @@ export const createSnapshots = (heap: Heap) => {
     if (object.className === "Date") {
       target.time = object.time;
       parts.push(String(object.time));
+    }
+    if (object.primitive !== undefined) {
+      const primitive = copy(object.primitive, depth + 1, copies);
+      target.primitive = primitive.value;
+      parts.push(primitive.text);
     }
     if (object.pattern !== undefined) {
       target.pattern = object.pattern;

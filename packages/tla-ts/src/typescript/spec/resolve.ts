@@ -806,6 +806,12 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     }
     const resolution = getResolution(project);
     const options = resolution.options;
+    const findWithNode = () =>
+      module === undefined
+        ? undefined
+        : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+    const withScript = /\.[cm]?jsx?$/.test(containingFile) ? findWithNode() : undefined;
+    if (withScript?.file !== undefined) return { ...withScript, isCheckedFile: false };
     const manifest = specifier.startsWith("#")
       ? getPackageManifest(system.resolvePath(containingFile), system)
       : undefined;
@@ -833,10 +839,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     ) {
       return { file: typeScriptFile, isMissing: false, failure: undefined, isCheckedFile: false };
     }
-    const withNode =
-      module === undefined
-        ? undefined
-        : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+    const withNode = withScript ?? findWithNode();
     if (
       isRequire &&
       named !== undefined &&

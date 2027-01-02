@@ -1,5 +1,5 @@
 import type ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaUnknownValueError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { formatProofString } from "../proof-domains";
 import {
@@ -21,9 +21,13 @@ import {
   type BinaryOperator,
   type Value,
 } from "../proof-values";
+import { ask } from "./unknown-samples";
 import {
   createUnknown,
   getIntegerTerm,
+  getIdentity,
+  getOpaqueName,
+  isOpaque,
   isPrimitive,
   isUnknown,
   JsObject,
@@ -65,7 +69,7 @@ const createNumber = (value: Value) => new Symbolic("number", value);
 
 const getText = (value: JsValue) =>
   value instanceof Symbolic
-    ? value.value.text
+    ? getIdentity(value)
     : value instanceof Quotient
       ? value.dividend.text
       : String(value instanceof JsObject ? value.id : value);
@@ -78,7 +82,7 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   return value;
 };
 
-const getOffset = (value: Value) => {
+export const getOffset = (value: Value) => {
   const sum = /^(.+) ([+-]) (\d+)$/.exec(value.text);
   if (sum === null || value.operator !== sum[2]) return { base: value.text, offset: 0n };
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
@@ -94,12 +98,31 @@ const createTest = (value: Value, key: string, options: { isNegated: boolean }):
 
 export const negate = (value: JsValue): JsValue =>
   value instanceof Symbolic
-    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated)
+    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated, value.questions)
     : value !== true;
 
 /** A test of a value that the host picks, which may go either way. */
 export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =>
   createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
+
+export const askUnknown = (name: string, value: JsValue, holds: (value: unknown) => boolean) => {
+  const test = createUnknownTest(name, value, undefined);
+  return test instanceof Symbolic && isOpaque(value)
+    ? new Symbolic("boolean", test.value, test.key, false, [ask(value.key, holds)])
+    : test;
+};
+
+/** What === gives two booleans that the same test or a literal decides. */
+export const getBooleanEquality = (left: JsValue, right: JsValue): JsValue => {
+  if (typeof left === "boolean") return left ? right : negate(right);
+  if (typeof right === "boolean") return right ? left : negate(left);
+  return left instanceof Symbolic &&
+    right instanceof Symbolic &&
+    left.type === "boolean" &&
+    left.key === right.key
+    ? left.isNegated === right.isNegated
+    : undefined;
+};
 
 const createEquality = (left: Value, right: Value) =>
   createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), {
@@ -117,7 +140,7 @@ export const getTruth = (value: JsValue): JsValue => {
   if (value instanceof Quotient) return negate(createEquality(value.dividend, ZERO));
   if (!(value instanceof Symbolic)) return Boolean(value);
   if (value.type === "boolean") return value;
-  if (value.type === "opaque") return createUnknownTest("is true", value, undefined);
+  if (value.type === "opaque") return askUnknown("is true", value, Boolean);
   return negate(createEquality(value.value, value.type === "number" ? ZERO : simple('""')));
 };
 
@@ -133,7 +156,7 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
   const symbolic = left instanceof Symbolic ? left : right;
   const other = left instanceof Symbolic ? right : left;
   if (!(symbolic instanceof Symbolic) || other instanceof Quotient) {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       "tla-ts can't prove a comparison with a quotient: round it with Math.trunc or Math.floor",
       node,
     );
@@ -146,18 +169,57 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
   return integer !== undefined && createEquality(symbolic.value, integer);
 };
 
+const isPowerOfTwo = (value: bigint) => (value & (value - 1n)) === 0n;
+
+const getDivisor = (value: JsValue) =>
+  value instanceof Quotient && !isUnknown(value) && typeof value.divisor === "bigint"
+    ? value.divisor
+    : undefined;
+
+const multiply = (value: JsValue, factor: bigint): JsValue => {
+  if (value instanceof Quotient) {
+    return value.divisor === factor
+      ? createNumber(value.dividend)
+      : createNumber(
+          getBinary(TIMES, value.dividend, getNumber(factor / getPresent(getDivisor(value)))),
+        );
+  }
+  if (typeof value === "number") {
+    const product = value * Number(factor);
+    return Number.isSafeInteger(product) ? product + 0 : undefined;
+  }
+  return value instanceof Symbolic && value.type === "number"
+    ? createNumber(getBinary(TIMES, value.value, getNumber(factor)))
+    : undefined;
+};
+
+/** Multiplies two numbers by what makes both integers, where one is a division by a power of two and so exact. */
+export const scaleUp = (left: JsValue, right: JsValue): readonly [JsValue, JsValue] | undefined => {
+  let factor = 1n;
+  for (const value of [left, right]) {
+    if (!(value instanceof Quotient)) continue;
+    const divisor = getDivisor(value);
+    if (divisor === undefined || !isPowerOfTwo(divisor)) return undefined;
+    if (divisor > factor) factor = divisor;
+  }
+  if (factor === 1n) return undefined;
+  const first = multiply(left, factor);
+  const second = multiply(right, factor);
+  return first === undefined || second === undefined ? undefined : [first, second];
+};
+
 const toNumber = (value: JsValue, node: ts.Node): JsValue => {
   if (!(value instanceof Symbolic) || value.type === "number") {
     return isPrimitive(value) && typeof value !== "number" ? Number(value) : value;
   }
   if (value.type === "opaque") {
-    throw new TlaTypeScriptError(
-      `tla-ts can't prove arithmetic on ${value.value.text.slice(1)}, whose type says nothing about it`,
+    throw new TlaUnknownValueError(
+      `tla-ts can't prove arithmetic on ${getOpaqueName(value)}, whose type says nothing about it`,
       node,
     );
   }
   if (value.type === "string") {
-    throw new TlaTypeScriptError("tla-ts can't prove a string's conversion to a number", node);
+    throw new TlaUnknownValueError("tla-ts can't prove a string's conversion to a number", node);
   }
   return createNumber(getConditional(value.value, ONE, ZERO));
 };
@@ -175,20 +237,20 @@ export const getArithmetic = (
   const leftTerm = getIntegerTerm(left);
   const rightTerm = getIntegerTerm(right);
   if (leftTerm === undefined || rightTerm === undefined || [left, right].some(isNegativeZero)) {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       `tla-ts can't prove ${operator} of a number that may not be an integer`,
       node,
     );
   }
   if (operator === "/" || operator === "%") {
     if (typeof right !== "number") {
-      throw new TlaTypeScriptError(
+      throw new TlaUnknownValueError(
         `tla-ts can't prove ${operator} by a number that the state or a parameter gives`,
         node,
       );
     }
     if (!Number.isInteger(right) || right === 0) {
-      throw new TlaTypeScriptError(`tla-ts can't prove a division by ${right}`, node);
+      throw new TlaUnknownValueError(`tla-ts can't prove a division by ${right}`, node);
     }
     const divisor = BigInt(Math.abs(right));
     return operator === "%"
@@ -223,7 +285,7 @@ export const getRelation = (
   const leftTerm = getIntegerTerm(left);
   const rightTerm = getIntegerTerm(right);
   if (leftTerm === undefined || rightTerm === undefined) {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       `tla-ts can't prove ${relation} of a number that may not be an integer`,
       node,
     );
@@ -258,7 +320,7 @@ export const getRounded = (
 ): JsValue => {
   if (!(value instanceof Quotient)) return toNumber(value, node);
   if (typeof value.divisor !== "bigint") {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       "tla-ts can't prove a division by a number that the state or a parameter gives",
       node,
     );

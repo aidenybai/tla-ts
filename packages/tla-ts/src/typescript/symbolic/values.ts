@@ -1,19 +1,106 @@
 import type ts from "@typescript/typescript6";
 import { getNumber, simple, type Value } from "../proof-values";
+import type { Question } from "./unknown-samples";
 
 /** The name of a private member, which each evaluation of its class makes anew. */
 export class PrivateName {
   readonly id: number;
   readonly text: string;
-  constructor(id: number, text: string) {
+  readonly owner: ts.ClassLikeDeclaration | undefined;
+  shared: Property | undefined = undefined;
+  constructor(id: number, text: string, owner?: ts.ClassLikeDeclaration) {
     this.id = id;
     this.text = text;
+    this.owner = owner;
   }
 }
 
 export type Key = string | symbol;
 
+/** Stands for the keys of all members. */
+export const ANY_KEY = Symbol("any key");
+
+/** Stands for all keys that are symbols. */
+export const ANY_SYMBOL = Symbol("any symbol");
+
+/** The keys of the members that code may change in functions and classes of the program, and in their prototypes. */
+export interface FunctionKeys {
+  functions: Set<Key>;
+  /** The members of a function or class that the code names, by the node that makes it. */
+  members: Map<ts.Node, Set<Key>>;
+}
+
+/** The keys of the members that code may change in objects that no module state holds. */
+export interface ChangedKeys extends FunctionKeys {
+  builtins: Set<Key>;
+  /** The members among them of an object that the code names, such as Math, which isn't a prototype. */
+  named: Set<Key>;
+  /** The keys that code may write in one of JavaScript's own objects, or under ANY_KEY add to any of them. */
+  extended: Map<object | typeof ANY_KEY, Set<Key>>;
+  /** What only an export changes of which the proof prints that it changes nothing. */
+  assumed: FunctionKeys;
+}
+
+export interface ChangeSearchOptions {
+  /** Whether any code of the program may run. */
+  isWhole: boolean;
+  /** Whether the proof prints that the code changes nothing, so that only the changes it shows count. */
+  isAssumed: boolean;
+  /** Whether the prover follows each call of a package, so that the package's other functions don't count. */
+  isFollowed: boolean;
+}
+
+export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({
+  builtins: new Set(keys),
+  named: new Set(),
+  extended: new Map(),
+  functions: new Set(keys),
+  members: new Map(),
+  assumed: { functions: new Set(), members: new Map() },
+});
+
+export const addMember = (changes: FunctionKeys, node: ts.Node, key: Key) => {
+  const keys = changes.members.get(node);
+  if (keys === undefined) changes.members.set(node, new Set([key]));
+  else keys.add(key);
+};
+
+const addFunctionKeys = (known: FunctionKeys, added: FunctionKeys) => {
+  for (const key of added.functions) known.functions.add(key);
+  for (const [node, keys] of added.members) {
+    for (const key of keys) addMember(known, node, key);
+  }
+};
+
+export const addExtended = (
+  changes: ChangedKeys,
+  host: object | typeof ANY_KEY,
+  keys: Iterable<Key>,
+) => {
+  const known = changes.extended.get(host) ?? new Set();
+  for (const key of keys) known.add(key);
+  changes.extended.set(host, known);
+};
+
+export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
+  for (const key of added.builtins) known.builtins.add(key);
+  for (const key of added.named) known.named.add(key);
+  for (const [host, keys] of added.extended) addExtended(known, host, keys);
+  addFunctionKeys(known, added);
+  addFunctionKeys(known.assumed, added.assumed);
+};
+
 export type MemberKey = Key | PrivateName;
+
+export interface ClassField {
+  key: MemberKey;
+  node: ts.PropertyDeclaration;
+}
+
+export interface PrivateMethod {
+  name: PrivateName;
+  property: Property;
+}
 
 export type FormulaType = "number" | "boolean" | "string";
 
@@ -26,11 +113,19 @@ export class Symbolic {
   readonly value: Value;
   readonly key: string;
   readonly isNegated: boolean;
-  constructor(type: SymbolicType, value: Value, key = value.text, isNegated = false) {
+  readonly questions: readonly Question[];
+  constructor(
+    type: SymbolicType,
+    value: Value,
+    key = value.text,
+    isNegated = false,
+    questions: readonly Question[] = [],
+  ) {
     this.type = type;
     this.value = value;
     this.key = key;
     this.isNegated = isNegated;
+    this.questions = questions;
   }
 }
 
@@ -52,6 +147,8 @@ export type JsValue = Primitive | Symbolic | Quotient | JsObject;
 export interface ArrayBase {
   id: number;
   length: Value;
+  /** How many elements the array has at least. */
+  least: number;
   /** How many of the unknown elements a run took off the end. */
   removed: number;
   added: readonly Stored[];
@@ -77,6 +174,9 @@ export class Choice {
   }
 }
 
+/** Ends a path on which a value would have a type that it can't have. */
+export class Impossible {}
+
 /** What a variable or a property holds. */
 export type Stored = JsValue | Choice;
 
@@ -86,6 +186,8 @@ export interface DataProperty {
   isWritable: boolean;
   isEnumerable: boolean;
   isConfigurable: boolean;
+  optionalPath?: string;
+  isUndeclared?: boolean;
 }
 
 export interface AccessorProperty {
@@ -125,6 +227,7 @@ export type ObjectClass =
   | "ArrayBuffer"
   | "SharedArrayBuffer"
   | "DataView"
+  | "Wrapper"
   | "Proxy";
 
 export type TypedArray =
@@ -167,9 +270,17 @@ export interface CreatedClosure {
   setReceiver: (receiver: JsValue) => void;
 }
 
+export interface UnknownKeys {
+  source: string;
+  missing: ReadonlySet<Key>;
+  isPrototypeUnknown: boolean;
+  /** The declared type of the state's object that a copy comes from. */
+  givenType?: ts.Type;
+}
+
 export class JsObject {
   readonly id: number;
-  readonly className: ObjectClass;
+  className: ObjectClass;
   prototype: JsObject | null;
   isExtensible = true;
   properties = new Map<MemberKey, Property>();
@@ -187,11 +298,20 @@ export class JsObject {
   typed: TypedParts | undefined = undefined;
   bytes: JsObject | undefined = undefined;
   time = NaN;
+  primitive: JsValue = undefined;
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;
+  givenType: ts.Type | undefined = undefined;
   opened: string | undefined = undefined;
-  isKnownClass = false;
+  openedTuple: string | undefined = undefined;
+  isExit = false;
+  isPlain = false;
+  isInstance = false;
+  isList = false;
+  isRecord = false;
+  primitiveTypes: readonly string[] = [];
+  unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   isCopy = false;
@@ -203,9 +323,41 @@ export class JsObject {
   }
 }
 
+export const isFromCaller = (value: JsValue): value is JsObject =>
+  value instanceof JsObject && (value.opened !== undefined || value.openedTuple !== undefined);
+
+/** Whether a caller may pass a list, a function or an object of any class for an object that it gives. */
+export const isOfOpenKind = (value: JsValue): boolean =>
+  value instanceof JsObject &&
+  (value.opened !== undefined || value.givenType !== undefined) &&
+  value.className === "Object" &&
+  value.call === undefined &&
+  !value.isInstance;
+
+/** Whether an object may be a Proxy of the caller or have any prototype. */
+export const isMaybeProxy = (value: JsValue): boolean =>
+  value instanceof JsObject &&
+  (value.givenType !== undefined || isFromCaller(value)) &&
+  !value.isInstance;
+
+/** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */
+export const isMaybeBuiltin = (value: JsValue): value is JsObject =>
+  isFromCaller(value) && !value.isPlain;
+
+/** Whether an object may have more properties than the prover knows. */
+export const isIncomplete = (value: JsObject) =>
+  value.isCopy || value.term !== undefined || isFromCaller(value);
+
+/** A name for what a field holds, which no other field of the object has. */
+export const getFieldPath = (place: string, key: MemberKey) =>
+  typeof key === "string" && /[.[#]/.test(key)
+    ? `${place}.${JSON.stringify(key)}`
+    : `${place}.${key instanceof PrivateName ? key.text : String(key)}`;
+
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (
-  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed" | "bytes">,
+  object: Pick<JsObject, "properties" | "entries" | "prototype"> &
+    Partial<Pick<JsObject, "proxy" | "typed" | "bytes">>,
 ): Stored[] => [
   ...[...object.properties.values()].flatMap((property) =>
     property.kind === "data" ? [property.value] : [property.get, property.set],
@@ -234,7 +386,7 @@ export const getIntegerTerm = (value: JsValue): Value | undefined =>
       ? getNumber(BigInt(value))
       : undefined;
 
-const UNKNOWN = "\0";
+export const UNKNOWN = "\0";
 
 /** A value that the host picks, which a program can carry but not test. */
 export const createUnknown = (id: number | string, type: SymbolicType) =>
@@ -242,8 +394,31 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
     ? new Quotient(simple(`${UNKNOWN}${id}`), 1n)
     : new Symbolic(type, simple(`${UNKNOWN}${id}`));
 
+export const createSkippedValue = (name: string, id: number) =>
+  new Symbolic("opaque", simple(`?${name}${UNKNOWN}${id}`));
+
+export const getOpaqueName = (value: Symbolic) => value.value.text.slice(1).split(UNKNOWN)[0];
+
 export const isOpaque = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.type === "opaque";
+
+export const getIdentity = (value: Symbolic) =>
+  value.type === "opaque" ? value.key : value.value.text;
+
+/** Whether two values of unknown type are equal by ===, unless they are NaN. */
+export const hasSameKey = (left: JsValue, right: JsValue) =>
+  isOpaque(left) && isOpaque(right) && left.key === right.key;
+
+const getStoredText = (key: string) => `?the key ${key.slice(1)}`;
+
+export const isStoredKey = (value: Symbolic) => value.value.text === getStoredText(value.key);
+
+export const createStoredKey = (value: JsValue): JsValue =>
+  isOpaque(value) ? new Symbolic("opaque", simple(getStoredText(value.key)), value.key) : value;
+
+/** Whether a value may be an object. */
+export const isMaybeObject = (value: Stored) =>
+  value instanceof JsObject || value instanceof Choice || isOpaque(value);
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>
@@ -274,6 +449,7 @@ export const isSameProperty = (left: Property, right: Property | undefined) =>
   (left.kind === "data"
     ? right.kind === "data" &&
       left.isWritable === right.isWritable &&
+      left.optionalPath === right.optionalPath &&
       isSame(left.value, right.value)
     : right.kind === "accessor" && left.get === right.get && left.set === right.set);
 
@@ -290,15 +466,18 @@ const isIndex = (key: Key) =>
 
 /** The keys of an object's own properties, in the order JavaScript lists them. */
 export const getOrderedKeys = (object: Pick<JsObject, "properties" | "typed">): Key[] => {
-  const keys = [...object.properties.keys()].filter(
-    (key): key is Key => !(key instanceof PrivateName),
-  );
-  return [
-    ...Array.from(object.typed?.elements.keys() ?? [], String),
-    ...keys.filter(isIndex).sort((left, right) => Number(left) - Number(right)),
-    ...keys.filter((key) => typeof key === "string" && !isIndex(key)),
-    ...keys.filter((key) => typeof key === "symbol"),
-  ];
+  const indexes: string[] = [];
+  const names: string[] = [];
+  const symbols: symbol[] = [];
+  for (const key of object.properties.keys()) {
+    if (key instanceof PrivateName) continue;
+    if (typeof key === "symbol") symbols.push(key);
+    else if (isIndex(key)) indexes.push(key);
+    else names.push(key);
+  }
+  indexes.sort((left, right) => Number(left) - Number(right));
+  const elements: Key[] = Array.from(object.typed?.elements.keys() ?? [], String);
+  return elements.concat(indexes, names, symbols);
 };
 
 export const getElements = (array: JsObject): Stored[] => {

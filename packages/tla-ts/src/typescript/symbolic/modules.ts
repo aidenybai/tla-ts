@@ -71,7 +71,8 @@ const getSpecifier = (statement: ts.Statement) => {
   return specifier !== undefined && ts.isStringLiteral(specifier) ? specifier : undefined;
 };
 
-const createRequireLiteral = (path: string, specifier: string) => {
+/** Creates the specifier of a require that a file runs. */
+export const createRequireLiteral = (path: string, specifier: string) => {
   const statement = ts.createSourceFile(
     path,
     `require(${JSON.stringify(specifier)})`,
@@ -83,7 +84,21 @@ const createRequireLiteral = (path: string, specifier: string) => {
   return getPresent(literal !== undefined && ts.isStringLiteral(literal) ? literal : undefined);
 };
 
-/** Runs a program's module and every module that it imports, and gives the entry's exports. */
+export type FileParser = (path: string, text: string) => ts.SourceFile;
+
+/** Creates a parser that reads each file of the packages once, however often the program runs. */
+export const createFileParser = (): FileParser => {
+  const files = new Map<string, ts.SourceFile>();
+  return (path, text) => {
+    const known = files.get(path);
+    if (known !== undefined) return known;
+    const file = parseFile(path, text);
+    files.set(path, file);
+    return file;
+  };
+};
+
+/** Runs a program's module and every module that it imports, and gives the entry's exports and each module's scope. */
 export const runModules = (
   entry: ts.SourceFile,
   sourceFiles: readonly ts.SourceFile[],
@@ -91,6 +106,7 @@ export const runModules = (
   heap: Heap,
   realm: Realm,
   interpreter: ReturnType<typeof createInterpreter>,
+  parse: FileParser,
 ) => {
   const resolveModule = createModuleResolver(entry.fileName, system);
   const modules = new Map<string, Module>();
@@ -127,7 +143,7 @@ export const runModules = (
     if (known !== undefined) return known;
     const text = readFile(path, literal);
     return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
-      ? load(path, sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text))
+      ? load(path, sourceFiles.find((file) => file.fileName === path) ?? parse(path, text))
       : addCommonJs(path);
   };
 
@@ -236,7 +252,7 @@ export const runModules = (
       const initial = heap.get(module.object, "exports");
       const require = createRequire(module.path);
       if (initial instanceof JsObject) {
-        interpreter.executeCommonJs(parseFile(module.path, text), initial, [
+        interpreter.executeCommonJs(parse(module.path, text), initial, [
           ["exports", initial],
           ["require", require],
           ["module", module.object],
@@ -489,5 +505,12 @@ export const runModules = (
             held[1],
           ]);
     });
-  return new Map(listExports(main, [main]));
+  return {
+    exports: new Map(listExports(main, [main])),
+    scopes: new Map(
+      [...modules.values()].flatMap((module): [ts.SourceFile, Scope][] =>
+        module.kind === "module" ? [[module.file, module.scope]] : [],
+      ),
+    ),
+  };
 };
