@@ -2403,10 +2403,16 @@ const isTupleAgainstConvertedLambda = (left: FunctionValue, right: Value) =>
 
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
-export const getLazySets = (values: readonly Value[]): LazySet[] | undefined => {
+interface FoundSets {
+  sets: LazySet[];
+  isComplete: boolean;
+}
+
+export const getLazySets = (values: readonly Value[]): FoundSets => {
   const pending = [...values];
   const visited = new Set<ObjectValue>();
   const sets: LazySet[] = [];
+  let isComplete = true;
   for (let value = pending.pop(); value !== undefined; value = pending.pop()) {
     if (typeof value !== "object" || visited.has(value)) continue;
     visited.add(value);
@@ -2440,26 +2446,48 @@ export const getLazySets = (values: readonly Value[]): LazySet[] | undefined => 
       case "ProductSet":
         pending.push(...value.factors);
         break;
+      case "MixedSet":
+        for (const element of value.elements) pending.push(element);
+        isComplete = false;
+        break;
+      case "FilteredSet":
+        pending.push(value.base);
+        isComplete = false;
+        break;
       default:
-        return undefined;
+        isComplete = false;
+        continue;
     }
     sets.push(value);
   }
-  return sets;
+  return { sets, isComplete };
 };
 
-export const forgetConversions = (sets: readonly LazySet[]) => {
+const hasCost = (set: LazySet): set is LazySet & CostedSet => "cost" in set;
+
+export const saveConversions = (sets: readonly LazySet[]) => {
   const conversions = sets.map((set) => ({
     enumerated: set.enumerated,
     isCached: set.isCached,
+    isCharged: hasCost(set) && set.cost?.isConverted === true,
   }));
+  return () => {
+    for (const [index, conversion] of conversions.entries()) {
+      const set = sets[index];
+      set.enumerated = conversion.enumerated;
+      set.isCached = conversion.isCached;
+      if (hasCost(set) && set.cost) set.cost.isConverted = conversion.isCharged;
+    }
+  };
+};
+
+export const forgetConversions = (sets: readonly LazySet[]) => {
+  const restoreConversions = saveConversions(sets);
   for (const set of sets) {
     set.enumerated = undefined;
     set.isCached = undefined;
   }
-  return () => {
-    for (const [index, conversion] of conversions.entries()) Object.assign(sets[index], conversion);
-  };
+  return restoreConversions;
 };
 
 let hasStreamedSet = false;
