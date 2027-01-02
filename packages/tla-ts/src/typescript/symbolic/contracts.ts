@@ -216,8 +216,10 @@ export const createContracts = (options: ContractsOptions) => {
   };
 
   const createPath = (name: string): string => {
-    const path = `${name.replace(/\W+/g, "_")}_${++callCount}`;
-    return heap.argumentNames.has(path) ? createPath(name) : path;
+    const label = name.replace(/\W+/g, "_");
+    let path = `${label}_${++callCount}`;
+    while (heap.argumentNames.has(path)) path = `${label}_${++callCount}`;
+    return path;
   };
 
   const havoc = (cell: Cell, name: string, call: ReplacedCall) => {
@@ -1121,7 +1123,7 @@ export const createContracts = (options: ContractsOptions) => {
             : heap.createOpaque(path);
 
     const forget = (bindings: readonly Binding[]) => {
-      const place = createPath("loop");
+      const loopPath = createPath("loop");
       const objects = new Map<string, JsObject>();
       const loaded = heap.getDifference(firstMark, mark());
       for (const object of listReachable([
@@ -1137,7 +1139,7 @@ export const createContracts = (options: ContractsOptions) => {
       const namedBindings = new Map(bindings.map((binding) => [getName(binding), binding]));
       for (const [cell, kind] of known) {
         const [owner, key] = cell.split(/ (.*)/s);
-        const path = nameCell(getFieldPath(place, key));
+        const path = nameCell(getFieldPath(loopPath, key));
         const binding = namedBindings.get(owner) ?? loadedBindings.get(owner);
         const object = objects.get(owner) ?? loadedObjects.get(owner);
         if (binding !== undefined) heap.setBinding(binding, openKind(kind, path));

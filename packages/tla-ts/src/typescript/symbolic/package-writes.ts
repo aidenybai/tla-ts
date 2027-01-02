@@ -541,15 +541,16 @@ export const createPackageSearch = (
   };
 
   const findRequired = (path: string) => {
-    const files = [path, ...REQUIRED_EXTENSIONS.map((extension) => path + extension)];
+    const candidates = [path, ...REQUIRED_EXTENSIONS.map((extension) => path + extension)];
     const isPackage = system.fileExists(`${path}/package.json`);
     const inFolder = REQUIRED_EXTENSIONS.map((extension) => `${path}/index${extension}`);
-    return [...files, ...(isPackage ? [] : inFolder)].find((file) => system.fileExists(file));
+    return [...candidates, ...(isPackage ? [] : inFolder)].find((file) => system.fileExists(file));
   };
 
-  const findLoaded = (from: string, text: string, isRequire: boolean) => {
+  const findLoaded = (from: string, text: string, options: { isRequire: boolean }) => {
     if (isNodeModule(text)) return undefined;
-    if (!text.startsWith(".") && !text.startsWith("/")) return findNamed(from, text, isRequire);
+    if (!text.startsWith(".") && !text.startsWith("/"))
+      return findNamed(from, text, options.isRequire);
     const named = joinPath(getParentDirectory(from), text);
     if (SCRIPT.test(text) && (files.has(named) || system.fileExists(named))) return named;
     const isInPackage = SCRIPT_WITHOUT_TYPES.test(from) && from.includes("/node_modules/");
@@ -558,7 +559,7 @@ export const createPackageSearch = (
       if (found !== undefined) return SCRIPT.test(found) ? found : undefined;
       if (!system.directoryExists(named)) return undefined;
     }
-    return findPath(createRequireLiteral(from, text), { isRequire });
+    return findPath(createRequireLiteral(from, text), options);
   };
 
   const listLoaded = (path: string, text: string) => {
@@ -566,10 +567,11 @@ export const createPackageSearch = (
     const loaded = new Set<string | undefined>();
     for (const match of text.matchAll(SPECIFIER)) {
       named.add(match[2]);
-      loaded.add(findLoaded(path, match[2], match[0].startsWith("require")));
+      const isRequire = match[0].startsWith("require");
+      loaded.add(findLoaded(path, match[2], { isRequire }));
     }
     for (const match of text.matchAll(RELATIVE_PATH)) {
-      if (!named.has(match[2])) loaded.add(findLoaded(path, match[2], true));
+      if (!named.has(match[2])) loaded.add(findLoaded(path, match[2], { isRequire: true }));
     }
     return [...loaded].filter((found) => found !== undefined);
   };

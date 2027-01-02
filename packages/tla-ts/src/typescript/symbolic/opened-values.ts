@@ -287,8 +287,8 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const base = list.base;
     const length = type.getProperty("length");
     const lengths = length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
-    const isIndexed = [...(base?.elements.keys() ?? [])].every((index) => /^\d+$/.test(index));
-    if (base === undefined || lengths === undefined || !isIndexed) return false;
+    const hasOnlyIndexes = [...(base?.elements.keys() ?? [])].every((index) => /^\d+$/.test(index));
+    if (base === undefined || lengths === undefined || !hasOnlyIndexes) return false;
     const start = new Symbolic("number", base.length);
     const count = [...lengths].find((literal) => heap.test(heap.equals(start, literal)));
     if (typeof count !== "number") throw new Impossible();

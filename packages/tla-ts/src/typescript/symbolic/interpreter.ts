@@ -2686,8 +2686,8 @@ export const createInterpreter = (
     held: readonly JsValue[] = [],
   ) => {
     const isStrict = heap.partMode !== "refuse";
-    const isUnknown = cause instanceof TlaUnknownValueError;
-    if (heap.isInheritedUsed() || (isStrict && !isUnknown)) throw cause;
+    const isValueUnknown = cause instanceof TlaUnknownValueError;
+    if (heap.isInheritedUsed() || (isStrict && !isValueUnknown)) throw cause;
     const reached = listReached({
       heap,
       code: { node: part, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
@@ -2696,7 +2696,7 @@ export const createInterpreter = (
       isStrict,
       getClass: getRunningClass,
     });
-    const reach = isUnknown ? reached.reach : undefined;
+    const reach = isValueUnknown ? reached.reach : undefined;
     if (isStrict) {
       if (reach === undefined || reach.isCallerReached || reach.isReplacingBuiltins) {
         throw cause;
