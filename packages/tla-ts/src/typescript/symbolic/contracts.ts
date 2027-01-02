@@ -338,8 +338,8 @@ export const createContracts = (options: ContractsOptions) => {
     const wasAssuming = isAssuming;
     isAssuming = true;
     try {
-      const isMet = isTrue(evaluate(specification, call));
-      if (!heap.results.end(replaced, isReturning, isMet)) throw new Vacuous(true);
+      const isHeld = isTrue(evaluate(specification, call));
+      if (!heap.results.end(replaced, isReturning, isHeld)) throw new Vacuous(true);
     } catch (error) {
       if (!(error instanceof Unmet)) throw error;
       isBroken = true;
@@ -1251,7 +1251,10 @@ export const createContracts = (options: ContractsOptions) => {
       heap.results.noteGiven(activation.subject, [
         args[0],
         ...difference.bindings.map((change) => change.after),
-        ...difference.objects.flatMap((change) => listParts(change.after)),
+        ...difference.objects.flatMap((change) => [
+          ...listParts(change.after),
+          ...(change.after.base?.added ?? []),
+        ]),
       ]);
       return undefined;
     }

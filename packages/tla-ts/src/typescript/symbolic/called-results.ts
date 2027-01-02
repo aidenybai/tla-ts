@@ -1,7 +1,7 @@
 import type ts from "@typescript/typescript6";
 import {
   Choice,
-  isFromCaller,
+  isIncomplete,
   isOpaque,
   JsObject,
   listParts,
@@ -199,13 +199,7 @@ export const createCalledResults = (
       addSubject(known, call);
       return [];
     }
-    if (
-      isFromCaller(value) ||
-      value.proxy !== undefined ||
-      value.isCopy ||
-      value.term !== undefined ||
-      value.base !== undefined
-    ) {
+    if (isIncomplete(value) || value.proxy !== undefined || value.base !== undefined) {
       known.isAny = true;
       return [];
     }

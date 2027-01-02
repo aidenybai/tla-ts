@@ -379,8 +379,7 @@ TLA.contract(run, ({ exit }) => exit.ok && ${value});`;
     ["an object of the module", "(): void => { kept = NONE; }", false],
   ])("follows %s that the call stores", (_title, code, isRight) => {
     const program =
-      KEYS +
-      "let kept: Key = { id: 0 };\n" +
+      `${KEYS}let kept: Key = { id: 0 };\n` +
       createCallee(code, "exit.ok && TLA.modifies(() => [kept])") +
       createRun(
         "const before = NONE.id; pick(); kept.id = 6; return NONE.id === before ? 1 : 0;",

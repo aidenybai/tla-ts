@@ -348,7 +348,8 @@ export const isIncomplete = (value: JsObject) =>
 
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (
-  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed" | "bytes">,
+  object: Pick<JsObject, "properties" | "entries" | "prototype"> &
+    Partial<Pick<JsObject, "proxy" | "typed" | "bytes">>,
 ): Stored[] => [
   ...[...object.properties.values()].flatMap((property) =>
     property.kind === "data" ? [property.value] : [property.get, property.set],

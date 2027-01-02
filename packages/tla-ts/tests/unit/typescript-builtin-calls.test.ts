@@ -157,6 +157,10 @@ const showInNode = runInNode(SHOW);
 
 const callInNode = (code: string) => String(Function("show", createCall("show", code))(showInNode));
 
+const refuseRestart = () => {
+  throw new Error("a built-in asked for another run");
+};
+
 const createRealm = () => {
   const heap = createHeap(
     ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest, false),
@@ -164,6 +168,9 @@ const createRealm = () => {
     (_fact, name) => new Symbolic("boolean", simple(name)),
     () => undefined,
     () => undefined,
+    { count: () => 0, getPath: () => "", listSince: () => [] },
+    refuseRestart,
+    refuseRestart,
   );
   const realm = createGlobals(heap, undefined, (texts) => interpreter.compileFunction(texts));
   const interpreter = createInterpreter(heap, realm, ts.createProgram([], {}).getTypeChecker());
