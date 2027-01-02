@@ -3897,6 +3897,105 @@ console.log(JSON.stringify(holds));`,
       });
     });
 
+    it.each([
+      ["has no include", "src", {}],
+      ["lists its files", "src", { files: ["src/runs.ts"] }],
+      ["includes only a folder of it", "app", { include: ["app/src/**/*.ts"] }],
+    ])(
+      "reads the types that a service imports through its project's paths, where the project %s",
+      (_value, service, roots) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              module: "preserve",
+              moduleResolution: "bundler",
+              strict: true,
+              paths: { "@/*": ["./*"] },
+            },
+            ...roots,
+          }),
+        );
+        writeFileSync(join(directory, "ids.ts"), 'export type Id = "a";\n');
+        const runs = `import type { Id } from "@/ids";\n${readFileSync(join(directory, "src/runs.ts"), "utf8").replace("../store.ts", "@/store").replaceAll('id: "a"', "id: Id")}`;
+        writeFileSync(join(directory, "src/runs.ts"), runs);
+        mkdirSync(join(directory, "app/src"), { recursive: true });
+        writeFileSync(join(directory, "app/env.ts"), "export const limit = 3;\n");
+        writeFileSync(join(directory, "app/src/runs.ts"), runs);
+        const result = runCli(directory, [service]);
+        expect(result.status).toBe(12);
+        expect(getTraceOutput(result.stdout)).toContain(
+          service === "app" ? trace.replaceAll("runs", "src_runs") : trace,
+        );
+      },
+    );
+
+    it("loads the stand-in that a condition of Node and the service's project names", () => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "package.json"),
+        '{ "type": "module", "imports": { "#store": { "model": "./store.ts", "default": "./database.ts" } } }',
+      );
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "strict": true, "customConditions": ["model"] } }',
+      );
+      writeFileSync(
+        join(directory, "database.ts"),
+        "export const select = async (id: string) => id;\nexport const update = async (_id: string, _status: string) => {};\n",
+      );
+      const runs = join(directory, "src/runs.ts");
+      writeFileSync(runs, readFileSync(runs, "utf8").replace("../store.ts", "#store"));
+      const result = spawnSync(process.execPath, ["--conditions=model", DIST_CLI, "src"], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout)).toContain(trace);
+    });
+
+    it.each([
+      ['typeof globalThis extends { document: unknown } ? "complete" : "loading"', 12],
+      ['DocumentReadyState extends string ? "loading" : "complete"', 0],
+      ['ReturnType<typeof read> extends string ? "loading" : "complete"', 0],
+    ])("reads the browser's types that a service's project includes: %s", (state, status) => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "strict": true } }',
+      );
+      writeFileSync(
+        join(directory, "src/runs.ts"),
+        `let isOpen = false;\nconst keep = (state: string) => { isOpen = state === "complete"; };\nconst read = () => document.readyState;\nexport const open = async (state: ${state}) => keep(state);\nexport const isClosed = () => !isOpen;\n`,
+      );
+      const result = runCli(directory, ["src"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).not.toContain("calls no runs.open");
+    });
+
+    it.each([{ lib: ["ES5"] }, { noLib: true }])(
+      "shows a Map that a service's project declares no type for: %j",
+      (options) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              module: "nodenext",
+              strict: true,
+              allowImportingTsExtensions: true,
+              noEmit: true,
+              ...options,
+            },
+          }),
+        );
+        const result = runCli(directory, ["src"]);
+        expect(result.status).toBe(12);
+        expect(getTraceOutput(result.stdout)).toContain(trace);
+      },
+    );
+
     it.each([["-simulate"], ["-dfid", "3"]])(
       "stops where %j would check part of the state graph",
       (...flags) => {

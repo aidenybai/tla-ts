@@ -338,4 +338,45 @@ Keep the state behind the requests finite. TLA-ts starts new calls for as long a
 
 TLA-ts runs at most 2 calls of each function at once. Pass `-calls 3` to try 3. It also fails the run if no one-at-a-time order of the calls gives the results they returned, even without an invariant. A service can't be checked with `-simulate` or `-dfid`.
 
+### Swap the real client for the stand-in
+
+`src/shop.ts` above imports the stand-in by its path. To keep the real client in the code you ship, import it by a name that `package.json` maps to two files:
+
+```json
+{
+  "type": "module",
+  "imports": {
+    "#store": { "model": "./store.ts", "default": "./database.ts" }
+  }
+}
+```
+
+Import `readStock` and `sell` from `"#store"` in `src/shop.ts`. Move `neverOversold` to `src/rules.ts`, so that `shop.ts` no longer imports `store.ts`:
+
+```ts
+import { countSold } from "../store.ts";
+
+export const neverOversold = () => countSold() <= 1;
+```
+
+Node loads `database.ts` unless you pass the condition `model`.
+
+TLA-ts reads types with TypeScript and finds files with Node, so set the condition for both. Add it to `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": { "module": "nodenext", "strict": true, "customConditions": ["model"] }
+}
+```
+
+Then pass it to Node:
+
+```shell
+NODE_OPTIONS=--conditions=model npx tla src
+```
+
+If only one of them has the condition, the run stops with `tla-ts can't read the types of a module that Node loads from another file than TypeScript reads`.
+
+`tsc` also reads the stand-in's types with this `tsconfig.json`. Give both files the same signatures.
+
 For a longer walk through a bug of this kind, read [Finding a race](/docs/finding-a-race).
