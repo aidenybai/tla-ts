@@ -32,6 +32,7 @@ import {
   holdsInvariants,
   isInModel,
   isSame,
+  LEAVE,
   MASK_BITS,
   MAXIMUM_INTEGER,
   MAXIMUM_MOVES_PER_ELEMENT,
@@ -360,6 +361,7 @@ export interface TypedResult {
   deadlock: TypedPath | undefined;
   violation: TypedViolation | undefined;
   lasso: TypedLasso | undefined;
+  failure: TypedFailure | undefined;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
 }
@@ -375,6 +377,10 @@ interface TypedViolation extends TypedPath {
 
 interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
+}
+
+export interface TypedFailure extends TypedPath {
+  isStored: (state: Value[]) => boolean;
 }
 
 const UNKNOWN = { reason: "unknown" };
@@ -6597,15 +6603,15 @@ const compileExcept = (
               }
               const shiftExpr =
                 bitShift === 0 ? "t" : bitShift > 0 ? `(t << ${bitShift})` : `(t * ${pack.bits})`;
-              return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ((${baseCode} & ~(${pack.mask} << ${shiftExpr})) | (${valNum} << ${shiftExpr})) : H.deopt())`;
+              return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ((${baseCode} & ~(${pack.mask} << ${shiftExpr})) | (${valNum} << ${shiftExpr})) : H.leave())`;
             }
             return `H.packSet(${baseCode}, ${idxCode}, ${valCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
           }
           if (pack.isBool) {
-            return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
+            return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
           }
           const shift = getName(program, "k");
-          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${source} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); return (${source} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); })()`;
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${source} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); return (${source} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); })()`;
         }
         if (!located.isSparse) {
           if (
@@ -6615,10 +6621,10 @@ const compileExcept = (
           ) {
             return `H.setAt(${base.emit()}, ${located.index}, ${update.value.emit()})`;
           }
-          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.deopt(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.leave(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
         }
         const values = getName(program, "y");
-        return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.deopt(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
+        return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.leave(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
       }
       const rootPack = getFnPack(base.type, program.plains);
       if (rootPack !== undefined) {
@@ -6629,10 +6635,10 @@ const compileExcept = (
           const index = getName(program, "i");
           const nextValue = getName(program, "e");
           if (rootPack.isBool) {
-            return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${update.old} = ((${result} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${result} = ${nextValue} ? ${result} | (1 << ${index}) : ${result} & ~(1 << ${index}); }`;
+            return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.leave(); const ${update.old} = ((${result} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${result} = ${nextValue} ? ${result} | (1 << ${index}) : ${result} & ~(1 << ${index}); }`;
           }
           const shift = getName(program, "k");
-          return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${shift} = ${index} * ${rootPack.bits}; const ${update.old} = (${result} >>> ${shift}) & ${rootPack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${rootPack.mask}) H.fnWide(); ${result} = (${result} & ~(${rootPack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+          return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.leave(); const ${shift} = ${index} * ${rootPack.bits}; const ${update.old} = (${result} >>> ${shift}) & ${rootPack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${rootPack.mask}) H.fnWide(); ${result} = (${result} & ~(${rootPack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
         });
         return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
       }
@@ -6654,7 +6660,7 @@ const compileExcept = (
                 : "";
               const index = getName(program, "i");
               return {
-                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
+                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.leave(); `,
                 target: `${values}[${index}]`,
               };
             },
@@ -6668,10 +6674,10 @@ const compileExcept = (
           const index = getName(program, "i");
           const nextValue = getName(program, "e");
           if (pack.isBool) {
-            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
+            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
           }
           const shift = getName(program, "k");
-          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
         }
         const copy =
           prefix.target === undefined
@@ -6683,7 +6689,7 @@ const compileExcept = (
           : "";
         const index = getName(program, "i");
         const target = `${values}[${index}]`;
-        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
+        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.leave(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
       });
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
@@ -6710,7 +6716,7 @@ const compileExcept = (
         `${left}[${position}]`,
         `${position} === ${index} ? ${value} : ${right}[${position}]`,
       );
-      return `(() => { const ${left} = (${other}); const ${right} = (${base.emit()}); const ${index} = ${update.steps[0](right).index}; if (${index} < 0 || ${index} >= ${right}.length) H.deopt(); const ${update.old} = ${right}[${index}]; const ${value} = ${update.value.emit()}; if (${left}.length !== ${right}.length) return false; for (let ${position} = 0; ${position} < ${right}.length; ${position}++) { if (!(${same})) return false; } return true; })()`;
+      return `(() => { const ${left} = (${other}); const ${right} = (${base.emit()}); const ${index} = ${update.steps[0](right).index}; if (${index} < 0 || ${index} >= ${right}.length) H.leave(); const ${update.old} = ${right}[${index}]; const ${value} = ${update.value.emit()}; if (${left}.length !== ${right}.length) return false; for (let ${position} = 0; ${position} < ${right}.length; ${position}++) { if (!(${same})) return false; } return true; })()`;
     },
   };
 };
@@ -11417,11 +11423,11 @@ const getUnsortedSets = (value: Value): SetValue[] =>
 
 const runPasses = <Result>(
   environment: Environment,
-  pass: (plains: Plains) => Result,
+  pass: (plains: Plains, unsortedSets: SetValue[]) => Result,
 ): Result | undefined => {
   const runtime = environment.runtime;
   const warn = runtime.warn;
-  runtime.warn = HELPERS.deopt;
+  runtime.warn = HELPERS.leave;
   // TLC keeps the set a configuration gives a definition as written until something enumerates it.
   const unsortedSets = [
     ...environment.constants.values(),
@@ -11429,7 +11435,7 @@ const runPasses = <Result>(
   ].flatMap(getUnsortedSets);
   const runUnsorted = (plains: Plains) => {
     try {
-      return pass(plains);
+      return pass(plains, unsortedSets);
     } finally {
       for (const set of unsortedSets) setNormalized(set, false);
     }
@@ -11497,6 +11503,7 @@ const runPasses = <Result>(
       error === UNKNOWN ||
       error === SPARSE ||
       error === DEOPT ||
+      error === LEAVE ||
       error instanceof NewString ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
@@ -11522,8 +11529,8 @@ export const runTypedSearch = (
       ? createTypedWorkers(check.workers)
       : undefined;
   try {
-    const result = runPasses(environment, (plains) =>
-      search(environment, check, plains, workers, lazyFunctions),
+    const result = runPasses(environment, (plains, unsortedSets) =>
+      search(environment, check, plains, workers, lazyFunctions, unsortedSets),
     );
     if (result !== undefined) return result;
   } finally {
@@ -11580,10 +11587,71 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
+const REBUILT_BYTES_PER_SEARCHED_STATE = 2;
+const SEARCHED_STATES_PER_REPLAYED_BYTE = 16;
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
+
+// TLC may never evaluate a function's entry or a recursive operator's argument, which the compiled code does first.
+const mayEvaluateUnread = (program: Program, expressions: Expression[]) => {
+  const locals = new Map<string, Definition>();
+  const visited = new Map<Definition, boolean>();
+  const frame = { scope: new Map(), primed: [], variables: [], isNext: false };
+  const getNamed = (name: string) => {
+    const local = locals.get(name);
+    const global = local === undefined ? findGlobalName(name, program.environment) : undefined;
+    if (global?.kind !== "Definition") return local;
+    const definition = global.definition;
+    const isApplied = definition.kind === "Operator" && definition.params.length > 0;
+    return isApplied || !isConstantLevel(definition, program.environment) ? definition : undefined;
+  };
+  const visitDefinition = (definition: Definition, isReadLazily: boolean): boolean => {
+    if (visited.get(definition) === true || visited.get(definition) === isReadLazily) return false;
+    visited.set(definition, isReadLazily);
+    if (definition.kind === "Function") return isReadLazily || visit(definition.body, false);
+    const isStateFunction =
+      definition.params.length === 0 && !isAction(program, definition.body, frame.scope);
+    return visit(definition.body, isReadLazily || isStateFunction);
+  };
+  const visit = (expression: Expression, isReadLazily: boolean): boolean => {
+    switch (expression.kind) {
+      case "FunctionConstruction":
+        if (isReadLazily && foldConstant(program, expression, frame) === undefined) return true;
+        break;
+      case "FunctionApplication":
+        if (visit(expression.function, true)) return true;
+        break;
+      case "Let":
+        for (const definition of expression.definitions) locals.set(definition.name, definition);
+        break;
+      case "Identifier": {
+        const definition = getNamed(expression.name);
+        return definition !== undefined && visitDefinition(definition, isReadLazily);
+      }
+      case "Apply": {
+        const definition = getNamed(expression.operator);
+        if (definition?.kind !== "Operator") break;
+        const params = definition.params.map((param) => param.name);
+        const sureParams = definition.isRecursive
+          ? getLeadingParams(program, definition, new Map())
+          : params;
+        const isSure = (argument: Expression) =>
+          isNameOrLiteral(argument) &&
+          (argument.kind !== "Identifier" || getNamed(argument.name) === undefined);
+        return (
+          expression.args.some(
+            (argument, index) =>
+              visit(argument, true) || !(sureParams.includes(params[index]) || isSure(argument)),
+          ) || visitDefinition(definition, isReadLazily)
+        );
+      }
+    }
+    return getChildren(expression).some((child) => visit(child, isReadLazily));
+  };
+  return expressions.some((expression) => visit(expression, false));
+};
 
 const search = (
   environment: Environment,
@@ -11591,6 +11659,7 @@ const search = (
   plains: Plains,
   workers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
+  unsortedSets: SetValue[],
 ): TypedResult | TlaError => {
   if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
@@ -11700,7 +11769,7 @@ const search = (
     for (let initial = 0; initial < initialStarts.size; initial++) emit(readInitialState(cursor));
   };
   const keys = createArena();
-  const reader = { page: 0, data: keys.data, position: 0 };
+  const reader = { page: 0, data: keys.data, position: 0, firstIndex: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
   const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
@@ -11835,6 +11904,7 @@ const search = (
       reader.page++;
       reader.data = keys.pages[reader.page];
       reader.position = 0;
+      reader.firstIndex = fingerprints.size / 2;
     }
     if (
       !isFingerprintedOnRead &&
@@ -11873,9 +11943,8 @@ const search = (
       page[offset + 1] === stateFingerprinter.words[1]
     );
   };
-  const getPath = (indexes: number[], first?: Plain[]) => {
-    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
-    isFingerprintedOnRead = true;
+  const findPath = (indexes: number[], maximumFingerprints: number, first?: Plain[]) => {
+    let fingerprinted = 0;
     const depth = getDepth(indexes[0]);
     const findFirst = (
       states: (emit: (state: Plain[]) => void) => void,
@@ -11886,6 +11955,7 @@ const search = (
       const found: Plain[][] = [];
       states((state) => {
         if (found.length > 0 || !isInModel(compiled, state, parent)) return;
+        if (fingerprinted++ === maximumFingerprints) throw LEAVE;
         if (isStateAt(state, target)) found.push(state.slice());
       });
       return found[0];
@@ -11897,6 +11967,11 @@ const search = (
       path.push(findFirst((emit) => compiled.next(parent, emit), target, parent));
     }
     return path;
+  };
+  const getPath = (indexes: number[], first?: Plain[]) => {
+    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
+    isFingerprintedOnRead = true;
+    return findPath(indexes, Infinity, first);
   };
   const live =
     check.liveness &&
@@ -11958,7 +12033,7 @@ const search = (
     });
   } catch (error) {
     if (error === STOP) throw DEOPT;
-    throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
+    throw compiled.init && (error === DEOPT || error === LEAVE || isRetried(error)) ? INIT : error;
   }
   if (!isPathKept) {
     initialBytes.data = new Uint8Array(0);
@@ -12100,7 +12175,7 @@ const search = (
   });
   const getResult = (
     queued: number,
-    paths: Pick<TypedResult, "deadlock" | "violation" | "lasso">,
+    paths: Pick<TypedResult, "deadlock" | "violation" | "lasso" | "failure">,
   ): TypedResult => ({
     generatedStates: statistics.generated,
     distinctStates: statistics.distinct,
@@ -12146,6 +12221,86 @@ const search = (
       }
     },
   });
+  const getFailure = (index: number, error: unknown) => {
+    const isEvaluationFailure =
+      error === DEOPT || (error instanceof TlaError && !(error instanceof TlaStoreLimitError));
+    // TLC prints a lazy function and an unsorted set as written until the search enumerates them, which can happen off the failure's path.
+    const isFailureKept =
+      isPathKept &&
+      isEncoded &&
+      lazyFunctions.length === 0 &&
+      unsortedSets.length === 0 &&
+      check.liveness === undefined &&
+      check.workers === 1;
+    if (!isFailureKept || !isEvaluationFailure) throw error;
+    const storedBytes = keys.ends.reduce((sum, end) => sum + end, keys.size);
+    const stateBytes = storedBytes / statistics.distinct;
+    const rebuiltStates = level.depth + expansion.successors;
+    const rebuildCost = rebuiltStates * (1 + stateBytes / REBUILT_BYTES_PER_SEARCHED_STATE);
+    if (index < rebuildCost) throw error;
+    const expressions = [
+      check.next,
+      ...check.invariants,
+      ...check.constraints,
+      ...check.actionConstraints,
+      ...check.actionProperties.map((property) => property.action),
+    ];
+    if (mayEvaluateUnread(program, expressions)) throw error;
+    const indexes = getPathIndexes(index, expanding.index);
+    const released = indexes.filter((target) => target < reader.firstIndex);
+    const maximumReplayed = Math.ceil(index / (SEARCHED_STATES_PER_REPLAYED_BYTE * stateBytes));
+    const path = released.length === 0 ? [] : findPath(released, maximumReplayed);
+    const cursor = { data: reader.data, position: 0 };
+    for (let next = reader.firstIndex; path.length < indexes.length; next++) {
+      const state = compiled.decode(cursor);
+      if (next === indexes[path.length]) path.push(state.slice());
+    }
+    statistics.generated -= expansion.successors;
+    statistics.distinct -= expansion.newStates;
+    const unfinishedHashes = new Set<bigint>();
+    for (let page = keys.ends.length; unfinishedHashes.size < expansion.newStates; page--) {
+      const starts: number[] = [];
+      cursor.data = keys.pages[page];
+      cursor.position = page === reader.page ? reader.position : 0;
+      for (const end = keys.ends[page] ?? keys.size; cursor.position < end;) {
+        starts.push(cursor.position);
+        compiled.decode(cursor);
+      }
+      for (const start of starts.slice(unfinishedHashes.size - expansion.newStates)) {
+        cursor.position = start;
+        hashState(compiled, isEncoded, compiled.decode(cursor), keys, keyHash);
+        unfinishedHashes.add(getKeyHash());
+      }
+    }
+    const storable: Plain[] = [];
+    const hashStorable = (values: Value[]) => {
+      const atomCount = plains.values.length;
+      let count = 0;
+      try {
+        for (; count < values.length; count++) {
+          storable[count] = toPlain(values[count], program.variableTypes[count], plains);
+        }
+      } catch (error_) {
+        if (error_ instanceof Error) throw error_;
+      }
+      if (count === values.length && plains.values.length === atomCount) {
+        hashState(compiled, isEncoded, storable, keys, keyHash);
+        return true;
+      }
+      for (const atom of plains.values.splice(atomCount)) plains.ids.delete(atom);
+      return false;
+    };
+    return getResult(statistics.distinct - index - 1, {
+      deadlock: undefined,
+      violation: undefined,
+      lasso: undefined,
+      failure: {
+        ...getTypedPath(path),
+        isStored: (values) =>
+          hashStorable(values) && findState(false) !== -1 && !unfinishedHashes.has(getKeyHash()),
+      },
+    });
+  };
   const searchInWorkers = (first: number, active: TypedWorkers) => {
     if (isFingerprinted && !isFingerprintedOnRead) {
       addFingerprints(0, reader.position);
@@ -12405,6 +12560,7 @@ const search = (
     return getResult(queued, {
       deadlock: undefined,
       violation: undefined,
+      failure: undefined,
       lasso: {
         ...lasso,
         states: [...found.values()]
@@ -12436,6 +12592,7 @@ const search = (
         reader.page++;
         reader.data = keys.pages[reader.page];
         reader.position = 0;
+        reader.firstIndex = fingerprints.size / 2;
       }
       if (
         !isFingerprintedOnRead &&
@@ -12460,7 +12617,7 @@ const search = (
         if (fastNext !== undefined) fastNext(state);
         else nextState(state, stepEmit);
       } catch (error) {
-        if (error !== STOP) throw error;
+        if (error !== STOP) return getFailure(index, error);
       }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
@@ -12474,6 +12631,7 @@ const search = (
             isStateSeen: false,
           },
           lasso: undefined,
+          failure: undefined,
         });
       }
       if (expansion.successors === 0 && isDeadlockChecked) {
@@ -12481,6 +12639,7 @@ const search = (
           deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
           violation: undefined,
           lasso: undefined,
+          failure: undefined,
         });
       }
       statistics.generated += compiled.composed[0];
@@ -12516,7 +12675,7 @@ const search = (
       try {
         compiled.next(state, stepEmit);
       } catch (error) {
-        if (error !== STOP) throw error;
+        if (error !== STOP) return getFailure(index, error);
       }
       const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
       if (violations.length > 0) {
@@ -12537,6 +12696,7 @@ const search = (
             isStateSeen: isSuccessorSeen,
           },
           lasso: undefined,
+          failure: undefined,
         });
       }
       const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
@@ -12551,6 +12711,7 @@ const search = (
           deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
           violation: undefined,
           lasso: undefined,
+          failure: undefined,
         });
       }
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
@@ -12570,7 +12731,12 @@ const search = (
   }
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
   if (lasso === undefined) {
-    return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
+    return getResult(0, {
+      deadlock: undefined,
+      violation: undefined,
+      lasso: undefined,
+      failure: undefined,
+    });
   }
   return getLassoResult(lasso, 0);
 };
