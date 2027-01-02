@@ -929,7 +929,6 @@ interface CompactPrefixSnapshot {
   readonly readBufDeltaIndices: Int32Array;
   readonly hasNonTlcNumber: boolean;
   readonly shapesItems: Int32Array;
-  readonly shapesLength: number;
   readonly shapeTable: Int32Array;
   readonly shapeTableSize: number;
   readonly shapeHashes: Int32Array;
@@ -937,7 +936,6 @@ interface CompactPrefixSnapshot {
   readonly shapeEnds: Int32Array;
   readonly shapeNameIds: Int32Array;
   readonly shapeNames: readonly string[];
-  readonly shapeCount: number;
   readonly mergedIds: Int32Array;
   readonly hasMerged: boolean;
   readonly textMerged: ReadonlyMap<string, string> | undefined;
@@ -1473,7 +1471,6 @@ export const compactCode = (
       readCount: 0,
       growReadBuf,
       collectedList,
-      seenGlobalStrings,
       onTextWord: onFastWord,
       renameIds: undefined as Int32Array | undefined,
       lengthUpperBound: -1,
@@ -1781,7 +1778,6 @@ export const compactCode = (
         readBufDeltaIndices: Int32Array.from(rDeltaList),
         hasNonTlcNumber: store.hasNonTlcNumber,
         shapesItems: shapes.items.slice(0, shapes.length),
-        shapesLength: shapes.length,
         shapeTable: shapeTable.slice(),
         shapeTableSize,
         shapeHashes: shapeHashes.slice(0, shapeCount),
@@ -1789,7 +1785,6 @@ export const compactCode = (
         shapeEnds: shapeEnds.slice(0, shapeCount),
         shapeNameIds: shapeNameIds.slice(0, shapeCount),
         shapeNames: shapeNames.slice(0, shapeCount),
-        shapeCount,
         mergedIds: mergedIds.slice(),
         hasMerged,
         textMerged: textMerged === undefined ? undefined : new Map(textMerged),
@@ -2383,7 +2378,6 @@ export const compactCode = (
     readCount: 0,
     growReadBuf,
     collectedList,
-    seenGlobalStrings,
     onTextWord: onFastWord,
     renameIds,
     lengthUpperBound: -1,

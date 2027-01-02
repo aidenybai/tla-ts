@@ -4,7 +4,6 @@ import { getTerm, isFunction, type Terms } from "./proof-terms";
 import type { Model, PlaceValue } from "./proof-model";
 
 interface LiteralSequence {
-  term: string;
   elements: string[];
   set: string;
 }
@@ -68,7 +67,6 @@ export const getSuccessor = (reached: ReachedState, model: Model, terms: Terms):
         ? []
         : [
             {
-              term: args?.[index] ?? "",
               elements: elements.map((element) => getTerm(element, terms)),
               set: getElementSet(shape.element),
             },

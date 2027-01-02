@@ -1781,17 +1781,6 @@ const decodeCompiledProgramHeader = (
   };
 };
 
-export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
-  const hdr = parseProgramFixedHeader(buf);
-  if (hdr === undefined || buf.byteLength < hdr.totalFileBytes) return undefined;
-  return decodeCompiledProgramHeader(
-    buf,
-    hdr,
-    () => buf.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-    { useLazyBody: false },
-  );
-};
-
 const MAX_MEMORY_PROGRAMS = 8;
 const memoryPrograms = new Map<string, WeakRef<CompiledProgramImage>>();
 let lastMemoryProgramKey: string | undefined;
