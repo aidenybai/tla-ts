@@ -57,7 +57,11 @@ canvas.addEventListener("webglcontextlost", (event) => {
   isLost = true;
   extension.restoreContext();
   expectSame("the error for a loss that isn't restorable yet", gl.getError(), gl.INVALID_OPERATION);
-  setTimeout(() => extension.restoreContext());
+  setTimeout(() => {
+    extension.restoreContext();
+    extension.restoreContext();
+    expectSame("the error for asking twice", [gl.getError(), gl.isContextLost()], [gl.NO_ERROR, true]);
+  });
 });
 canvas.addEventListener("webglcontextrestored", () => {
   expectSame("the first event", isLost, true);
