@@ -10,6 +10,7 @@ import {
   type TimeZoneData,
   type TimeZoneTable,
 } from "../time-zones";
+import { getReferenceMonthDays } from "./reference-month-days";
 
 export interface TimeZoneTextInput {
   readonly cacheKey?: string;
@@ -287,12 +288,7 @@ export const getHostCalendars = (text: string, words: ReadonlySet<string>) => {
       else grouped.push([year]);
       return grouped;
     }, []);
-    const monthDays = CALENDAR_TABLES[name].monthDays.flatMap((row, code) =>
-      row.map((entry, day) => ({
-        days: entry[0],
-        isKept: entry[1] === (code >> 1) + 1 && entry[2] === code % 2 && entry[3] === day + 1,
-      })),
-    );
+    const monthDays = getReferenceMonthDays(years);
     return {
       units: getUnitsOf(name),
       runs: runs.map((run, position) => ({
