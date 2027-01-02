@@ -1059,12 +1059,16 @@ const getOperatorDefinition = (name: string, environment: Environment) => {
     : undefined;
 };
 
+interface DescriptionFlags {
+  isSearched: boolean;
+}
+
 export const getSpecDescription = (
   config: ModelConfig,
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
   configStrings: string[],
-  flags?: { isSearched: boolean },
+  flags?: DescriptionFlags,
 ) => {
   const isSearched = flags?.isSearched === true;
   const getNext = (expression: Expression) =>

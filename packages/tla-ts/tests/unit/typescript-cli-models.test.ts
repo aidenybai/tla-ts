@@ -1639,11 +1639,12 @@ ${Array.from(
           source: "export const check = (size: 0 | 1) => new Box(size).read().toFixed();\n",
         },
       ]),
-    )("searches every action where one is called $name, beside $check", ({ name, source }) => {
+    )("searches every action where one is called $name, beside $check", (testCase) => {
+      const name = testCase.name;
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "model.ts"),
-        `class Box {\n  size: number;\n  constructor(size: number) {\n    this.size = size;\n  }\n  read() {\n    return this.size;\n  }\n}\nlet count = 0;\n${source}export const ${name} = () => {\n  if (count < 2) count += 1;\n};\nexport const jump = () => {\n  if (count === 1) count = 7;\n};\nexport const isSmall = () => count !== 7;\n`,
+        `class Box {\n  size: number;\n  constructor(size: number) {\n    this.size = size;\n  }\n  read() {\n    return this.size;\n  }\n}\nlet count = 0;\n${testCase.source}export const ${name} = () => {\n  if (count < 2) count += 1;\n};\nexport const jump = () => {\n  if (count === 1) count = 7;\n};\nexport const isSmall = () => count !== 7;\n`,
       );
       const result = runCli(directory, ["model.ts"]);
       expect(result.stdout).toContain("Invariant isSmall is violated");

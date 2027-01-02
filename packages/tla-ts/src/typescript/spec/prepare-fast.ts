@@ -726,13 +726,15 @@ export const readPreparedHost = (
       oobTexts: [],
     };
   }
-  const oobTexts = textSlices.map(([_stringIndex, offset, length]) => () => {
-    streams.load(offset, offset + length);
-    return buffer.toString("utf8", offset, offset + length);
+  const oobTexts = textSlices.map((slice) => () => {
+    const start = slice[1];
+    const end = start + slice[2];
+    streams.load(start, end);
+    return buffer.toString("utf8", start, end);
   });
   const getLoader = (index: number) => {
     const start = layout[index][0];
-    return (from: number, to: number) => streams.load(start + from, start + to);
+    return (first: number, end: number) => streams.load(start + first, start + end);
   };
   const getRawBytes = (index: number): Uint8Array | undefined => {
     const [offset, length] = layout[index];

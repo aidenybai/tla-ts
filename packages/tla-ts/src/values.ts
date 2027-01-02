@@ -2301,9 +2301,7 @@ export const getRecordShape = (names: Value[]) => {
   shapeKeyFingerprints[shape] = fingerprints;
   shapeKeyFingerprintMuls[shape] = fingerprintMuls;
   node.shape = shape;
-  fieldSlots.forEach((slots) => {
-    slots[shape] = -1;
-  });
+  for (const slots of fieldSlots.values()) slots[shape] = -1;
   for (let slot = 0; slot < length; slot++) {
     const slots = fieldSlots.get(fields[slot]);
     if (slots !== undefined) slots[shape] = slot;
