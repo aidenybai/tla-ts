@@ -23,6 +23,7 @@ import {
   createDataProperty,
   getElements,
   createUnknown,
+  getOpenedPath,
   getOrderedKeys,
   isPrimitive,
   isSame,
@@ -431,8 +432,6 @@ const IMPLICIT_KEYS = new Set(["next", "return", "then", "throw", "toJSON", "toS
 
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
-const getOpenedPath = (object: JsObject) => object.opened ?? object.openedTuple;
-
 const isListIndex = (key: string) => /^\d+$/.test(key);
 
 export const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
@@ -494,6 +493,7 @@ export const createHeap = (
   const keysOfCallers = new Set<Key>();
   const argumentsOfKeys = new Map<Key, Set<JsObject>>();
   const lentHosts = new Map<JsObject, Set<Key>>();
+  const twins = new Set<JsObject>();
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
@@ -788,7 +788,13 @@ export const createHeap = (
     !isNumericKey(key) &&
     !IMPLICIT_KEYS.has(key);
 
+  const watchTwins = (opened: readonly JsObject[]) => {
+    if (interruption !== undefined || opened.some(heap.isWritten)) heap.askTwins();
+    for (const object of opened) twins.add(object);
+  };
+
   const touch = (object: JsObject, key?: MemberKey) => {
+    if (twins.has(object)) heap.askTwins();
     if (object.term !== undefined) {
       listRecord(object.term);
       throw new TlaTypeScriptError(
@@ -1191,6 +1197,7 @@ export const createHeap = (
   };
 
   const interrupt = (known: Loss, skipped?: Skipped, reach?: Reach) => {
+    if (twins.size > 0) heap.askTwins();
     const changes = createChanges();
     addChanges(changes, known.changes);
     if (interruption !== undefined) addChanges(changes, interruption.changes);
@@ -1813,7 +1820,7 @@ export const createHeap = (
         }
         if (isNumericKey(key)) return readBase(object.base, Number(key));
       }
-      if (object.opened !== undefined) heap.declareShared(object, key);
+      if (isFromCaller(object)) heap.declareShared(object, key);
       if (argumentsOfKeys.size > 0 && isHost(object) && !isInHelper(heap.node)) {
         for (const argument of argumentsOfKeys.get(key) ?? []) openAsHost(argument, object);
       }
@@ -2004,9 +2011,8 @@ export const createHeap = (
         if (own.kind === "data") {
           if (own.isUndeclared === true) return reachUndeclared(object, key);
           const known = resolve(own.value);
-          if (object.opened === undefined) return known;
-          heap.shareMember(object, key, known);
-          return requireApart(object, key, known);
+          if (isFromCaller(object)) heap.shareMember(object, key, known);
+          return object.opened === undefined ? known : requireApart(object, key, known);
         }
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
@@ -2043,7 +2049,7 @@ export const createHeap = (
   };
 
   const findOwn = (object: JsObject, key: Key) => {
-    if (object.opened !== undefined) heap.declareShared(object, key);
+    if (isFromCaller(object)) heap.declareShared(object, key);
     const isHidden = isUndeclared(object, key, object.properties.get(key));
     if (object.opened !== undefined) runCallerGetter(object, key);
     if (isHidden && heap.unread === undefined) {
@@ -2513,6 +2519,7 @@ export const createHeap = (
 
   const noteRestricted = (object: JsObject) => {
     if (object.opened !== undefined) heap.noteRestricted();
+    if (twins.has(object)) heap.askTwins();
   };
 
   const freeze = (value: JsValue) => {
@@ -2527,6 +2534,7 @@ export const createHeap = (
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
       heap.results.noteWritten(value);
+      if (twins.has(value)) heap.askTwins();
       freezeCount += 1;
       frozenSince.add(value);
       if (value.term === undefined) frozen.add(value);
@@ -2806,6 +2814,7 @@ export const createHeap = (
       }
       if (left !== right && left instanceof JsObject && right instanceof JsObject) {
         heap.results.noteCompared(left, right);
+        if (twins.has(left.origin ?? left) && twins.has(right.origin ?? right)) heap.askTwins();
         if (heap.results.areApart(left, right)) return false;
       }
       if (isApart(left, right) || isApart(right, left)) return false;
@@ -3396,6 +3405,9 @@ export const createHeap = (
     notePrivateLost: (): void => undefined,
     noteRestricted: (): void => undefined,
     isAnyPairAsked: false,
+    isAskingTwins: true,
+    askTwins: (): void => undefined,
+    watchTwins,
     isPairSkipped: false,
     isSkipping: false,
     listedHosts: new Set<object>(),
@@ -3635,6 +3647,7 @@ export const createHeap = (
       keysOfCallers.clear();
       argumentsOfKeys.clear();
       lentHosts.clear();
+      twins.clear();
       visits = [];
       handling = { start: 0, isEscaped: true, split: undefined };
       labels = new Map();

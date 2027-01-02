@@ -1761,6 +1761,153 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
     expect(isTrue(createPair("one"))).toBe(true);
   });
 
+  const PAIR = "[number, number]";
+
+  const createHelper = (helper: string, body: string) =>
+    `const help = ${helper};
+TLA.contract(help, ({ exit }) => exit.ok && TLA.modifies(() => []));
+export const put = ${body}`;
+
+  it.each([
+    [
+      "a write to one of two arguments",
+      `export const put = (left: ${PAIR}, right: ${PAIR}): any => { const before = right[0]; left[0] = before + 1; return right[0] === before; };`,
+      `export const put = (left: ${PAIR}, right: ${PAIR}): any => { const before = right[1]; left[0] = before + 1; return right[1] === before; };`,
+    ],
+    [
+      "a comparison of two arguments",
+      `export const put = (left: ${PAIR}, right: ${PAIR}): any => left !== right;`,
+      `export const put = (left: ${PAIR}, right: [number]): any => (left as unknown) !== right;`,
+    ],
+    [
+      "a set of one of two arguments",
+      `export const put = (left: ${PAIR}, right: ${PAIR}): any => new Set<unknown>([left]).has(right) === false;`,
+      `export const put = (left: ${PAIR}, right: ${PAIR}): any => new Set<unknown>([left, right]).size <= 2;`,
+    ],
+    [
+      "a tuple in an argument",
+      `export const put = (box: { item: ${PAIR} }, right: ${PAIR}): any => { const before = right[0]; box.item[0] = before + 1; return right[0] === before; };`,
+      `export const put = (box: { item: ${PAIR} }, right: ${PAIR}): any => { const before = right[0]; box.item = [before + 1, 0]; return right[0] === before; };`,
+    ],
+    [
+      "a write to an object with any key that may be a tuple",
+      `export const put = (pair: ${PAIR}, bag: { [key: string]: any }): any => { const before = pair[0]; bag[0] = before + 1; return pair[0] === before; };`,
+      `export const put = (pair: ${PAIR}, bag: { [key: string]: any }): any => { const before = pair[0]; bag[0] = before + 1; return pair[0] === before || pair[0] === before + 1; };`,
+    ],
+    [
+      "a write to a tuple that may be a list",
+      `export const put = (list: number[], pair: ${PAIR}): any => { const before = list[0]; pair[0] = 7; return list[0] === before; };`,
+      `export const put = (list: number[], pair: ${PAIR}): any => { list.push(1); pair[0] = 7; return pair[0] === 7; };`,
+    ],
+    [
+      "a write to a pair that may lack its second element and may be a list",
+      `export const put = (list: number[], pair: [number, number?]): any => { const size = list.length; pair[1] = 7; return list.length === size; };`,
+      `export const put = (list: number[], pair: [number, number?]): any => { const size = list.length; pair[1] = 7; return list.length === size || list.length === 2; };`,
+    ],
+    [
+      "the length of a list that may be a pair without its second element",
+      `export const put = (pair: [number, number?], list: number[]): any => { pair[0] = 7; return list === (pair as unknown) ? list.length === 2 : true; };`,
+      `export const put = (pair: [number, number?], list: number[]): any => { pair[0] = 7; return list === (pair as unknown) ? list.length <= 2 : true; };`,
+    ],
+    [
+      "a write to a pair in an object that may be the next argument",
+      `export const put = (box: { item: [number, number?] }, list: number[]): any => { const before = list[0]; box.item[0] = 7; return list[0] === before; };`,
+      `export const put = (box: { item: [number, number?] }, list: number[]): any => { const before = list[0]; box.item[0] = 7; return list[0] === before || list[0] === 7; };`,
+    ],
+    [
+      "a write to a pair in an object that may hold it as a list",
+      `export const put = (box: { item: number[] }, other: { item: [number, number?] }): any => { const before = box.item[0]; other.item[0] = 7; return box.item[0] === before; };`,
+      `export const put = (box: { item: number[] }, other: { item: [number, number?] }): any => { const before = box.item[0]; other.item[0] = 7; return box.item[0] === before || box.item[0] === 7; };`,
+    ],
+    [
+      "the length of two tuples that may be one",
+      `export const put = (left: [number, number?, number?], right: [number, number?]): any => { left[0] = 9; return right.length < 2; };`,
+      `export const put = (left: [number, number?, number?], right: [number, number?]): any => { left[0] = 9; return right.length <= 2; };`,
+    ],
+    [
+      "a tuple that a proved function returns",
+      createHelper(
+        `(item: ${PAIR}): ${PAIR} => item`,
+        `(size: number): any => { const own: ${PAIR} = [1, 2]; help(own)[0] = 5; return own[0] === 1; };`,
+      ),
+      createHelper(
+        `(item: ${PAIR}): ${PAIR} => item`,
+        `(size: number): any => { const own: ${PAIR} = [1, 2]; help(own)[0] = 5; return own[1] === 2; };`,
+      ),
+    ],
+    [
+      "a list in what a proved function returns",
+      createHelper(
+        "(item: number[]): { at: number[] } => ({ at: item })",
+        "(size: number): any => { const own = [1]; help(own).at.push(5); return own.length === 1; };",
+      ),
+      createHelper(
+        "(item: number[]): { at: number[] } => ({ at: item })",
+        "(size: number): any => { const own = [1]; help(own); return own.length === 1; };",
+      ),
+    ],
+  ])("follows %s", async (_name, wrong, right) => {
+    const createClaim = (body: string) => () =>
+      compileSource(`import { TLA } from "tla";
+${body}
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === true);
+`);
+    expect(await isSourceProved(createClaim(right))).toBe(true);
+    expect(await isSourceProved(createClaim(wrong))).toBe(false);
+  });
+
+  it.each(["5 in list", '"b" in list', '"map" in list === false'])(
+    "knows that a tuple lacks a key: %s",
+    async (found) => {
+      const createClaim = (isFound: boolean) => () =>
+        compileSource(`import { TLA } from "tla";
+export const put = (list: ${PAIR}): any => ${found};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${isFound});
+`);
+      expect(await isSourceProved(createClaim(false))).toBe(true);
+      expect(await isSourceProved(createClaim(true))).toBe(false);
+    },
+  );
+
+  it.each([
+    ["its length", "[number, number?]", "list.length === 2", "list.length <= 2"],
+    [
+      "whether its second element is there",
+      "[number, number?]",
+      "1 in list",
+      "1 in list === (list.length === 2)",
+    ],
+    ["a middle length", "[number, number?, number?]", "list.length !== 2", "list.length >= 1"],
+    [
+      "its elements",
+      "[number, number?]",
+      "[...list].length === 2",
+      "[...list].length === list.length",
+    ],
+  ])("reads %s from a tuple with optional elements", async (_name, type, wrong, right) => {
+    const createClaim = (claim: string) => () =>
+      compileSource(`import { TLA } from "tla";
+export const put = (list: ${type}): any => ${claim};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === true);
+`);
+    expect(await isSourceProved(createClaim(right))).toBe(true);
+    expect(await isSourceProved(createClaim(wrong))).toBe(false);
+  });
+
+  it("proves a chain of calls that return tuples", async () => {
+    const isSumProved = (sum: string) =>
+      isSourceProved(() =>
+        compileSource(`import { TLA } from "tla";
+const add = (left: ${PAIR}, right: ${PAIR}): ${PAIR} => [left[0] + right[0], left[1] + right[1]];
+TLA.contract(add, ({ args, exit }) => exit.ok && exit.value[0] === args[0][0] + args[1][0] && TLA.modifies(() => []));
+export const put = (size: number): any => add(add([1, 2], [0, 1]), add([1, 0], [1, 1]))[0];
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${sum});
+`),
+      );
+    expect(await isSumProved("3")).toBe(true);
+    expect(await isSumProved("4")).toBe(false);
+  });
+
   it.each(CALLBACK_PROGRAMS)(
     "knows what a callback may have set: $setup $work $result",
     async (program) => {
