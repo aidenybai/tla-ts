@@ -21083,5 +21083,15 @@
     "test": "webgl/idlharness.any.worker.html",
     "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextOverloads: member names are unique",
     "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "html/semantics/forms/the-input-element/radio-click-events.html",
+    "subtest": "checked radio input emits only click event on click ",
+    "reason": "The input activation behavior of a radio button fires input and change whenever the element is connected, also where it was checked before (https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio))."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/sandbox_002.htm",
+    "subtest": "Allow autoplay for HTML5 Video inside iframe with sandbox attribute if sandbox='allow-scripts'.",
+    "reason": "A frame whose sandbox lacks allow-same-origin has an opaque declared origin (https://w3c.github.io/webappsec-permissions-policy/#declared-origin), so the autoplay feature, which is for the same origin by default, is off in it and no video there is eligible for autoplay (https://html.spec.whatwg.org/multipage/media.html#eligible-for-autoplay)."
   }
 ]
