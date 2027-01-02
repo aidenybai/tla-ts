@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-Checking a TypeScript file that calls a constructor with thousands of argument lists takes less CPU before the first state.
+A check starts with less CPU time and memory when tla-ts builds thousands of argument lists from a file's own constructors or factories.
