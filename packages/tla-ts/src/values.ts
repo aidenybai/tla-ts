@@ -4319,7 +4319,8 @@ export const getRepeatedKey = (written: Value[]) => {
       keys[position] = keys[position - 1];
       position--;
     }
-    if (comparison === 0) return keys[index];
+    // Deviation from TLC: FcnRcdValue#sort names the key that it moved over the repeated one.
+    if (comparison === 0) return key;
     keys[position] = key;
   }
   return undefined;
