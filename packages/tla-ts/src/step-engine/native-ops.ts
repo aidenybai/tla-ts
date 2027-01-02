@@ -4359,7 +4359,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     readonly bodyId: number;
     readonly closure: number;
     readonly priv: Value;
-    readonly mode: Value;
     readonly modeKind: number;
     bareCtx: NCtx | undefined;
     frag: Fragment | undefined;
@@ -4440,7 +4439,6 @@ export const createNativePorts = (program: Program): NativePorts => {
       bodyId,
       closure,
       priv,
-      mode,
       modeKind: mode === "strict" ? 0 : mode === "lexical" ? 1 : 2,
       bareCtx: undefined,
       frag: undefined,
