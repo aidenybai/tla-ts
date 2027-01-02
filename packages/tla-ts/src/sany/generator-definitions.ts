@@ -594,7 +594,8 @@ export const generateInstance = (
   const instanceeModule = getModule(generation, instance.module);
   const instanceeContext = instanceeModule.context;
   const substs = processSubstitutions(generation, instance, instanceeContext, location);
-  const isLocal = instance.isLocal;
+  // SANY keeps a proof step's parts where LOCAL would be, so it reads every INSTANCE step as LOCAL.
+  const isLocal = instance.isLocal || !isTopLevel;
   const isInstanceeParameterFree = isParameterFree(instanceeModule);
   for (const symbol of getHashtableValues(instanceeContext.table)) {
     if (symbol.kind !== "OpDef" || symbol.defKind !== "UserDefined" || symbol.isLocal) continue;
@@ -616,7 +617,7 @@ export const generateInstance = (
     const isOriginParameterFree = symbol.module === undefined || isParameterFree(symbol.module);
     const node =
       isInstanceeParameterFree || isOriginParameterFree
-        ? isLocal
+        ? isLocal && (isTopLevel || isInstanceeParameterFree)
           ? copyFrom(symbol.module, symbol.body)
           : reuseSymbol(generation, symbol)
         : copyFrom(
@@ -645,14 +646,14 @@ export const generateInstance = (
     };
     const node = !isInstanceeParameterFree
       ? isParameterFree(symbol.module)
-        ? isLocal
+        ? instance.isLocal
           ? copyFrom(generation.currentModule, symbol.body)
           : symbol
         : copyFrom(
             generation.currentModule,
             createSubstIn(generation, "APSubstIn", substs, symbol.body, instanceeModule, location),
           )
-      : isLocal
+      : instance.isLocal
         ? copyFrom(symbol.module, symbol.body)
         : reuseSymbol(generation, symbol);
     if (isTopLevel) generation.currentModule.definitions.push(node);

@@ -345,6 +345,24 @@ THEOREM TRUE
     expect(xml).toMatch(/<AssumeNode>\s*<location>[\s\S]*?<\/location>\s*<body>/);
   });
 
+  it.each([
+    { instance: "INSTANCE FiniteSets", proof: "OBVIOUS", localCount: 36 },
+    { instance: "INSTANCE Naturals", proof: "BY DEF Nat", localCount: 2 },
+    {
+      instance: "INSTANCE CounterSteps WITH Limit <- 3, count <- x",
+      proof: "OBVIOUS",
+      localCount: 1,
+    },
+  ])("marks a proof's $instance as local, as SANY does", (testCase) => {
+    const source = `---- MODULE Proof ----
+VARIABLE x
+THEOREM x = x
+  <1>1. ${testCase.instance}
+  <1>2. QED ${testCase.proof}
+====`;
+    expect(exportSanyXml(generate(source)).match(/<local\/>/g)).toHaveLength(testCase.localCount);
+  });
+
   it("marks a []ASSUME/[]PROVE as boxed", () => {
     const getTheorem = (statement: string) => `---- MODULE Boxed ----
 VARIABLE x
