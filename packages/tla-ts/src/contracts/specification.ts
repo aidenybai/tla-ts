@@ -40,6 +40,7 @@ export interface Action {
 
 export interface Specification {
   definitions: string;
+  isComparingMixed: boolean;
   names: readonly string[];
   actions: readonly Action[];
 }
@@ -223,6 +224,7 @@ export const createSpecification = (
   }
   return {
     definitions: moduleWriter.getSections().join("\n\n"),
+    isComparingMixed: moduleWriter.isComparingMixed(),
     names: [...names, ...moduleWriter.getDefinedNames()],
     actions,
   };

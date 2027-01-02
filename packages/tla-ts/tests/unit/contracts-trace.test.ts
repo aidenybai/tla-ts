@@ -102,6 +102,23 @@ exit 15`);
     );
   });
 
+  it("tells a thrown number from a thrown error", () => {
+    const start = { isHeld: false };
+    const call = {
+      action: "withLock",
+      args: [null, 3],
+      calls: [{ args: [3], throws: 7 }],
+      state: start,
+    };
+    expect(runTrace("lock", [start, { ...call, throws: 7 }])).toContain("exit 0");
+    expect(runTrace("lock", [start, { ...call, throws: "LockHeldError" }])).toContain(
+      "Error: The contract of withLock doesn't allow the call from step 0 of the trace to step 1",
+    );
+    const held = { isHeld: true };
+    const refused = { ...call, calls: [], state: held };
+    expect(runTrace("lock", [held, { ...refused, throws: 7 }])).toContain("exit 15");
+  });
+
   it("names the invariant that a state breaks", () => {
     const directory = join(contracts, "broken");
     mkdirSync(directory);

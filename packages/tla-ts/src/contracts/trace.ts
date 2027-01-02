@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaInvariantError, TlaTraceError } from "../errors";
 import { check } from "../parallel";
 import { formatObserved, isPlainObject } from "../observed-values";
+import { MIXED_MODULE, MIXED_SOURCE } from "../mixed-equality";
 import { formatString } from "../printer";
 import { isTypeReference } from "../typescript/context";
 import { isSetType } from "../typescript/proof-domains";
@@ -310,7 +311,7 @@ export const validateContractTrace = async (
       )
       .join("");
   const source = `---- MODULE TlaTsContractTrace ----
-EXTENDS Integers, Sequences, FiniteSets, TLC
+EXTENDS Integers, Sequences, FiniteSets, TLC${specification.isComparingMixed ? `, ${MIXED_MODULE}` : ""}
 VARIABLES ${["contractStep", ...names].join(", ")}
 
 ${specification.definitions}
@@ -329,6 +330,7 @@ ContractNext ==
   const checkFormulas = async (config: string) => {
     const result = await check({
       source,
+      loadModule: (name) => (name === MIXED_MODULE ? MIXED_SOURCE : undefined),
       config: `INIT ContractInit\nNEXT ContractNext\nCHECK_DEADLOCK FALSE\n${config}`,
       workers: 1,
     });

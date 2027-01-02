@@ -42,7 +42,8 @@ import {
   type Value,
   wrap,
 } from "../typescript/proof-values";
-import { getKeySet } from "./domains";
+import { MIXED_EQUAL } from "../mixed-equality";
+import { getKeySet, isHoldingUnknown } from "./domains";
 import {
   type Definition,
   getOperatorName,
@@ -85,6 +86,7 @@ export interface Writer {
   define: (definition: Definition) => string;
   defineInstance: (instance: Instance) => string;
   useReals: () => void;
+  useMixedEquality: () => void;
 }
 
 export interface Scope {
@@ -203,11 +205,16 @@ const getParts = (term: Term) =>
     ? undefined
     : new Map(term.elements.map((element, index) => [String(index), element])));
 
-export const getEqual = (left: Term, right: Term): Term => {
+const getMixedEqual = (left: Term, right: Term): Term => {
+  const isEqual = getPlainEqual(left, right);
+  return isEqual.constant === undefined ? getApplication(MIXED_EQUAL, [left, right]) : isEqual;
+};
+
+export const getEqual = (left: Term, right: Term, compare = getPlainEqual): Term => {
   const leftParts = getParts(left);
   const rightParts = getParts(right);
   if (leftParts === undefined || rightParts === undefined || leftParts.size === 0) {
-    return getPlainEqual(left, right);
+    return compare(left, right);
   }
   const pairs = Array.from(leftParts).flatMap((entry): [Term, Term][] => {
     const other = rightParts.get(entry[0]);
@@ -217,7 +224,7 @@ export const getEqual = (left: Term, right: Term): Term => {
   const kept = pairs.filter((pair) => isPrimeOf(pair[0], pair[1]));
   const changed = pairs
     .filter((pair) => !kept.includes(pair))
-    .reduce<Term>((joined, pair) => getAnd(joined, getEqual(pair[0], pair[1])), TRUE);
+    .reduce<Term>((joined, pair) => getAnd(joined, getEqual(pair[0], pair[1], compare)), TRUE);
   return kept.length === 0 ? changed : getAnd(changed, getUnchanged(kept.map((pair) => pair[1])));
 };
 
@@ -696,10 +703,18 @@ export const createLowering = (program: SpecProgram) => {
     const prefix = PREFIX_OPERATORS.get(operator);
     if (prefix !== undefined) return getPrefix(operator, lower(args[0], scope), prefix);
     switch (operator) {
-      case "eq":
-        return isGhostUpdate(args[0], scope) || isGhostUpdate(args[1], scope)
-          ? TRUE
-          : getEqual(lowerEquated(args[0], args[1], scope), lowerEquated(args[1], args[0], scope));
+      case "eq": {
+        if (isGhostUpdate(args[0], scope) || isGhostUpdate(args[1], scope)) return TRUE;
+        const isMixed =
+          scope.erasedGhosts !== undefined &&
+          args.some((argument) => isHoldingUnknown(checker, getType(argument)));
+        if (isMixed) requireWriter(scope, node).useMixedEquality();
+        return getEqual(
+          lowerEquated(args[0], args[1], scope),
+          lowerEquated(args[1], args[0], scope),
+          isMixed ? getMixedEqual : getPlainEqual,
+        );
+      }
       case "Set":
         return atom(`{${args.map((argument) => lower(argument, scope).text).join(", ")}}`);
       case "Record": {
@@ -1278,6 +1293,13 @@ export const createLowering = (program: SpecProgram) => {
     }
     if (value.constant !== undefined) {
       return options.some((option) => option.constant === value.constant) ? TRUE : FALSE;
+    }
+    if (scope.erasedGhosts !== undefined) {
+      requireWriter(scope, node).useMixedEquality();
+      return options.reduce<Term>(
+        (joined, option) => getOr(joined, getMixedEqual(value, option)),
+        FALSE,
+      );
     }
     return options.length === 1
       ? getPlainEqual(value, options[0])

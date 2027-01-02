@@ -10,6 +10,27 @@ export const isObjectType = (type: ts.Type) =>
 export const isOpaqueType = (type: ts.Type) =>
   (type.flags & (ts.TypeFlags.TypeParameter | ts.TypeFlags.Unknown)) !== 0;
 
+const MAXIMUM_HELD_TYPES = 100;
+
+export const isHoldingUnknown = (checker: ts.TypeChecker, type: ts.Type) => {
+  const held = new Set([type]);
+  for (const part of held) {
+    if ((part.flags & ts.TypeFlags.Unknown) !== 0 || held.size > MAXIMUM_HELD_TYPES) return true;
+    if (isPrimitiveType(checker.getNonNullableType(part))) continue;
+    const inner = part.isUnionOrIntersection()
+      ? part.types
+      : [
+          ...(isTypeReference(part) ? checker.getTypeArguments(part) : []),
+          ...(checker.isArrayLikeType(part) ? [] : part.getProperties()).map((property) =>
+            checker.getTypeOfSymbol(property),
+          ),
+          ...checker.getIndexInfosOfType(part).map((info) => info.type),
+        ];
+    for (const innerType of inner) held.add(innerType);
+  }
+  return false;
+};
+
 export const isVoidType = (type: ts.Type) =>
   (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0;
 
