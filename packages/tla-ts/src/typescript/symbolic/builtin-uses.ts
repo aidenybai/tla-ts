@@ -1116,18 +1116,9 @@ export const createBuiltinUses = (
     }
   };
 
-  const isFromCaller = (node: ts.Node): boolean => {
+  const isFromCaller = (node: ts.Node) => {
     const declaration = getValueSymbol(checker, node)?.valueDeclaration;
-    if (declaration === undefined) return false;
-    if (!ts.isParameter(declaration)) {
-      const isEarlier =
-        declaration.getSourceFile() === node.getSourceFile() && declaration.end <= node.pos;
-      const source =
-        isEarlier && ts.isVariableDeclaration(declaration) && isConst(declaration)
-          ? declaration.initializer
-          : undefined;
-      return source !== undefined && isFromCaller(skipCasts(source));
-    }
+    if (declaration === undefined || !ts.isParameter(declaration)) return false;
     const name = getDeclaredName(declaration.parent);
     return (
       ts.isIdentifier(node) &&

@@ -273,7 +273,6 @@ interface StateItems {
   fields: readonly LostField[];
 }
 
-/** A change to which keys an argument has or how they are described, which a Proxy around it shows. */
 interface KeyChange {
   object: JsObject;
   key: Key;

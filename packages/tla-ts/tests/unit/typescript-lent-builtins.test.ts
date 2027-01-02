@@ -193,6 +193,10 @@ TLA.contract(run, ({ exit }) => exit.ok && exit.value === true);`;
     'Object.assign.name === "assign"',
     'parseInt.bind(null).name === "bound parseInt"',
     '!("extra" in Object.keys)',
+    "Promise.length === 1",
+    "WeakRef.length === 1",
+    "Proxy.length === 2",
+    "Uint8Array.length === 3",
   ])("prove %s beside a function that a caller passes", (claim) => {
     expect(isProved(getProgram("step(1);", claim))).toBe(true);
   });

@@ -377,6 +377,10 @@ TLA.contract(read, ({ args, exit }) => exit.ok && ${claim});
   it.each([
     ["count: number, other: unknown", "count; return other === other;"],
     ["other: unknown, count: number", "const isSame = other === other; count; return isSame;"],
+    [
+      "other: unknown, held: { age: number } | string",
+      'const isSame = other === other; if (typeof held === "string") return isSame; held.age; return isSame;',
+    ],
   ])("take it for no NaN where (%s) makes every number an integer", (parameters, body) => {
     expect(isProved(createUse(parameters, body, "exit.value === true"))).toBe(true);
   });
