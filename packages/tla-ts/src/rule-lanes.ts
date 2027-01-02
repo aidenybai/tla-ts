@@ -1,10 +1,11 @@
 import { type Operation, OP_STRIDE } from "./rule-operations";
-import { countBits, MASK_BITS } from "./typed-tier-runtime";
+import { LaneArrays, type LaneCall } from "./lane-arrays";
+import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
 const LANE_SHIFT = 6;
 export const LANES = 1 << LANE_SHIFT;
-const MAXIMUM_REGISTERS = 1024;
-const MINIMUM_ACTIVE_LANES = 6;
+const MAXIMUM_REGISTERS = 4096;
+const MINIMUM_ACTIVE_LANES = Number(process.env.PROBE_LANES ?? 6);
 const JUDGED_OPERATIONS = 1 << 15;
 const JUDGED_LANES = 1 << 13;
 const MAXIMUM_DROPPED_SHARE = 1 / 4;
@@ -15,15 +16,31 @@ export interface LaneProgram {
   code: Int32Array;
   registers: Int32Array;
   tables: Int32Array[];
+  references: Plain[];
+  /** The calls that the rule makes, except those that no lane can make. */
+  calls: (LaneCall | undefined)[];
+  /** Where the calls read their words and arrays. */
+  inputs: { registers: Int32Array; references: Plain[] };
   emits: Int32Array;
   stateWidth: number;
   level: { value: number } | undefined;
   levelRegister: number;
 }
 
-const LaneKind = { Compute: 1, Jump: 2, Load: 3, Store: 4, Emit: 5, Return: 6 } as const;
+const LaneKind = {
+  Compute: 1,
+  Jump: 2,
+  Load: 3,
+  Store: 4,
+  Emit: 5,
+  Return: 6,
+  Array: 7,
+  ArrayJump: 8,
+  Call: 9,
+  Select: 10,
+} as const;
 
-const KINDS = new Uint8Array(131);
+const KINDS = new Uint8Array(132);
 for (let operation = 0; operation <= 12; operation++) KINDS[operation] = LaneKind.Jump;
 for (const operation of [15, 16, 71, 73]) KINDS[operation] = LaneKind.Jump;
 for (let operation = 21; operation <= 35; operation++) KINDS[operation] = LaneKind.Compute;
@@ -32,10 +49,19 @@ KINDS[36 satisfies typeof Operation.Load] = LaneKind.Load;
 KINDS[37 satisfies typeof Operation.LoadOrCall] = LaneKind.Load;
 KINDS[45 satisfies typeof Operation.LoadChecked] = LaneKind.Load;
 KINDS[57 satisfies typeof Operation.Store] = LaneKind.Store;
+KINDS[58 satisfies typeof Operation.Call] = LaneKind.Call;
+KINDS[62 satisfies typeof Operation.CallArray] = LaneKind.Call;
+KINDS[131 satisfies typeof Operation.SelectIds] = LaneKind.Select;
 KINDS[59 satisfies typeof Operation.Emit] = LaneKind.Emit;
 KINDS[61 satisfies typeof Operation.Return] = LaneKind.Return;
+for (const operation of [17, 18, 19, 20, 72, 75, 76]) KINDS[operation] = LaneKind.ArrayJump;
+for (let operation = 46; operation <= 56; operation++) KINDS[operation] = LaneKind.Array;
+for (const operation of [63, 64, 65, 66, 67, 70, 74, 77, 79, 89, 90, 91, 92, 93, 96]) {
+  KINDS[operation] = LaneKind.Array;
+}
+for (const operation of [97, 98, 99, 100, 103, 129]) KINDS[operation] = LaneKind.Array;
 
-const FIRST_OPERATIONS = new Uint8Array(131);
+const FIRST_OPERATIONS = new Uint8Array(132);
 for (let operation = 0; operation < FIRST_OPERATIONS.length; operation++) {
   FIRST_OPERATIONS[operation] = operation;
 }
@@ -47,6 +73,40 @@ FIRST_OPERATIONS[112 satisfies typeof Operation.JumpOutside] =
   3 satisfies typeof Operation.JumpLess;
 FIRST_OPERATIONS[113 satisfies typeof Operation.JumpFieldOutside] =
   32 satisfies typeof Operation.Field;
+
+const setFirstOperations = (first: number, operations: number[]) => {
+  for (const operation of operations) FIRST_OPERATIONS[operation] = first;
+};
+setFirstOperations(21 satisfies typeof Operation.Move, [
+  104 satisfies typeof Operation.StartList,
+  105 satisfies typeof Operation.StartListCopy,
+]);
+setFirstOperations(46 satisfies typeof Operation.LoadItem, [
+  114 satisfies typeof Operation.JumpItemOutside,
+]);
+setFirstOperations(47 satisfies typeof Operation.LoadArray, [
+  82 satisfies typeof Operation.FindTagged,
+  83 satisfies typeof Operation.FindRecord,
+  102 satisfies typeof Operation.FindTaggedPair,
+  117 satisfies typeof Operation.CopyItem,
+]);
+setFirstOperations(48 satisfies typeof Operation.Length, [
+  118 satisfies typeof Operation.JumpShorter,
+]);
+setFirstOperations(56 satisfies typeof Operation.NewArray, [
+  116 satisfies typeof Operation.MakeArray,
+]);
+setFirstOperations(63 satisfies typeof Operation.LoadMixed, [
+  106 satisfies typeof Operation.LoadMixedPair,
+  107 satisfies typeof Operation.JumpDifferentItem,
+]);
+setFirstOperations(71 satisfies typeof Operation.NextBit, [
+  80 satisfies typeof Operation.FindEqualItem,
+  81 satisfies typeof Operation.FindOtherItem,
+]);
+setFirstOperations(77 satisfies typeof Operation.LoadTableItem, [
+  115 satisfies typeof Operation.LoadField,
+]);
 
 /** Copies code with each operation on its own. */
 export const separateOperations = (code: Int32Array): Int32Array => {
@@ -477,33 +537,87 @@ const markLanes = (active: Int32Array, count: number, marks: Int32Array) => {
   for (let index = 0; index < count; index++) marks[active[index]] = 1;
 };
 
+const loadCopies = (
+  copies: Int32Array,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  second: number,
+) => {
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    columns[target + lane] = copies[(columns[second + lane] << LANE_SHIFT) | lane] | 0;
+  }
+};
+
+const storeCopies = (
+  copies: Int32Array,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  first: number,
+  second: number,
+) => {
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    copies[(columns[first + lane] << LANE_SHIFT) | lane] = columns[second + lane] | 0;
+  }
+};
+
 /** Whether a rule can run for several states at once. A state that needs another operation drops out. */
-export const isLaneProgram = (program: LaneProgram): boolean => {
-  const code = program.code;
-  const registers = program.registers;
-  if (registers.length > MAXIMUM_REGISTERS) return false;
-  const isWritten = new Uint8Array(registers.length);
+export const isLaneProgram = (program: LaneProgram): boolean =>
+  program.registers.length <= (process.env.PROBE_NOARRAYS === "1" ? 1024 : MAXIMUM_REGISTERS) &&
+  (process.env.PROBE_NOARRAYS !== "1" || !hasArrays(program.code));
+
+const hasArrays = (code: Int32Array) => {
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const kind = KINDS[code[offset]];
+    if (kind === LaneKind.Array || kind === LaneKind.ArrayJump || kind === LaneKind.Call || kind === LaneKind.Select) return true;
+  }
+  return false;
+};
+
+const getSelectedTables = (code: Int32Array) => {
+  const tables = new Set<number>();
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] !== (131 satisfies typeof Operation.SelectIds)) continue;
+    tables.add(code[offset + 3]);
+  }
+  return tables;
+};
+
+/** Drops the lanes that write a word of their own to a table that they share. */
+const failSharedStores = (
+  code: Int32Array,
+  registers: number,
+  copies: (Int32Array | undefined)[],
+) => {
+  const isWritten = new Uint8Array(registers);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const operation = code[offset];
     const kind = KINDS[operation];
-    if (kind === LaneKind.Compute || kind === LaneKind.Load) isWritten[code[offset + 1]] = 1;
-    if (operation === 71 || operation === 73) {
-      isWritten[code[offset + 1]] = 1;
-      if (operation === 71) isWritten[code[offset + 2]] = 1;
-    }
+    const isResult = kind !== LaneKind.Jump && kind !== LaneKind.Store && kind !== LaneKind.Emit;
+    const isCounter =
+      operation === (71 satisfies typeof Operation.NextBit) ||
+      operation === (72 satisfies typeof Operation.NextItem) ||
+      operation === (73 satisfies typeof Operation.NextWord);
+    if (isResult || isCounter) isWritten[code[offset + 1]] = 1;
+    if (isCounter) isWritten[code[offset + 2]] = 1;
   }
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    const kind = KINDS[code[offset]];
-    if (kind !== LaneKind.Store) continue;
-    if (isWritten[code[offset + 2]] === 1 || isWritten[code[offset + 3]] === 1) return false;
+    if (KINDS[code[offset]] !== LaneKind.Store || copies[code[offset + 1]] !== undefined) continue;
+    if (isWritten[code[offset + 2]] === 1 || isWritten[code[offset + 3]] === 1) {
+      code[offset] = 101 satisfies typeof Operation.Fail;
+    }
   }
-  return true;
 };
 
 /** Runs a rule for several states together, one operation at a time, which spares the engine from choosing the operation for each state. */
 export class LaneRunner {
   readonly program: LaneProgram;
   readonly columns: Int32Array;
+  readonly arrays: LaneArrays;
   readonly results: Int32Array;
   emitted: Int32Array;
   owners: Int32Array;
@@ -526,6 +640,15 @@ export class LaneRunner {
       const start = register << LANE_SHIFT;
       this.columns.fill(registers[register], start, start + LANES);
     }
+    this.arrays = new LaneArrays(
+      program.references,
+      program.tables,
+      program.calls,
+      program.inputs.registers,
+      program.inputs.references,
+      getSelectedTables(program.code),
+    );
+    failSharedStores(program.code, registers.length, this.arrays.copies);
     this.results = new Int32Array(LANES);
     this.emitted = new Int32Array(LANES * 8 * program.stateWidth);
     this.owners = new Int32Array(LANES * 8);
@@ -606,6 +729,8 @@ export class LaneRunner {
     const emits = this.program.emits;
     const stateWidth = this.program.stateWidth;
     const columns = this.columns;
+    const arrays = this.arrays;
+    const copies = arrays.copies;
     const active = this.active;
     const waits = this.waits;
     const tests = this.tests;
@@ -667,7 +792,58 @@ export class LaneRunner {
           count = kept;
           break;
         }
-        case LaneKind.Load:
+        case LaneKind.ArrayJump: {
+          const tested = arrays.test(
+            operation,
+            columns,
+            active,
+            count,
+            target,
+            first,
+            second,
+            operand,
+            tests,
+            dropped,
+          );
+          if (tested !== count) hasDropped = true;
+          count = splitLanes(active, tested, tests, waits, place);
+          if (count !== tested && place < waiting) waiting = place;
+          break;
+        }
+        case LaneKind.Array: {
+          const kept = arrays.run(
+            operation,
+            columns,
+            active,
+            count,
+            target,
+            first,
+            second,
+            operand,
+            place,
+            dropped,
+          );
+          if (kept !== count) hasDropped = true;
+          count = kept;
+          break;
+        }
+        case LaneKind.Select:
+          arrays.select(columns, active, count, target, first, code[offset + 3], operand);
+          break;
+        case LaneKind.Call: {
+          const call = code[offset + 2] | 0;
+          const isArray = operation === (62 satisfies typeof Operation.CallArray);
+          const kept = arrays.callAll(call, columns, active, count, target, isArray, dropped);
+          if (kept !== count) hasDropped = true;
+          count = kept;
+          break;
+        }
+        case LaneKind.Load: {
+          const copied = copies[code[offset + 2]];
+          if (copied !== undefined) {
+            loadCopies(copied, columns, active, count, target, second);
+            break;
+          }
           isRun = loadLanes(
             tables[code[offset + 2]],
             columns,
@@ -679,9 +855,16 @@ export class LaneRunner {
             operation === (37 satisfies typeof Operation.LoadOrCall) ? place : NaN,
           );
           break;
-        case LaneKind.Store:
+        }
+        case LaneKind.Store: {
+          const copied = copies[code[offset + 1]];
+          if (copied !== undefined) {
+            storeCopies(copied, columns, active, count, first, second);
+            break;
+          }
           tables[code[offset + 1]][columns[first]] = columns[second];
           break;
+        }
         case LaneKind.Emit: {
           const size = this.emittedSize;
           const end = size + count * stateWidth;
