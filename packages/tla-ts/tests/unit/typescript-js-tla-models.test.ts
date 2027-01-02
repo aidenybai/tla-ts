@@ -12128,6 +12128,20 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).toContain("ModelRawEnv");
     });
 
+    it("lowers a model that imports a module, which reads Buffer in a call that never runs", async () => {
+      write(
+        "bytes.ts",
+        "export const grow = (size: number) => size + 1;\nexport const measure = (text: string) => Buffer.from(text).length;\n",
+      );
+      const text = source("bytes.ts");
+      const path = write("bytes-model.ts", text);
+      for (const mode of ["native", "lowered"] as const) {
+        const result = await checkModel(text, path, mode);
+        expectCounts(result).toEqual(counted);
+        expect(result.code).toContain("ModelRawEnv");
+      }
+    });
+
     it("lowers a model that imports a module, which imports Node's util for a call that never runs", async () => {
       write(
         "formatting.ts",
@@ -12223,6 +12237,16 @@ export const grow = (size: number) => add(size, STEP);
         "const { max: _max, ...rest } = Math;\nconst patch = (target: typeof Math) => {\n  target.max = () => 3;\n};\npatch(Math);\nexport { rest };\n",
       ],
       ["in a module it imports", 'import { patched } from "./patch.ts";\nexport { patched };\n'],
+      [
+        "and reads any global by its name",
+        "Object.assign(setTimeout, { extra: 1 });\nexport const read = (name: string) => Reflect.get(globalThis, name);\n",
+      ],
+      ["of Node's Buffer", "Object.assign(Buffer, { from: () => 1 });\n"],
+      ["of Node's URL", "Object.assign(URL.prototype, { extra: 1 });\n"],
+      [
+        "by replacing a global of Node",
+        "Object.assign(globalThis, { structuredClone: () => 3 });\n",
+      ],
     ])("stops where an imported module changes a built-in object %s", async (_title, setup) => {
       write(
         "patching.ts",
