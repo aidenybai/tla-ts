@@ -369,7 +369,6 @@ export const isBaseKept = (
 interface BindingInfo {
   readonly name: string;
   readonly field: Field;
-  readonly unitsKey: FunctionValue;
   readonly envSlot: number;
   readonly baseBinding: FunctionValue;
   readonly valueSlot: number;
@@ -418,7 +417,6 @@ interface LoweredMeta {
   readonly bindings: BindingInfo[] | undefined;
   readonly bindingEnvSlotMask: Uint8Array | undefined;
   readonly modelShape: Shape | undefined;
-  readonly modelFieldIndexes: number[] | undefined;
 }
 
 const getStartup = (environment: Environment, key: string): Value | undefined => {
@@ -709,7 +707,6 @@ const buildLoweredMeta = (context: Context): LoweredMeta | null => {
   let bindings: BindingInfo[] | undefined;
   let bindingEnvSlotMask: Uint8Array | undefined;
   let modelShape: Shape | undefined;
-  let modelFieldIndexes: number[] | undefined;
   const modelStateDef =
     environment.replacedDefinitions.get("ModelState@ProgramCode") ??
     environment.definitions.get("ModelState@ProgramCode");
@@ -740,7 +737,6 @@ const buildLoweredMeta = (context: Context): LoweredMeta | null => {
         list.push({
           name,
           field: createField(name),
-          unitsKey,
           envSlot,
           baseBinding,
           valueSlot,
@@ -751,7 +747,6 @@ const buildLoweredMeta = (context: Context): LoweredMeta | null => {
         bindings = list;
         bindingEnvSlotMask = slotMask;
         modelShape = createShape(names);
-        modelFieldIndexes = names.map((name) => modelShape?.names.indexOf(name) ?? -1);
       }
     }
   }
@@ -800,12 +795,10 @@ const buildLoweredMeta = (context: Context): LoweredMeta | null => {
     bindings,
     bindingEnvSlotMask,
     modelShape,
-    modelFieldIndexes,
   };
 };
 
 interface ObjectBuilder {
-  readonly baseState: FunctionValue;
   readonly meta: LoweredMeta;
   readonly objectProto: Value;
   readonly arrayProto: Value;
@@ -828,7 +821,6 @@ const createObjectBuilder = (
   const isSameRealm = getRecordField(state, FIELDS.realm) === meta.baseRealm;
   if (isSameRealm) {
     return {
-      baseState: state,
       meta,
       objectProto: meta.objectProto,
       arrayProto: meta.arrayProto,
@@ -856,7 +848,6 @@ const createObjectBuilder = (
     return undefined;
   }
   return {
-    baseState: state,
     meta,
     objectProto,
     arrayProto,

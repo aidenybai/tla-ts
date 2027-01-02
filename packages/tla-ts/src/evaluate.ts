@@ -482,7 +482,6 @@ export interface Environment {
   initRunners: WeakMap<Expression, Runner>;
   nextRunners: WeakMap<Expression, Runner>;
   getOperatorLevels: (name: string) => OperatorLevels | undefined;
-  getPreparedLevels: (name: string) => OperatorLevels | undefined;
   sanyLevels: LevelAnalyzer;
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
