@@ -1,4 +1,5 @@
 import {
+  getChildren,
   getFunctionConstruction,
   getOpDefBody,
   isLocallyResolved,
@@ -8,10 +9,12 @@ import {
 } from "./ast";
 import { formatRange, TlaSetBoundError } from "./errors";
 import {
+  copySubstitute,
   frameSubstitutions,
   getActionPredicate,
   getInstanceFrame,
   isCalledCopy,
+  isSubstitutedOccurrence,
   isSubstitutionDefinition,
   substitutedExpressions,
   substitutionFrames,
@@ -155,6 +158,12 @@ interface CoverageFrame {
   isCached: boolean;
   counted: Substitution[];
   countedWithoutNext: Substitution[];
+}
+
+export interface CoverageOrigin {
+  kind: "Coverage";
+  node: number;
+  frames: CoverageFrame[];
 }
 
 export type NextStateMode = "given" | "empty";
@@ -554,6 +563,70 @@ export const getEnteredFrames = (expression: Expression, frames: Expression[]) =
     (frame) => frameSubstitutions.has(frame) && !frames.includes(frame),
   );
 
+const getUnboundBody = (expression: Expression, environment: Environment) => {
+  let body = expression;
+  while (
+    body.kind === "Let" &&
+    (body.location.range === undefined || environment.boundSubstitutions.lets.has(body))
+  ) {
+    body = body.body;
+  }
+  return body;
+};
+
+const getReplaced = (substitution: Substitution) =>
+  substitution.replacement.kind === "Lambda"
+    ? substitution.replacement.body
+    : substitution.replacement;
+
+const shareSites = (
+  coverage: Coverage,
+  environment: Environment,
+  original: Expression,
+  copy: Expression,
+) => {
+  const source = getUnboundBody(original, environment);
+  const body = getUnboundBody(copy, environment);
+  if (body === source) return;
+  coverage.sites.set(body, getCoverageSite(coverage, source));
+  shareChildSites(coverage, environment, source, body);
+};
+
+const getWrittenChildren = (expression: Expression) =>
+  getChildren(expression).filter((child) => !syntheticIdentifiers.has(child));
+
+const shareChildSites = (
+  coverage: Coverage,
+  environment: Environment,
+  original: Expression,
+  copy: Expression,
+) => {
+  if (original.kind !== copy.kind) return;
+  const children = getWrittenChildren(copy);
+  const originals = getWrittenChildren(original);
+  if (children.length !== originals.length) return;
+  for (const [index, child] of originals.entries()) {
+    shareSites(coverage, environment, child, children[index]);
+  }
+};
+
+export const shareRewrittenSites = (
+  coverage: Coverage,
+  environment: Environment,
+  expression: Expression,
+) => {
+  const source = environment.boundSubstitutions.sources.get(expression);
+  if (source) shareSites(coverage, environment, source, expression);
+  const lambda = environment.boundSubstitutions.lambdas.get(expression);
+  if (lambda) shareSites(coverage, environment, getReplaced(lambda), expression);
+  const substitution = substitutedExpressions.get(expression);
+  if (!substitution) return;
+  const original = substitution.replacement;
+  if (isSubstitutedOccurrence(expression, substitution)) {
+    shareChildSites(coverage, environment, original, getUnboundBody(expression, environment));
+  } else shareSites(coverage, environment, original, expression);
+};
+
 export const buildCoverage = (
   coverage: Coverage,
   environment: Environment,
@@ -666,7 +739,9 @@ export const buildCoverage = (
         walk(definition.body, bindNames(names, resolved.scope));
         for (const set of getBoundSets(definition.bounds)) walk(set, resolved.scope);
       });
-    } else walk(definition.body, bindNames(names, resolved.scope, operatorBodies));
+    } else {
+      walk(definition.body, bindNames(names, resolved.scope, operatorBodies));
+    }
     walking.pop();
   };
 
@@ -764,39 +839,72 @@ export const buildCoverage = (
       count < expression.operands.length,
     );
 
+  const getRewritten = (substitution: Substitution) => {
+    const original = substitution.replacement;
+    for (const frame of frames) {
+      const rewritten = environment.boundSubstitutions.rewritten.get(frame)?.get(substitution);
+      if (rewritten) {
+        return isSubstitutedOccurrence(rewritten, substitution)
+          ? copySubstitute(rewritten)
+          : rewritten;
+      }
+      const name =
+        original.kind === "Identifier"
+          ? environment.boundSubstitutions.copies.get(frame)?.get(original.name)
+          : undefined;
+      if (name !== undefined) return { ...original, name };
+    }
+    return getReplaced(substitution);
+  };
+
   const walkSubstitutions = (expression: Expression, locals: Local | undefined) => {
     const entered = getEnteredFrames(expression, frames);
     const parent = stack.at(-1) ?? -1;
     for (const frame of entered) {
+      frames.push(frame);
       for (const substitution of frameSubstitutions.get(frame)?.() ?? []) {
-        walk(substitution.replacement, locals);
+        const original = substitution.replacement;
+        const rewritten = getRewritten(substitution);
+        shareSites(coverage, environment, getReplaced(substitution), rewritten);
+        const inner = original.kind === "Lambda" ? bindNames(original.params, locals) : locals;
+        const enteredFrames = walkSubstitutions(rewritten, inner);
+        walkReplacement(rewritten, inner);
+        frames.length -= enteredFrames;
         const node = parent === -1 ? -1 : coverage.lastChild[parent];
-        if (node === -1 || coverage.expressions[node] !== substitution.replacement) continue;
+        const isReplacement =
+          original.kind !== "Lambda" &&
+          node !== -1 &&
+          coverage.expressions[node] === getUnboundBody(rewritten, environment);
+        if (!isReplacement) continue;
         const root = coverage.roots[node];
         const nodes = coverage.substitutionNodes.get(root) ?? new Map<Substitution, number>();
         coverage.substitutionNodes.set(root, nodes.set(substitution, node));
       }
-      frames.push(frame);
     }
     return entered.length;
   };
 
   const walk = (expression: Expression, locals: Local | undefined): void => {
+    shareRewrittenSites(coverage, environment, expression);
     const entered = walkSubstitutions(expression, locals);
     walkExpression(expression, locals);
     frames.length -= entered;
   };
 
   const walkExpression = (expression: Expression, locals: Local | undefined): void => {
+    const substitution = substitutedExpressions.get(expression);
+    if (substitution && isSubstitutedOccurrence(expression, substitution)) {
+      enter(expression, getSubstitutedRange(expression), () => undefined);
+      return;
+    }
+    walkReplacement(expression, locals);
+  };
+
+  const walkReplacement = (expression: Expression, locals: Local | undefined): void => {
     const range = expression.location.range;
     const walkAll = (expressions: Expression[]) => {
       for (const item of expressions) walk(item, locals);
     };
-    const substitution = substitutedExpressions.get(expression);
-    if (substitution && substitution.replacement !== expression) {
-      enter(expression, getSubstitutedRange(expression), () => undefined);
-      return;
-    }
     switch (expression.kind) {
       case "Number":
       case "Decimal":
@@ -1232,22 +1340,26 @@ export const exitFrames = (coverage: Coverage, entered: number) => {
   coverage.frames.length -= entered;
 };
 
-export const getCoverageFrames = (coverage: Coverage) =>
-  coverage.frames.length === 0 ? undefined : coverage.frames.slice();
+export const getCoverageOrigin = (coverage: Coverage, node: number): CoverageOrigin => ({
+  kind: "Coverage",
+  node,
+  frames: coverage.frames.slice(),
+});
 
-export const runInCoverageFrames = <Result>(
+export const runAtCoverageOrigin = <Result>(
   coverage: Coverage,
-  node: number,
-  frames: CoverageFrame[] | undefined,
+  origin: CoverageOrigin,
   run: () => Result,
 ): Result => {
-  if (!frames) return runAtCoverageNode(coverage, node, run);
-  const length = coverage.frames.length;
-  coverage.frames.push(...frames);
+  const frames = coverage.frames;
+  if (frames.length === 0 && origin.frames.length === 0) {
+    return runAtCoverageNode(coverage, origin.node, run);
+  }
+  coverage.frames = origin.frames.slice();
   try {
-    return runAtCoverageNode(coverage, node, run);
+    return runAtCoverageNode(coverage, origin.node, run);
   } finally {
-    coverage.frames.length = length;
+    coverage.frames = frames;
   }
 };
 
