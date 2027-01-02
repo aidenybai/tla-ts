@@ -17,6 +17,7 @@ export interface TableIndex {
 
 const isPlainKey = (key: Value, depth: number): boolean => {
   if (typeof key !== "object") return true;
+  if (key.kind === "ModelValue") return key.type === undefined;
   if (depth === 0 || !isPlainFunction(key)) return false;
   for (let index = 0; index < key.range.length; index++) {
     if (!isPlainKey(key.domain[index], depth - 1) || !isPlainKey(key.range[index], depth - 1)) {

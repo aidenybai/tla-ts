@@ -17,13 +17,18 @@ const nest = (condition: Expression): Expression => {
 
 const createEnvironment = (body: string) =>
   createCheckEnvironment(
-    parseConfig("INIT Init\nNEXT Next"),
+    parseConfig(
+      "INIT Init\nNEXT Next\nCONSTANTS None = None\nA_one = A_one\nOther = Other\nB_one = B_one",
+    ),
     {
       source: `---- MODULE ProgramCode ----
 EXTENDS Naturals
+CONSTANTS None, A_one, Other, B_one
 VARIABLE x
 Table == [key \\in {<<1, "a">>, <<2, "b">>} |-> key[2]]
 Indexed == [key \\in {<<number, "a">> : number \\in 1..40} |-> key[1]]
+IndexedModelValues == [key \\in {<<number, None>> : number \\in 1..40} |-> key[1]]
+IndexedTypedValues == [key \\in {<<IF number = 1 THEN None ELSE IF number = 2 THEN A_one ELSE IF number < 13 THEN Other ELSE B_one, number>> : number \\in 1..40} |-> key[2]]
 IndexedSets == [key \\in {<<number, {"a"}>> : number \\in 1..40} |-> key[1]]
 RECURSIVE Outer(_, _)
 RECURSIVE Inner(_, _)
@@ -140,6 +145,8 @@ describe("a fragment that reads a table with many keys", () => {
     ['<<40, "a">>', "Indexed", 40],
     ['<<41, "a">>', "Indexed", 0],
     ['<<7, "c">>', "Indexed", 0],
+    ["<<7, None>>", "IndexedModelValues", 7],
+    ['<<7, "None">>', "IndexedModelValues", 0],
     ['<<7, {"a"}>>', "IndexedSets", 7],
     ['<<7, {"b"}>>', "IndexedSets", 0],
   ])("reads the entry of %s in %s", (key, table, expected) => {
@@ -148,5 +155,10 @@ describe("a fragment that reads a table with many keys", () => {
 
   it("throws for a key that TLC can't compare with the table's keys", () => {
     expect(() => readEntry('<<"a", 1>>', "Indexed")).toThrow(TlaEvaluationError);
+  });
+
+  it("throws for a typed model value that TLC can't compare with another key", () => {
+    expect(readEntry("<<B_one, 30>>", "IndexedTypedValues")).toEqual(new Raw(30));
+    expect(() => readEntry("<<A_one, 2>>", "IndexedTypedValues")).toThrow(TlaEvaluationError);
   });
 });
