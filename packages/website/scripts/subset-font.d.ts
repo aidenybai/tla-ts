@@ -7,6 +7,7 @@ declare module "subset-font" {
   export interface SubsetOptions {
     targetFormat?: "sfnt" | "woff" | "woff2";
     glyphNames?: boolean;
+    noLayoutClosure?: boolean;
     variationAxes?: Record<string, number | AxisRange>;
   }
 

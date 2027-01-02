@@ -1,4 +1,3 @@
-import { createJavaRandom } from "../../tla-ts/src/tlc/random";
 import { LOGO_PATH } from "../src/lib/logo";
 import type { BugPoint } from "./bug-embeddings";
 import { type Place, RED } from "./social-card";
@@ -9,10 +8,6 @@ const GREEN = "#85e89d";
 const BLUE = "#79b8ff";
 
 const range = (length: number) => Array.from({ length }, (_item, index) => index);
-
-const FADE = `<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0a0a"/><stop offset="1" stop-color="#0a0a0a" stop-opacity="0"/></linearGradient></defs>`;
-const fadeFrom = (top: number, height: number) =>
-  `${FADE}<rect width="1200" height="${top}" fill="#0a0a0a"/><rect y="${top}" width="1200" height="${height}" fill="url(#fade)"/>`;
 
 const GRAPH_LAYERS = [1, 3, 7, 13, 21];
 const FAILING_PATH = [0, 1, 4, 7, 13];
@@ -49,21 +44,6 @@ export const drawStateGraph = () => {
       }),
     ),
   ].join("");
-};
-
-const CELL = 30;
-const CELL_ROWS = 8;
-
-export const drawWeakLink = () => {
-  const random = createJavaRandom(7n);
-  const squares = range(CELL_ROWS).flatMap((row) =>
-    range(40).map((column) => {
-      const isWeak = row === 4 && column === 22;
-      const shade = 26 + Math.floor(random.nextDouble() * 34);
-      return `<rect x="${column * CELL + 3}" y="${390 + row * CELL + 3}" width="24" height="24" fill="${isWeak ? RED : `rgb(${shade},${shade},${shade})`}"/>`;
-    }),
-  );
-  return `${squares.join("")}${fadeFrom(390, 110)}`;
 };
 
 const MAZE = [".......", ".......", "..#.#..", "..#o#..", "..###..", ".......", "......."];

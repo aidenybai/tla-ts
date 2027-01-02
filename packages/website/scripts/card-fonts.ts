@@ -17,7 +17,7 @@ const loadFont = async (
 
 export const loadFonts = () =>
   Promise.all([
-    loadFont("Schola", "fonts/tex-gyre-schola/texgyreschola-regular.otf"),
+    loadFont("Whole Earth Modern", "fonts/whole-earth-modern/WEMLMRoman8-Regular.woff2"),
     loadFont("Inter", "node_modules/inter-ui/variable/InterVariable.woff2", {
       wght: 400,
       opsz: 28,

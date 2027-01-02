@@ -484,9 +484,9 @@ const runConvertedStep = (
   const input = args[args.length - 1];
   const source = isNested || context.next === undefined ? undefined : context.state;
   const found =
-    source === undefined
-      ? undefined
-      : stepEngine.conversions.find(source, step.converter, args[0], input);
+    source !== undefined && stepEngine.conversions.holds(source, step.converter)
+      ? stepEngine.conversions.find(source, step.converter, args[0], input)
+      : undefined;
   if (found !== undefined) addCount(counts.entries, "Convert reused");
   const documented = step.kind === "FaultStepOf" ? args[3] : EMPTY_SET;
   let before: Value = args[0];
@@ -901,7 +901,7 @@ const createRuntimeHook = (
     programs: sharedEnginePrograms,
     hookDepth: 0,
     fallbacks: 0,
-    conversions: new ConversionTable(),
+    conversions: new ConversionTable(0),
     finishedCall: undefined,
   };
   return {
@@ -1000,13 +1000,6 @@ export const createStepEngineOperators = (
   replaced: (name: string, args: Value[], context: Context | undefined) => Value,
   definitionNames: readonly string[],
 ): Builtin[] => {
-  const stepEngine: StepEngine = {
-    programs: sharedEnginePrograms,
-    hookDepth: 0,
-    fallbacks: 0,
-    conversions: new ConversionTable(),
-    finishedCall: undefined,
-  };
   const callConverter = (name: string, args: Value[], context: Context | undefined) => {
     const definition = context?.environment.replacedDefinitions.get(`${name}@ProgramCode`);
     return context === undefined || definition?.kind !== "Operator"
@@ -1024,6 +1017,13 @@ export const createStepEngineOperators = (
     .filter(isConstructor)
     .map((name): [string, number] => [name, 2]);
   const hooks = [...HOOKS, ...converters, ...constructors];
+  const stepEngine: StepEngine = {
+    programs: sharedEnginePrograms,
+    hookDepth: 0,
+    fallbacks: 0,
+    conversions: new ConversionTable(hooks.length),
+    finishedCall: undefined,
+  };
   const hookIndexes = new Map(hooks.map((hook, index) => [hook[0], index]));
   const convertedSteps: [string, number, ConvertedStep][] = [];
   if (converters.length > 0) {
