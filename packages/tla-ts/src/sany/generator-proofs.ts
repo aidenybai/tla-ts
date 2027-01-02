@@ -106,11 +106,7 @@ const generateFacts = (generation: ModuleGeneration, facts: Fact[]) =>
   facts.flatMap((fact): FactNode[] => {
     if (fact.kind === "ModuleFact") return getFactModules(generation, fact);
     const reference: Expression =
-      fact.kind === "ExceptAt"
-        ? { kind: "Identifier", name: "@", location: fact.location }
-        : fact.kind === "OperatorReference"
-          ? { kind: "Identifier", name: fact.operator, location: fact.location }
-          : fact;
+      fact.kind === "ExceptAt" ? { kind: "Identifier", name: "@", location: fact.location } : fact;
     const items = getSelectorItems(reference);
     if (items === undefined || !isGeneralId(items)) return [generateExpression(generation, fact)];
     const node = generateSelector(generation, reference, 0, true, false);
@@ -131,10 +127,7 @@ const generateDefs = (
     // Deviation from SANY: Generator#genIdToSelector throws an internal error on the arguments of a name after a prefix, as in DEF A!B(1); tla-ts passes them to the selector, which rejects them.
     const symbol = generateSelector(
       generation,
-      getDefEntryBinder(fact) ??
-        (fact.kind === "OperatorReference"
-          ? { kind: "Identifier", name: fact.operator, location: fact.location }
-          : fact),
+      getDefEntryBinder(fact) ?? fact,
       -1,
       false,
       true,

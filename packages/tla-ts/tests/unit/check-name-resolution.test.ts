@@ -6379,6 +6379,39 @@ describe("name resolution matches SANY", () => {
     expect(result.status).toBe("success");
   });
 
+  it("reports operator symbols used as operands of a fact like SANY", async () => {
+    await expect(
+      check({
+        source: "---- MODULE M ----\nEXTENDS Naturals\nUSE + = 1, ## = 2\nHIDE <, ##\n====",
+        config: "",
+      }),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 3, col 5 to line 3, col 5 of module M",
+          message: "The operator + requires 2 arguments.",
+        },
+        {
+          location: "line 3, col 12 to line 3, col 13 of module M",
+          message: "Unknown operator: `##'.",
+        },
+        {
+          location: "line 4, col 6 to line 4, col 6 of module M",
+          message: "The operator < requires 2 arguments.",
+        },
+        {
+          location: "line 4, col 9 to line 4, col 10 of module M",
+          message: "Unknown operator: `##'.",
+        },
+        {
+          location: "In module --TLA+ BUILTINS--",
+          message:
+            "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
+        },
+      ]),
+    );
+  });
+
   it("reports an operator symbol applied in a DEF clause like SANY", async () => {
     await expect(
       check({

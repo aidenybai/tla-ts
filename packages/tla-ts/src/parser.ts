@@ -2400,24 +2400,6 @@ export const parse = (
   const parseFact = (): Fact => {
     const start = cursor;
     const token = peek();
-    if (
-      token.kind === "Operator" &&
-      !isJunction(token.text) &&
-      !getExpressionPrefix(token) &&
-      isOperatorName(token.text) &&
-      !isAt("(", 1)
-    ) {
-      cursor++;
-      return withRange(
-        {
-          kind: "OperatorReference",
-          operator: token.text,
-          spelling: token.spelling,
-          location: getLocation(token),
-        },
-        start,
-      );
-    }
     if (!accept("MODULE")) return parseExpression();
     return withRange(
       { kind: "ModuleFact", name: expectIdentifier(), location: getLocation(token) },
@@ -2452,9 +2434,7 @@ export const parse = (
     const defs = parseSeparated(() => {
       const fact = parseFact();
       const isName =
-        (fact.kind === "Identifier" ||
-          fact.kind === "Subexpression" ||
-          fact.kind === "OperatorReference") &&
+        (fact.kind === "Identifier" || fact.kind === "Subexpression") &&
         !parenthesizedRanges.has(fact);
       if (fact.kind !== "ModuleFact" && !isName) {
         const errors = getDefEntryErrors(createSourceFile(openModules[0].name, source), fact);
