@@ -54,7 +54,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
-import { getRootKey } from "./root-key";
+import { getRootKey, getSearchedKey, getSearchedNext } from "./root-key";
 import { describeNode } from "./describe-expression";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { bindLetDefinitions, getLevelBound, getSanyLevel } from "./liveness";
@@ -1059,12 +1059,20 @@ const getOperatorDefinition = (name: string, environment: Environment) => {
     : undefined;
 };
 
+interface DescriptionFlags {
+  isSearched: boolean;
+}
+
 export const getSpecDescription = (
   config: ModelConfig,
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
   configStrings: string[],
+  flags?: DescriptionFlags,
 ) => {
+  const isSearched = flags?.isSearched === true;
+  const getNext = (expression: Expression) =>
+    isSearched ? getSearchedNext(expression, environment) : expression;
   const description: SpecDescription = {
     inits: [],
     actions: [],
@@ -1090,9 +1098,10 @@ export const getSpecDescription = (
     );
     for (const item of next) {
       if (item.frames.length === 0) {
-        description.nextRelations.push({ expression: item.expression, scope: item.scope });
+        const expression = getNext(item.expression);
+        description.nextRelations.push({ expression, scope: item.scope });
         getActions(
-          item.expression,
+          expression,
           item.scope,
           undefined,
           environment,
@@ -1133,7 +1142,9 @@ export const getSpecDescription = (
       ...getInstanceAction(initKey),
     });
   }
-  const nextKey = config.next === undefined ? undefined : getRootKey(config.next, environment);
+  const namedKey = config.next === undefined ? undefined : getRootKey(config.next, environment);
+  const nextKey =
+    namedKey !== undefined && isSearched ? getSearchedKey(namedKey, environment) : namedKey;
   const nextOperator =
     nextKey === undefined ? undefined : resolveGlobalOperator(nextKey, environment);
   const nextInstance = getInstanceAction(nextKey);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
 import { TlaGraphError } from "../../src/errors";
-import { decodeGraph, encodeGraph } from "../../src/graph-codec";
+import { convertStreamToBinary, decodeGraph, encodeGraph } from "../../src/graph-codec";
 import { TokenLocation } from "../../src/source-location";
 import {
   createSortedFunction,
@@ -116,6 +116,57 @@ describe("graphs", () => {
       }
     }
     expect(encoded.tables[1].filter((keys) => keys.includes("endColumns"))).toHaveLength(1);
+  });
+
+  it("load the bytes of a deferred value and of a module's positions as they are first read", () => {
+    const module = parseModule(
+      `---- MODULE M ----\n${Array.from({ length: 900 }, (_value, index) => `A${index} == ${index} + 1`).join("\n")}\n====\n`,
+    );
+    const isDeferred = (_holder: object, key: string) => key === "body";
+    const encoded = encodeGraph([module, { body: [module.location] }], isDeferred);
+    const converted = convertStreamToBinary(encoded.stream, encoded.tables[3], encoded.tables[5]);
+    const rawBytes = Uint8Array.from(atob(encoded.bytes ?? ""), (character) =>
+      character.charCodeAt(0),
+    );
+    const [strings, shapes, numbers, , deferredShapes] = encoded.tables;
+    const streamBytes = new Uint8Array(converted.bytes.length);
+    const loadedRawBytes = new Uint8Array(rawBytes.length);
+    let loadedCount = 0;
+    let loadedRawCount = 0;
+    const decoded = decodeGraph({
+      tables: [
+        strings,
+        shapes,
+        numbers,
+        converted.starts ?? [],
+        deferredShapes,
+        converted.lazyStarts ?? [],
+      ],
+      bytes: "",
+      stream: "",
+      streamBytes,
+      isBinaryStream: true,
+      rawBytes: loadedRawBytes,
+      loadStream: (start, end) => {
+        streamBytes.set(converted.bytes.subarray(start, end), start);
+        loadedCount += end - start;
+      },
+      loadRawBytes: (start, end) => {
+        loadedRawBytes.set(rawBytes.subarray(start, end), start);
+        loadedRawCount += end - start;
+      },
+    });
+    const read = readArray(decoded)[0];
+    const readCount = loadedCount;
+    expect(readCount).toBeLessThan(streamBytes.length);
+    const definition = read.definitions[899];
+    expect(definition.body.kind).toBe("Apply");
+    expect(loadedCount).toBeGreaterThan(readCount);
+    expect(definition.body.location.line).toBe(901);
+    expect(loadedRawCount).toBe(0);
+    expect(definition.body.location.range?.end).toEqual({ line: 901, column: 15 });
+    expect(loadedRawCount).toBeGreaterThan(0);
+    expect(JSON.stringify(read)).toBe(JSON.stringify(module));
   });
 
   it("read back every range of a module at the tokens of the module's positions", () => {

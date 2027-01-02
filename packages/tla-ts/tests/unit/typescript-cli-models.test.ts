@@ -1520,6 +1520,283 @@ ${Array.from(
     });
   });
 
+  describe("repeats a check after each step, whatever holds the state that it reads", () => {
+    const BOX = "const box = { count: 0 };\n";
+    const GROW = "item.count = Math.min(item.count + 1, 2);\n";
+    const HOLDERS = [
+      {
+        name: "an array",
+        write: `${BOX}const list = [box];\nexport const bump = () => {\n  for (const item of list) ${GROW}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "an object",
+        write: `${BOX}const holder = { item: box };\nexport const bump = () => {\n  holder.${GROW.replace("(item", "(holder.item")}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "a Map",
+        write: `${BOX}const held = new Map([["a", box]]);\nexport const bump = () => {\n  for (const item of held.values()) ${GROW}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "a Set",
+        write: `${BOX}const held = new Set([box]);\nexport const bump = () => {\n  for (const item of held) ${GROW}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "a function that returns it",
+        write: `${BOX}let calls = 0;\nconst getBox = () => box;\nexport const bump = () => {\n  calls = 1;\n  const item = getBox();\n  ${GROW}};\n`,
+        read: "getBox().count",
+      },
+      {
+        name: "a callback that captures it",
+        write: `const item = { count: 0 };\nlet calls = 0;\nconst jobs = [() => {\n  ${GROW}}];\nexport const bump = () => {\n  calls = 1;\n  for (const job of jobs) job();\n};\n`,
+        read: "item.count",
+      },
+      {
+        name: "a closure",
+        write: `const make = () => {\n  const item = { count: 0 };\n  return { grow: () => {\n    ${GROW}  }, read: () => item.count };\n};\nconst counter = make();\nlet calls = 0;\nexport const bump = () => {\n  calls = 1;\n  counter.grow();\n};\n`,
+        read: "counter.read()",
+      },
+      {
+        name: "a class instance",
+        write: `class Counter {\n  count = 0;\n  grow() {\n    this.count = Math.min(this.count + 1, 2);\n  }\n}\nconst counter = new Counter();\nlet calls = 0;\nexport const bump = () => {\n  calls = 1;\n  counter.grow();\n};\n`,
+        read: "counter.count",
+      },
+      {
+        name: "an imported file",
+        write: `import { box, grow } from "./store.ts";\nlet calls = 0;\nexport const bump = () => {\n  calls = 1;\n  grow();\n};\n`,
+        read: "box.count",
+      },
+    ];
+    const writeModel = (write: string, read: string, limit: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "store.ts"),
+        "export const box = { count: 0 };\nexport const grow = () => {\n  box.count = Math.min(box.count + 1, 2);\n};\n",
+      );
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${write}export const check = () => {\n  if (${read} === ${limit}) return (undefined as any).size;\n  return ${read};\n};\n`,
+      );
+      return directory;
+    };
+    const callInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const model = await import("./model.ts"); model.check(); model.bump(); model.bump(); console.log(model.check());',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+    const MESSAGE = "Cannot read properties of undefined (reading 'size')";
+    const FAULT = `TypeError: ${MESSAGE}`;
+
+    it.each(HOLDERS)("reports a throw after two steps of state in $name", (holder) => {
+      const directory = writeModel(holder.write, holder.read, 2);
+      expect(callInNode(directory).stderr).toContain(FAULT);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(MESSAGE);
+      expect(result.stdout).toContain("State 3:");
+      expect(result.status).toBe(14);
+    });
+
+    it.each(HOLDERS)("passes where no step makes the check throw for $name", (holder) => {
+      const directory = writeModel(holder.write, holder.read, 3);
+      expect(callInNode(directory).stdout).toBe("2\n");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.stdout).toContain("3 distinct states found");
+      expect(result.status).toBe(0);
+    });
+
+    it.each([
+      ["(): unknown =>", "it returns false"],
+      ["(): boolean | undefined =>", "it returns false"],
+      ["async () =>", "it resolves to false"],
+    ])("stops after two steps where a check written as %s gives false", (head, text) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${HOLDERS[0].write}export const check = ${head} box.count < 2;\n`,
+      );
+      expect(callInNode(directory).stdout).toMatch(/^(false|Promise \{ false \})\n$/);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`tla-ts can't tell whether check is an invariant: ${text}`);
+      expect(result.stdout).toContain("State 3:");
+      expect(result.status).toBe(75);
+    });
+
+    it.each(
+      ["SearchedNext", "KeptStart", "StartKept", "KeptCheck0"].flatMap((name) => [
+        { name, check: "no repeated check with arguments", source: "" },
+        {
+          name,
+          check: "a repeated check with arguments",
+          source: "export const check = (size: 0 | 1) => new Box(size).read().toFixed();\n",
+        },
+      ]),
+    )("searches every action where one is called $name, beside $check", (testCase) => {
+      const name = testCase.name;
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `class Box {\n  size: number;\n  constructor(size: number) {\n    this.size = size;\n  }\n  read() {\n    return this.size;\n  }\n}\nlet count = 0;\n${testCase.source}export const ${name} = () => {\n  if (count < 2) count += 1;\n};\nexport const jump = () => {\n  if (count === 1) count = 7;\n};\nexport const isSmall = () => count !== 7;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("Invariant isSmall is violated");
+      expect(result.status).toBe(12);
+    });
+
+    it("reports a throw in the start state as before", () => {
+      const directory = writeModel(HOLDERS[0].write, HOLDERS[0].read, 0);
+      expect(callInNode(directory).stderr).toContain(FAULT);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`"check throws: ${FAULT}"`);
+      expect(result.stdout).toContain("Error: Evaluating assumption");
+      expect(result.status).toBe(10);
+    });
+
+    const IDLE =
+      "let isDone = false;\nexport const reset = () => {\n  if (isDone) isDone = false;\n};\n";
+
+    it.each([
+      ["Date.now()", "Date.now() - start >= 50"],
+      ["performance.now()", "performance.now() - start >= 50"],
+      ["Math.random()", "start + Math.random() > 0.5"],
+    ])("stops in the start state where a check compares %s", (source, condition) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${IDLE}const start = ${source};\nexport const check = () => {\n  if (${condition}) return 1;\n  return 0;\n};\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("tla-ts can't");
+      expect(result.stdout).toContain("Error: Evaluating assumption");
+      expect(result.status).toBe(75);
+    });
+
+    it("keeps what a check writes in the start state before it throws an error", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${IDLE}class Counter {\n  count = 0;\n  grow(amount: number) {\n    this.count = amount;\n  }\n}\nconst box = new Counter();\nexport const fill = (amount: 0 | 1): number => {\n  if (amount === 0) return 0;\n  box.grow(amount);\n  throw new Error("full");\n};\nexport const check = () => {\n  if (box.count === 1) return (undefined as any).size;\n  return 0;\n};\n`,
+      );
+      const program =
+        'const model = await import("./model.ts"); console.log(model.check()); try { model.fill(1); } catch {} model.check();';
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe("0\n");
+      expect(node.stderr).toContain(FAULT);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(MESSAGE);
+      expect(result.stdout).toContain("State 2:");
+      expect(result.status).toBe(14);
+    });
+
+    it("reports with -checkTypes what a promise settles to that only the start state's check was returned", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `const texts: any = { late: "late" };
+let isDone = false;
+class Holder {
+  settle: any;
+  promise: any = new Promise((resolve) => {
+    this.settle = resolve;
+  });
+  finish() {
+    this.promise = Promise.resolve(1);
+    this.settle(texts.late);
+  }
+}
+const holder = new Holder();
+export const finish = () => {
+  if (isDone) return;
+  isDone = true;
+  holder.finish();
+};
+const wait = (): Promise<number> => holder.promise;
+export const getWait = (): (() => Promise<number>) => wait;
+export const check = (): number => {
+  wait();
+  return 1;
+};
+`,
+      );
+      const program =
+        'const model = await import("./model.ts"); const first = model.getWait()(); model.check(); model.finish(); console.log(await first, await model.getWait()());';
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe("late 1\n");
+      const result = runCli(directory, ["-checkTypes", "model.ts"]);
+      expect(result.stdout.replaceAll("\\", "")).toContain(
+        'wait returned a promise that later settled to "late", outside its return type Promise<number>',
+      );
+      expect(result.status).toBe(14);
+    });
+
+    it("calls each async function again when no other function changes the state beside a let", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `const cell = (() => {\n  let value = 0;\n  return { get: () => value, set: (next: number) => {\n    value = next;\n  } };\n})();\nlet isOn = true;\nexport const start = async () => {\n  if (isOn) cell.set(2);\n};\nexport const finish = async () => {\n  if (cell.get() === 2) cell.set(3);\n};\nexport const isOpen = (): boolean => cell.get() !== 3;\n`,
+      );
+      const program =
+        'const model = await import("./model.ts"); await model.start(); console.log(model.isOpen()); await model.finish(); console.log(model.isOpen());';
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe("true\nfalse\n");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("Invariant isOpen is violated");
+      expect(result.stdout).toContain("State 3:");
+      expect(result.status).toBe(12);
+    });
+
+    it("calls a check once for each later state and argument", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `const held = new Map([["count", 0]]);\nexport const grow = () => {\n  const count = held.get("count") ?? 0;\n  if (count < 3) held.set("count", count + 1);\n};\nexport const show = (flag: boolean) => String(flag).constructor.name;\n`,
+      );
+      const result = runCli(directory, ["-coverage", "1", "model.ts"]);
+      expect(result.stdout).toContain("4 distinct states found");
+      expect(result.status).toBe(0);
+      const calls = /^<show [^]*?^ {2}\|line [^:\n]*: (\d+)\n(?:<|End)/m.exec(result.stdout);
+      expect(calls?.[1]).toBe("6");
+    });
+
+    it("doesn't call a check again in the start state for an argument that it only throws for", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `const held = new Map([["count", 0]]);\nexport const grow = () => {\n  const count = held.get("count") ?? 0;\n  if (count < 3) held.set("count", count + 1);\n};\nexport const show = (flag: boolean) => {\n  if (flag) throw new Error("no");\n  return String(flag).constructor.name;\n};\n`,
+      );
+      const result = runCli(directory, ["-coverage", "1", "model.ts"]);
+      expect(result.stdout).toContain("4 distinct states found");
+      expect(result.status).toBe(0);
+      const calls = /^<show [^]*?^ {2}\|line [^:\n]*: (\d+)\n(?:<|End)/m.exec(result.stdout);
+      expect(calls?.[1]).toBe("6");
+    });
+
+    it("passes a check that reads a constant table", () => {
+      const directory = writeModel(`const TABLE = [1];\n${HOLDERS[0].write}`, "TABLE[0]", 2);
+      expect(callInNode(directory).stdout).toBe("1\n");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("3 distinct states found");
+      expect(result.status).toBe(0);
+    });
+  });
+
   describe("calls an export with a type that a file declares under the name of a built-in one", () => {
     const TYPES = [
       ["Set<Item>", "Set<1 | 2>"],

@@ -128,6 +128,10 @@ export class TokenLocation implements SourceLocation {
     return this.#endToken;
   }
 
+  get module(): string | undefined {
+    return this.#endToken < 0 ? undefined : this.#table.module;
+  }
+
   get range(): SourceRange | undefined {
     const table = this.#table;
     const start = this.#startToken;
@@ -154,7 +158,12 @@ export class TokenLocation implements SourceLocation {
   }
 
   toJSON() {
-    return { line: this.line, column: this.column, range: this.range };
+    const table = this.#table;
+    const range =
+      this.#endToken < 0
+        ? undefined
+        : new TokenRange(table.module, table, this.#startToken, this.#endToken);
+    return { line: this.line, column: this.column, range };
   }
 }
 
@@ -205,6 +214,9 @@ export class TokenRange implements SourceRange {
     return { module: this.module, start: this.start, end: this.end };
   }
 }
+
+export const getLocationModule = (location: SourceLocation) =>
+  location instanceof TokenLocation ? location.module : location.range?.module;
 
 export const withRangeStart = (range: SourceRange, start: SourceLocation): SourceRange => ({
   module: range.module,

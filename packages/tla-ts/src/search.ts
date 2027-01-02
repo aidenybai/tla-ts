@@ -86,7 +86,7 @@ import {
   type State,
   type SymbolicEvaluation,
 } from "./evaluate";
-import { getRootKey } from "./root-key";
+import { getRootKey, getSearchedNext } from "./root-key";
 import { describeNode, describeRange } from "./describe-expression";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { JavaOverride } from "./java-overrides";
@@ -837,10 +837,12 @@ const getSpecification = (
       getConfigDefinition(description, name, environment);
       return createIdentifier(getRootKey(name, environment));
     };
+    const init = getOperator(config.init, "initial predicate");
+    const next = getOperator(config.next, "next state action");
     return {
-      init: getOperator(config.init, "initial predicate"),
+      init,
       initPredicates: new Map(),
-      next: getOperator(config.next, "next state action"),
+      next: next && getSearchedNext(next, environment),
       scope: undefined,
       temporals: [],
       isPropertyFairness: false,
@@ -941,7 +943,10 @@ const getSpecification = (
           "The specification contains more than one conjunct of the form [][Next]_v,\nbut TLC can handle only specifications with one next-state relation.",
         );
       }
-      nextActions.push({ expression: conjunct.expression.action, scope: item.scope });
+      nextActions.push({
+        expression: getSearchedNext(conjunct.expression.action, environment),
+        scope: item.scope,
+      });
       continue;
     }
     if (

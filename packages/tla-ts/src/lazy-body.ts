@@ -8,6 +8,7 @@ import type {
   SourceRange,
 } from "./ast";
 import type { PreparedModule } from "./tlc/order";
+import { getLocationModule } from "./source-location";
 
 const UNDECIDED_BODY = Symbol("undecidedBody");
 
@@ -780,10 +781,10 @@ class LazyOperatorDefinition implements OperatorDefinition {
     if (getOwnDeferredGroup(definition) !== undefined) {
       return (
         ("bodyRange" in definition ? definition.bodyRange?.module : undefined) ??
-        definition.location.range?.module
+        getLocationModule(definition.location)
       );
     }
-    return definition.body.location.range?.module;
+    return getLocationModule(definition.body.location);
   }
 
   static getLazyStored(

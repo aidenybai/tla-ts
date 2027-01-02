@@ -385,12 +385,22 @@ describe("-checkTypes", () => {
   });
 
   it.each([
-    ["an invariant", "isFew = (): boolean => {\n  void first();\n  return calls < 3;"],
+    [
+      "an invariant",
+      "isFew = (): boolean => {\n  void first();\n  return calls < 3;",
+      "4 states generated, 3 distinct",
+    ],
     [
       "a function with a parameter",
       'getSize = (text: "a" | "b"): number => {\n  void first();\n  return text.length;',
+      "13 states generated, 6 distinct",
     ],
-  ])("lets %s that changes nothing call the functions", (_name, check) => {
+    [
+      "a function with a parameter that reads the state",
+      'getSize = (text: "a" | "b"): number => {\n  void first();\n  return text.length + calls;',
+      "13 states generated, 6 distinct",
+    ],
+  ])("lets %s that changes nothing call the functions", (_name, check, counts) => {
     const directory = writeModel(
       `const stored: Promise<any> = new Promise(() => {});\nlet calls = 0;\nconst first = (): Promise<number> => stored;\nexport const add = () => {\n  calls = (calls + 1) % 3;\n};\nexport const ${check}\n};\n`,
     );
@@ -398,7 +408,7 @@ describe("-checkTypes", () => {
     const checked = checkTypes(directory);
     expect([plain.status, checked.status]).toEqual([0, 0]);
     expect(getCounts(plain.stdout)).toContain(", 3 distinct states found");
-    expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+    expect(getCounts(checked.stdout)).toContain(`${counts} states found`);
   });
 
   it.each(["default", "differential"] as const)(

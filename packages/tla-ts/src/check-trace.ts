@@ -72,7 +72,7 @@ interface TraceContext {
   parents: number[];
   actions: (string | undefined)[];
   stepActions: (SpecAction | undefined)[];
-  nextActions: readonly SpecAction[];
+  getNextActions: () => readonly SpecAction[];
   tracedSteps: WeakMap<TraceStep, TracedStep>;
   isTraceRebuilt: boolean;
   isTraceEffectFree: boolean;
@@ -155,7 +155,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     actionName: string | undefined,
   ): SpecAction | undefined => {
     if (recorded !== undefined) return recorded;
-    const nextActions = context.nextActions;
+    const nextActions = context.getNextActions();
     if (nextActions.length === 1) return nextActions[0];
     if (actionName === undefined || nextActions.length === 0) return undefined;
     if (uniqueActionByName === undefined) {

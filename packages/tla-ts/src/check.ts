@@ -46,7 +46,7 @@ import {
   isComplete,
 } from "./evaluate";
 import { ExportTables } from "./export-tables";
-import { getRootKey } from "./root-key";
+import { getRootKey, hasSearchedNext } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
 import { canonicalizeWithWalkLog } from "./js-tla-canonical";
@@ -804,14 +804,26 @@ const searchStates = (
   const runtime = environment.runtime;
   const is174 = runtime.version === "1.7.4";
   let description: SpecDescription | undefined;
+  let namedDescription: SpecDescription | undefined;
   const getDescription = () =>
     (description ??= getSpecDescription(
       config,
       environment,
       specification.instanceActions,
       getCheckerConfigStrings(runtime.seed),
+      { isSearched: true },
     ));
-  runtime.getSpecification = () => getSpecificationValue(getDescription(), config, environment);
+  const getNamedDescription = () => {
+    if (!hasSearchedNext(environment)) return getDescription();
+    return (namedDescription ??= getSpecDescription(
+      config,
+      environment,
+      specification.instanceActions,
+      getCheckerConfigStrings(runtime.seed),
+    ));
+  };
+  runtime.getSpecification = () =>
+    getSpecificationValue(getNamedDescription(), config, environment);
   let computedInitialStates: InitialStates | undefined;
   const getTraceSpec = createTraceSpecWriter(
     options.traceSpec,
@@ -990,8 +1002,14 @@ const searchStates = (
   const getFingerprintState = search.getFingerprintState;
   const fingerprintOrder = search.getFingerprintOrder();
   // Tool's constructor splits the next-state relation into actions before TLC checks anything.
-  const nextActions = getDescription().actions;
-  const covered = coverage && addActionCoverage(coverage, environment, getDescription());
+  const isNaming =
+    coverage !== undefined ||
+    config.properties.length > 0 ||
+    spec.temporals.length > 0 ||
+    options.stateGraph !== undefined ||
+    options.dump !== undefined;
+  const nextActions = (isNaming ? getNamedDescription() : getDescription()).actions;
+  const covered = coverage && addActionCoverage(coverage, environment, getNamedDescription());
   const coverageInits = covered?.inits ?? [];
   const coverageActions = covered?.actions ?? [];
   // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
@@ -1045,7 +1063,7 @@ const searchStates = (
       ? coverageActions.find(
           (item) => findCoveredSuccessor(coverage, item, state, isMatch) !== undefined,
         )
-      : nextActions.find(
+      : getNamedDescription().actions.find(
           (item) =>
             findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !==
             undefined,
@@ -1061,7 +1079,7 @@ const searchStates = (
         return undefined;
       });
     }
-    for (const action of nextActions) {
+    for (const action of getNamedDescription().actions) {
       const successor = findMatchingSuccessor(
         action.expression,
         state,
@@ -1577,7 +1595,7 @@ const searchStates = (
             ? findIncompleteStep(coverageActions, (item) =>
                 findCoveredIncompleteSuccessor(item, states[index], error.state),
               )
-            : findIncompleteStep(nextActions, (item) => {
+            : findIncompleteStep(getNamedDescription().actions, (item) => {
                 const next = findIncompleteSuccessor(
                   item.expression,
                   states[index],
@@ -1739,7 +1757,7 @@ const searchStates = (
     parents,
     actions,
     stepActions,
-    nextActions,
+    getNextActions: () => getNamedDescription().actions,
     tracedSteps,
     isTraceRebuilt,
     // With a VIEW, TLC first evaluates a filter in a state's variables when it prints the state.

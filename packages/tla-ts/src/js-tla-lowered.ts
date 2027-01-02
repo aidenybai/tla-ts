@@ -8,8 +8,11 @@ import {
   createSet,
   createSortedFunction,
   createTuple,
+  type CanonicalPage,
+  EDGE_STARTS,
   findKeyPosition,
   getPageRecord,
+  getNormalizedSetElements,
   getSequenceElements,
   getSequenceLength,
   getShape,
@@ -280,11 +283,7 @@ const comparePagePrefix = (
   return true;
 };
 
-const checkBaseStateFieldsAndHeaps = (
-  base: FunctionValue,
-  envId: number,
-  state: FunctionValue,
-): boolean | undefined => {
+const areStateFieldsKept = (base: FunctionValue, state: FunctionValue): boolean => {
   if (base.domain.length !== state.domain.length) return false;
   for (let index = 0; index < base.domain.length; index++) {
     const field = base.domain[index];
@@ -303,6 +302,15 @@ const checkBaseStateFieldsAndHeaps = (
     const stateField = state.range[index];
     if (baseField !== stateField && !valuesEqual(baseField, stateField)) return false;
   }
+  return true;
+};
+
+const checkBaseStateFieldsAndHeaps = (
+  base: FunctionValue,
+  envId: number,
+  state: FunctionValue,
+): boolean | undefined => {
+  if (!areStateFieldsKept(base, state)) return false;
   const baseEnvs = getRecordField(base, FIELDS.envs);
   const stateEnvs = getRecordField(state, FIELDS.envs);
   if (baseEnvs === undefined || stateEnvs === undefined) return undefined;
@@ -364,6 +372,191 @@ export const isBaseKept = (
   if (baseEnv === undefined) return undefined;
   if (environment !== baseEnv && !valuesEqual(environment, baseEnv)) return false;
   return checkBaseStateFieldsAndHeaps(base, envId, state);
+};
+
+const isPlainRangeKept = (page: Value, start: Value, first: number, end: number): boolean => {
+  for (let slot = first; slot < end; slot++) {
+    const record = getPageSlot(page, slot);
+    const startRecord = getPageSlot(start, slot);
+    if (record === undefined || startRecord === undefined) return false;
+    if (record !== startRecord && !valuesEqual(record, startRecord)) return false;
+  }
+  return true;
+};
+
+const isCanonicalRangeKept = (
+  page: CanonicalPage,
+  start: CanonicalPage,
+  first: number,
+  end: number,
+): boolean => {
+  if (page.domain.length < end || start.domain.length < end) return false;
+  const records = page.records;
+  const startRecords = start.records;
+  const isWrittenAtStart = start.writtenSlots !== undefined;
+  const written = page.writtenSlots;
+  const edges = page.edges;
+  const startEdges = start.edges;
+  for (let slot = first; slot < end; slot++) {
+    const record = records[slot];
+    if (record !== undefined && record === startRecords[slot]) continue;
+    const located = page.locations[slot];
+    let isSame =
+      !isWrittenAtStart &&
+      (written === undefined || ((written[slot >> 5] >>> (slot & 31)) & 1) === 0) &&
+      page.sources[slot] === start.sources[slot] &&
+      located === start.locations[slot];
+    if (isSame && located !== undefined && edges !== startEdges) {
+      const from = edges[EDGE_STARTS + slot];
+      const startFrom = startEdges[EDGE_STARTS + slot];
+      const count = edges[EDGE_STARTS + slot + 1] - from;
+      isSame = count === startEdges[EDGE_STARTS + slot + 1] - startFrom;
+      for (let index = 0; isSame && index < count; index++) {
+        isSame = edges[from + index] === startEdges[startFrom + index];
+      }
+    }
+    if (isSame) continue;
+    const made = getPageRecord(page, slot);
+    const startMade = getPageRecord(start, slot);
+    if (made !== startMade && !valuesEqual(made, startMade)) return false;
+  }
+  return true;
+};
+
+const getHeapPages = (state: Value, heap: Field): Value[] | undefined => {
+  const pages = getRecordField(getRecordField(state, heap), FIELDS.pages);
+  return pages === undefined ? undefined : getSequenceElements(pages);
+};
+
+const findNamePosition = (bindings: FunctionValue, name: Value): number => {
+  if (typeof name !== "object" || name.kind !== "Function") return findKeyPosition(bindings, name);
+  const units = name.range;
+  const domain = bindings.domain;
+  for (let position = 0; position < domain.length; position++) {
+    const key = domain[position];
+    if (key === name) return position;
+    if (typeof key !== "object" || key.kind !== "Function") continue;
+    const keyUnits = key.range;
+    if (keyUnits.length !== units.length) continue;
+    let index = 0;
+    while (index < units.length && keyUnits[index] === units[index]) index++;
+    if (index === units.length) return position;
+  }
+  return findKeyPosition(bindings, name);
+};
+
+export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
+  const parts = getSequenceElements(kept);
+  if (parts === undefined) return undefined;
+  if (parts.length === 0) return false;
+  if (parts.length !== 8) return undefined;
+  const start = parts[0];
+  const startPages = getSequenceElements(parts[1]);
+  const startEnvironments = getSequenceElements(parts[2]);
+  const ids = getNormalizedSetElements(parts[3], false);
+  const environmentId = parts[4];
+  const size = parts[5];
+  const bound = getSequenceElements(parts[6]);
+  const pages = getHeapPages(state, FIELDS.objs);
+  const environments = getHeapPages(state, FIELDS.envs);
+  if (
+    startPages === undefined ||
+    startEnvironments === undefined ||
+    ids === undefined ||
+    typeof environmentId !== "number" ||
+    typeof size !== "number" ||
+    bound === undefined ||
+    pages === undefined ||
+    environments === undefined
+  ) {
+    return undefined;
+  }
+  if (parts[7] === true) {
+    if (!isRecordValue(start) || !isRecordValue(state)) return undefined;
+    if (!areStateFieldsKept(start, state)) return false;
+  }
+  let lastPage: Value | undefined;
+  let lastStart: Value | undefined;
+  let canonicalPage: CanonicalPage | undefined;
+  let canonicalStart: CanonicalPage | undefined;
+  for (let next = 0; next < ids.length; next++) {
+    const node = ids[next];
+    if (typeof node !== "number") return undefined;
+    const position = Math.abs(node) - 1;
+    const slot = position % PAGE_SIZE;
+    const index = (position - slot) / PAGE_SIZE;
+    const page = node > 0 ? pages[index] : environments[index];
+    const startPage = node > 0 ? startPages[index] : startEnvironments[index];
+    if (page === startPage) continue;
+    if (page === undefined) return false;
+    let count = 1;
+    if (node > 0) {
+      while (slot + count < PAGE_SIZE && ids[next + 1] === node + count) {
+        count++;
+        next++;
+      }
+    }
+    if (page !== lastPage || startPage !== lastStart) {
+      lastPage = page;
+      lastStart = startPage;
+      canonicalPage = isCanonicalPage(page) ? page : undefined;
+      canonicalStart = isCanonicalPage(startPage) ? startPage : undefined;
+    }
+    if (
+      canonicalPage !== undefined && canonicalStart !== undefined
+        ? !isCanonicalRangeKept(canonicalPage, canonicalStart, slot, slot + count)
+        : !isPlainRangeKept(page, startPage, slot, slot + count)
+    ) {
+      return false;
+    }
+  }
+  for (let index = 0; index * PAGE_SIZE < size; index++) {
+    const page = pages[index];
+    const startPage = startPages[index];
+    if (page === startPage) continue;
+    if (page === undefined) return false;
+    const count = Math.min(PAGE_SIZE, size - index * PAGE_SIZE);
+    if (
+      isCanonicalPage(page) && isCanonicalPage(startPage)
+        ? !isCanonicalRangeKept(page, startPage, 0, count)
+        : !isPlainRangeKept(page, startPage, 0, count)
+    ) {
+      return false;
+    }
+  }
+  const slot = (environmentId - 1) % PAGE_SIZE;
+  const index = (environmentId - 1 - slot) / PAGE_SIZE;
+  if (environments[index] === undefined) return false;
+  const environment = getPageSlot(environments[index], slot);
+  const startEnvironment = getPageSlot(startEnvironments[index], slot);
+  if (environment === undefined) return false;
+  if (environment === startEnvironment) return true;
+  if (!isFunctionValue(environment) || !isFunctionValue(startEnvironment)) return undefined;
+  const kindIndex = getFieldIndex(startEnvironment, FIELDS.kind);
+  const bindingsIndex = getFieldIndex(startEnvironment, FIELDS.b);
+  const kind = startEnvironment.range[kindIndex];
+  if (kindIndex === -1 || bindingsIndex === -1) return undefined;
+  const shape = getShape(environment);
+  if (shape <= 0 || shape !== startEnvironment.shape) return undefined;
+  if (environment.range[kindIndex] !== kind) return false;
+  if (kind === "module") {
+    const moduleIndex = getFieldIndex(startEnvironment, FIELDS.module);
+    if (environment.range[moduleIndex] !== startEnvironment.range[moduleIndex]) return false;
+  }
+  const bindings = environment.range[bindingsIndex];
+  const startBindings = startEnvironment.range[bindingsIndex];
+  if (!isFunctionValue(bindings) || !isFunctionValue(startBindings)) return undefined;
+  for (const name of bound) {
+    const startPosition = findNamePosition(startBindings, name);
+    if (startPosition === -1) return undefined;
+    const position =
+      bindings.domain === startBindings.domain ? startPosition : findNamePosition(bindings, name);
+    if (position === -1) return false;
+    const binding = bindings.range[position];
+    const startBinding = startBindings.range[startPosition];
+    if (binding !== startBinding && !valuesEqual(binding, startBinding)) return false;
+  }
+  return true;
 };
 
 interface BindingInfo {

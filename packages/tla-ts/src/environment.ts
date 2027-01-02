@@ -183,6 +183,7 @@ import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
 import { createValueSorter, isValueOrderKept, isTlcInteger, type Value } from "./values";
 import type { TlcVersion } from "./tlc/version";
+import { getLocationModule } from "./source-location";
 
 interface EnvironmentOptions {
   source: string | Module;
@@ -1570,7 +1571,7 @@ export const createEnvironment = (
     has: (definition: Definition) => {
       if (narrowDefinitionSet.has(definition)) return true;
       if (narrowModules.size === 0) return false;
-      const bodyModule = getBodyModule(definition) ?? definition.location.range?.module;
+      const bodyModule = getBodyModule(definition) ?? getLocationModule(definition.location);
       return bodyModule !== undefined && narrowModules.has(bodyModule);
     },
     hasModule: (moduleName: string) => narrowModules.has(moduleName),
@@ -3155,7 +3156,9 @@ export const createEnvironment = (
       key: declaration.kind === "Constant" ? getKey(declaration) : declaration.name,
       arity: declaration.arity,
       kind: declaration.kind,
-      range: declaration.location.range,
+      get range() {
+        return declaration.location.range;
+      },
     });
     const firstDeclarations = new Map<string, (typeof declarations)[number]>();
     for (const declaration of declarations) {
@@ -3204,7 +3207,9 @@ export const createEnvironment = (
       arity: declaration.arity,
       params: Array(declaration.arity).fill(0),
       kind: "Definition",
-      range: declaration.location.range,
+      get range() {
+        return declaration.location.range;
+      },
     });
     const getInstanceSymbol = (instance: Instance, name: string): ModuleSymbol => ({
       key: `${name}${KEY_SEPARATOR}${scope.id}`,

@@ -105,6 +105,7 @@ const SLOW_TESTS = [
   "typescript-endless-counter",
   "typescript-environment",
   "typescript-examples",
+  "typescript-fixed-calls",
   "typescript-host-globals",
   "typescript-host-values",
   "typescript-intl-times",

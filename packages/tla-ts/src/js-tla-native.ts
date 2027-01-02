@@ -6,9 +6,20 @@ import {
   TlaInvariantError,
 } from "./errors";
 import { parse } from "./parser";
-import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import {
+  canonicalCounts,
+  getKeptStart,
+  isHeldUnwritten,
+  isCheckKept,
+  JS_TLA_CANONICAL_OPERATORS,
+} from "./js-tla-canonical";
 import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
-import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
+import {
+  createLoweredEngine,
+  isArrayIndexUnitsValue,
+  isBaseKept,
+  isStartKept,
+} from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
 import {
@@ -646,6 +657,27 @@ const createJsTlaProgramOperators = (
         args,
         context,
         isBaseKept(args[0], args[1], args[2], args[3]),
+      );
+    }),
+    {
+      ...define("StartKept", 2, (args, context) => {
+        if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+        return checkLowered(
+          "StartKept",
+          args,
+          context,
+          isHeldUnwritten(args[0], args[1]) || isStartKept(args[0], args[1]),
+        );
+      }),
+      isTrueAt: canonicalCounts.isDifferential ? undefined : isHeldUnwritten,
+    },
+    define("KeptStart", 4, (args, context) => {
+      if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+      return checkLowered(
+        "KeptStart",
+        args,
+        context,
+        getKeptStart(args[0], args[1], args[2], args[3]),
       );
     }),
     define("MaterializeValue", 2, (args, context) => {

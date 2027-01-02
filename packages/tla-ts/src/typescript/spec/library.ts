@@ -231,6 +231,8 @@ interface JsTlaTexts {
   modules: [name: string, text: string][];
 }
 
+const MODULE_NAMES = ["ESNumber", "ESBigNat"];
+
 // Bun lists a directory in the order the file system keeps it, and Node sorts it.
 const readPartNames = (partsDirectory: string) =>
   process
@@ -246,52 +248,46 @@ export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   return {
     core: read("JS.tla"),
     parts: readPartNames(path.join(directory, "parts")).map((name) => [name, read("parts", name)]),
-    modules: ["ESNumber", "ESBigNat"].map((name) => [name, read(`${name}.tla`)]),
+    modules: MODULE_NAMES.map((name) => [name, read(`${name}.tla`)]),
   };
 };
 
-const isAsciiBufferFallback = (buffer: Uint8Array) => {
-  for (let index = 0; index < buffer.length; index++) {
-    if (buffer[index] >= 128) return false;
-  }
-  return true;
-};
+const READ_SIZE = 1 << 18;
 
 export const getJsTlaDirectoryHash = (directory: string) => {
   const files = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
-  const isAsciiBuffer = process.getBuiltinModule("node:buffer")?.isAscii ?? isAsciiBufferFallback;
-  const updateBuffer = (buffer: Buffer) => {
-    if (isAsciiBuffer(buffer)) {
-      hash.update(`${buffer.byteLength}:`).update(buffer);
-    } else {
-      const text = buffer.toString("utf8");
-      hash.update(`${text.length}:`).update(text);
+  const buffer = Buffer.allocUnsafeSlow(READ_SIZE);
+  const updateFile = (...names: string[]) => {
+    const descriptor = files.openSync(path.join(directory, ...names), "r");
+    try {
+      hash.update(`${files.fstatSync(descriptor).size}:`);
+      for (;;) {
+        const count = files.readSync(descriptor, buffer, 0, READ_SIZE, null);
+        if (count === 0) break;
+        hash.update(buffer.subarray(0, count));
+      }
+    } finally {
+      files.closeSync(descriptor);
     }
   };
-  const updateString = (text: string) => {
-    hash.update(`${text.length}:`).update(text);
-  };
-  updateBuffer(files.readFileSync(path.join(directory, "JS.tla")));
-  const partsDirectory = path.join(directory, "parts");
-  const partNames = readPartNames(partsDirectory);
-  for (let index = 0; index < partNames.length; index++) {
-    const name = partNames[index];
-    updateString(name);
-    updateBuffer(files.readFileSync(path.join(partsDirectory, name)));
+  updateFile("JS.tla");
+  for (const name of readPartNames(path.join(directory, "parts"))) {
+    hash.update(`${Buffer.byteLength(name)}:${name}`);
+    updateFile("parts", name);
   }
-  updateString("ESNumber");
-  updateBuffer(files.readFileSync(path.join(directory, "ESNumber.tla")));
-  updateString("ESBigNat");
-  updateBuffer(files.readFileSync(path.join(directory, "ESBigNat.tla")));
+  for (const name of MODULE_NAMES) {
+    hash.update(`${Buffer.byteLength(name)}:${name}`);
+    updateFile(`${name}.tla`);
+  }
   return hash.digest("hex");
 };
 
 export const getJsTlaTextsHash = (texts: JsTlaTexts) => {
   const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
   for (const text of [texts.core, ...[...texts.parts, ...texts.modules].flat()]) {
-    hash.update(`${text.length}:`).update(text);
+    hash.update(`${Buffer.byteLength(text)}:`).update(text);
   }
   return hash.digest("hex");
 };

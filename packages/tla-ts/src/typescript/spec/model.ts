@@ -46,7 +46,7 @@ import {
   getRuntimeAllGlobals,
   type JsTlaSpec,
 } from "./compile";
-import { hasEvalOrFunctionCalls } from "./eval-code";
+import { hasEvalOrFunctionCalls, isCodeKey } from "./eval-code";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -81,6 +81,7 @@ import {
 } from "./react";
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
+import { type ClosedParts, findClosedChecks, findStateReaders } from "./state-reads";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -98,6 +99,7 @@ import {
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getModuleId, getModuleKeys } from "./module-order";
 import { getUnitsOf, isTlaString } from "./units";
+import { SEARCHED_NEXT } from "../../root-key";
 import { FREE_TAGS, getDocumentedErrors, getTags } from "./tags";
 
 export interface LimitedClasses {
@@ -793,6 +795,7 @@ interface LoweredStepOptions {
   isMatched: boolean;
   kept: readonly string[];
   isHolding: boolean;
+  isSettling: boolean;
 }
 
 const getLoweredSteps = (
@@ -802,7 +805,7 @@ const getLoweredSteps = (
   loweredText = LOWERED_DEFINITIONS,
 ) => {
   const isModule = options.isModule;
-  const isShared = isModule || options.kept.length > 0;
+  const isShared = isModule || options.kept.length > 0 || options.isSettling;
   const holder = options.kept.length > 0 ? "a constant or another module" : "another module";
   const fields = instance?.fields.map((field) => field.name) ?? [];
   const bound = names.filter((name) => !fields.includes(name));
@@ -860,7 +863,7 @@ const getLoweredSteps = (
           HELD_VALUES,
         ]
       : []),
-    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == ${getInitial(name)}`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == ${getInitial(name)}`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF ${isModule || options.kept.length > 0 ? "" : "ids # <<>> /\\ "}CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, ProgramSetup(InitialState).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN ${instance === undefined ? written : `WithInstanceFields(${bound.length === 0 ? `${last}.s` : written}, E(ModelBase, ModelEnv), <<${fields.map((name) => `v${names.indexOf(name) + 1}.v`).join(", ")}>>)`}`,
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isShared ? `\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that ${holder} holds")` : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     ...(isChosen
@@ -1219,6 +1222,7 @@ const isReadingModuleThis = (node: ts.Node): boolean =>
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
+  isBuildingCode?: boolean;
   isLoopNative?: boolean;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
@@ -1255,6 +1259,8 @@ interface ModelOptions {
 }
 
 const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
+
+const START_SET = "InitialSet == {ModelStartState}";
 
 interface ModelRetry {
   retry: ModelOptions;
@@ -2734,11 +2740,32 @@ const tryPlanModel = (
   });
   const variable = lowered === undefined ? "heap" : "model";
   const held = lowerable?.held ?? new Set<string>();
+  const topLevel = today.takeTopLevel();
+  const stateReaders =
+    lowered === undefined || topLevel === undefined
+      ? undefined
+      : findStateReaders(
+          topLevel,
+          new Set([
+            ...lowered,
+            ...today.variables.map((stateVariable) => stateVariable.name),
+            ...(instance === undefined ? [] : [instance.instance]),
+          ]),
+        );
+  const closedChecks =
+    lowered !== undefined || isCommonJs || options.isBuildingCode === true || topLevel === undefined
+      ? new Map<string, ClosedParts>()
+      : findClosedChecks(topLevel, today.repeatedReads);
+  const isSettledAtStart = (name: string) =>
+    stateReaders !== undefined &&
+    today.repeatedReads.get(name)?.some((read) => stateReaders.has(read)) === false;
+  const isSettling = today.repeated.values().some(isSettledAtStart);
   const loweredOptions = {
     isModule,
     isMatched: isMatching(loweredFile),
     kept: lowerable?.kept ?? [],
     isHolding: held.size > 0,
+    isSettling,
   };
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
@@ -3175,8 +3202,11 @@ const tryPlanModel = (
   const started = lowered === undefined ? "ModelStartState" : "ModelInitial";
   const defined = new Set<string>();
   const assumedNames = new Map<string, string>();
+  const isRepeated = (name: string) =>
+    isStateless || (today.repeated.has(name) && !isSettledAtStart(name));
+  const isStartSkipped = !isStateless && !isMounting && today.typeChecks === undefined;
   const defineAssumed = (name: string, body: string) => {
-    if (!isStateless) {
+    if (!isRepeated(name)) {
       steps.push(`${name} == ${body}`);
       return;
     }
@@ -3255,6 +3285,25 @@ const tryPlanModel = (
     (isGuarded ? guardedDomains : argumentDomains).set(key, domain);
     return domain;
   };
+  const keptGuards = new Map<string, string>();
+  const keptChecks: { kept: string; startChanges: string; checked: string }[] = [];
+  const searchedSteps = new Map<Expression, string>();
+  const getKeptGuard = (name: string, startChanges: string) => {
+    const closed = closedChecks.get(name);
+    if (closed === undefined) return undefined;
+    const known = keptGuards.get(name);
+    if (known !== undefined) return known;
+    const printNames = (names: readonly string[]) => `<<${names.map(getUnitsOf).join(", ")}>>`;
+    const kept = getFreeName(`KeptCheck${keptGuards.size}`);
+    const checked = isModule
+      ? `<<TRUE, ${printNames(closed.held)}, <<>>, ${printNames(closed.imported)}, <<>>, TRUE>>`
+      : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}, ${closed.isAlone ? "TRUE" : "FALSE"}>>`;
+    keptChecks.push({ kept, startChanges, checked });
+    const guard = `StartKept(${variable}, ${kept})`;
+    keptGuards.set(name, guard);
+    return guard;
+  };
+  const laterSteps: string[] = [];
   const defineCheckStep = (
     name: string,
     kind:
@@ -3265,12 +3314,25 @@ const tryPlanModel = (
       | "AwaitedFaultStepOf"
       | "SettledFaultStepOf",
     bounds: Bound[],
-    flags: { isSkippable: boolean },
+    flags: { isSkippable: boolean; startChanges?: string },
   ): Expression => {
+    const startChanges = flags.startChanges;
     const names = boundNames(bounds);
+    const guard = startChanges === undefined ? undefined : getKeptGuard(name, startChanges);
+    const isUnreached = guard !== undefined;
+    const tags = exported.get(name)?.tags;
+    const isHoisted =
+      startChanges !== undefined &&
+      bounds.length > 0 &&
+      tags?.has("fair") !== true &&
+      tags?.has("strongFair") !== true;
+    const skipped =
+      guard ?? `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`;
+    const skipProved = startChanges === undefined ? "" : `IF ${skipped} THEN FALSE ELSE `;
     const step = defineCheck(name, kind, bounds);
-    steps.push(
-      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${variable}' \\in ${step(variable, names)}`,
+    const taken = `${variable}' \\in ${step(variable, names)}`;
+    (isUnreached ? laterSteps : steps).push(
+      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${taken}`,
     );
     const location = module.location;
     const applied: Expression =
@@ -3282,21 +3344,28 @@ const tryPlanModel = (
             args: names.map((bound) => ({ kind: "Identifier", name: bound, location })),
             location,
           };
-    return bounds.length === 0
-      ? applied
-      : {
-          kind: "Exists",
-          bounds: bounds.map((bound) => ({
-            ...bound,
-            set: {
-              kind: "Identifier",
-              name: getArgumentDomain(bound.set, flags.isSkippable),
-              location,
-            },
-          })),
-          body: applied,
-          location,
-        };
+    if (bounds.length === 0) return applied;
+    const constantBounds = bounds.map((bound) => ({
+      ...bound,
+      set: {
+        kind: "Identifier" as const,
+        name: getArgumentDomain(bound.set, flags.isSkippable),
+        location,
+      },
+    }));
+    const exists: Expression = {
+      kind: "Exists",
+      bounds: constantBounds,
+      body: applied,
+      location,
+    };
+    if (isHoisted) {
+      const ranges = constantBounds.map(
+        (bound) => `\\E ${boundNames([bound]).join(", ")} \\in ${bound.set.name} : `,
+      );
+      searchedSteps.set(exists, `${skipProved}${ranges.join("")}${getGrowthGuard(name)}${taken}`);
+    }
+    return exists;
   };
   const checkFairness: Expression[] = [];
   const addCheckStep = (name: string, step: Expression) => {
@@ -3309,17 +3378,11 @@ const tryPlanModel = (
         : undefined;
     if (kind === undefined) return;
     const location = module.location;
-    const getFair = (action: Expression): Expression => ({
-      kind,
-      subscript: { kind: "Identifier", name: "vars", location },
-      action,
-      location,
-    });
-    checkFairness.push(
-      step.kind === "Exists"
-        ? { ...step, kind: "Forall", body: getFair(step.body) }
-        : getFair(step),
-    );
+    const getFair = (action: Expression): Expression =>
+      action.kind === "Exists"
+        ? { ...action, kind: "Forall", body: getFair(action.body) }
+        : { kind, subscript: { kind: "Identifier", name: "vars", location }, action, location };
+    checkFairness.push(getFair(step));
   };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
@@ -3569,10 +3632,11 @@ const tryPlanModel = (
         const holds = quantify(bounds, check(started, names));
         const skipped = getSkipped(name, bounds);
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
-        if (isStateless) {
+        if (isRepeated(name)) {
           const later = quantify(bounds, check(variable, names));
-          steps.push(
-            `${name} == ${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
+          const guard = isStartSkipped ? getKeptGuard(name, "{}") : undefined;
+          (guard === undefined ? steps : laterSteps).push(
+            `${name} == ${guard === undefined ? "" : `${guard} \\/ `}${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
           );
           laterInvariants.push(name);
         }
@@ -3620,11 +3684,22 @@ const tryPlanModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m${conditions.length === 0 ? "" : `, CASE ${conditions.join(" [] ")} [] OTHER -> ""`}>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
-      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
+      const startChanges =
+        !isSettledAtStart(name) && (!isStartSkipped || !isRepeated(name))
+          ? undefined
+          : define(
+              "StartChanges",
+              (operatorName) =>
+                `${operatorName} == ${skipped === undefined ? "" : `IF ${skipped} # "" THEN {} ELSE `}{v \\in DOMAIN ${calls} : ${calls}[v].changed}`,
+            );
+      const changed =
+        startChanges === undefined
+          ? `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`
+          : `(\\E v \\in ${startChanges} : ${calls}[v].thrown = <<>>)`;
       const location = getLocation(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
-      if (isStateless) {
-        changes.push(changed);
+      if (isStateless) changes.push(changed);
+      if (isRepeated(name)) {
         addCheckStep(
           name,
           defineCheckStep(
@@ -3641,7 +3716,7 @@ const tryPlanModel = (
                 ? "CheckStepOf"
                 : "FaultStepOf",
             bounds,
-            { isSkippable },
+            { isSkippable, startChanges },
           ),
         );
       }
@@ -3649,7 +3724,7 @@ const tryPlanModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${isSettledAtStart(name) ? `IF ${startChanges} # {} THEN LowerStop("a change that a check makes") ELSE ` : ""}${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
       if (isSettled) {
@@ -3998,8 +4073,13 @@ const tryPlanModel = (
     lowered === undefined &&
     hasModelStepStart &&
     thrownInstances.length === 0
-      ? ["InitialSet == {ModelStartState}", `Init == ${variable} \\in InitialSet${idleInit}`]
+      ? [START_SET, `Init == ${variable} \\in InitialSet${idleInit}`]
       : initialSteps;
+  const startTest =
+    resolvedInitialSteps[0] === START_SET ? "" : "InitialSet = {ModelStartState} /\\ ";
+  const own = isModule
+    ? "ModuleAt(ModelStartState, ModelStartState.moduleIds[<<ModelStartState.realmId, HostEntryFile>>]).env"
+    : "E(ModelStartState, ModelStartState.globalEnv).declRec";
   steps.push(
     ...(isStateless
       ? [
@@ -4015,6 +4095,11 @@ const tryPlanModel = (
               `Init == ${variable} \\in ${mounts.join(" \\cup ")}`,
             ]
           : resolvedInitialSteps),
+    ...keptChecks.map(
+      (check) =>
+        `${check.kept} == IF ${startTest}${check.startChanges} = {} THEN KeptStart(ModelStartState, InitialState, -${own}, ${check.checked}) ELSE <<>>`,
+    ),
+    ...laterSteps,
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
@@ -4029,6 +4114,28 @@ const tryPlanModel = (
                 isBulleted: true,
                 location: module.location,
               },
+      }),
+    );
+  }
+  if (next?.kind === "Operator" && rewrittenNext !== undefined && searchedSteps.size > 0) {
+    steps.push(
+      printDefinition({
+        ...next,
+        name: SEARCHED_NEXT,
+        body: {
+          kind: "Or",
+          operands: [
+            rewrittenNext,
+            ...checkSteps.map((step): Expression => {
+              const searched = searchedSteps.get(step);
+              return searched === undefined
+                ? step
+                : { kind: "Identifier", name: `(${searched})`, location: module.location };
+            }),
+          ],
+          isBulleted: true,
+          location: module.location,
+        },
       }),
     );
   }
@@ -4470,7 +4577,19 @@ const tryPlanModel = (
         return compiled.loadModule(name);
       },
       isScript: false,
-      learnKeys: (keys) => finish(compiled.learnKeys(keys)),
+      learnKeys: (keys) => {
+        const heap =
+          (isSettling || keptChecks.length > 0) && keys.some(isCodeKey)
+            ? compileModelToJsTla(written, fileName, runtime, {
+                ...options,
+                isLowerable: isSettling ? false : options.isLowerable,
+                isBuildingCode: true,
+              })
+            : undefined;
+        return heap === undefined || heap.isScript
+          ? finish(compiled.learnKeys(keys))
+          : heap.learnKeys(keys);
+      },
       answerHost: compiled.answerHost,
       orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
       notes: [
