@@ -108,7 +108,10 @@ export const writeAll = (descriptor: number, bytes: Uint8Array) => {
     try {
       written += fileSystem.writeSync(descriptor, bytes, written);
     } catch (error) {
-      if (getErrorCode(error) !== "EAGAIN") throw error;
+      const code = getErrorCode(error);
+      // TLC and SANY print through Java's PrintStream, which drops what a closed pipe can't take.
+      if (code === "EPIPE" && descriptor !== PIPE_DESCRIPTOR) return;
+      if (code !== "EAGAIN") throw error;
     }
   }
 };
