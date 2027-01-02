@@ -218,6 +218,15 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
+  it("rejects a field name left of its bullet as SANY does", () => {
+    expect(() => parseModule("---- MODULE M ----\nA ==\n  /\\ c .\n g\n====")).toThrow(
+      TlaSyntaxError,
+    );
+    expect(
+      parseModule("---- MODULE M ----\nA ==\n  /\\ c\n .g\n====").definitions[0].body,
+    ).toMatchObject({ kind: "FieldAccess", field: "g" });
+  });
+
   it.each([
     ["a \\in L:: b /\\ c", true],
     ["~ L:: a /\\ b", true],
@@ -234,6 +243,23 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
+  it.each(["{a \\in b /\\ c}", "{a \\in b /\\ c, c}"])(
+    "reads the first element of %s as (a \\in b) /\\ c, as the grammar and tlapm do",
+    (expression) => {
+      const definition = parseModule(
+        `---- MODULE M ----\nCONSTANTS a, b, c\nA == ${expression}\n====`,
+      ).definitions.find((item) => item.name === "A");
+      const body = definition?.body;
+      expect(body?.kind === "SetEnumeration" && body.elements[0]).toMatchObject({
+        kind: "And",
+        operands: [
+          { kind: "Apply", operator: "\\in", args: [{ name: "a" }, { name: "b" }] },
+          { name: "c" },
+        ],
+      });
+    },
+  );
+
   it.each(["{a \\in b # TRUE}", "{a \\in b = b}"])(
     "reads the whole expression after the \\in of %s as its set as SANY does",
     (expression) => {
@@ -246,6 +272,31 @@ describe("parseModule reads operators like SANY", () => {
       });
     },
   );
+
+  it.each([
+    ["{a \\in ", "}"],
+    ["{a \\in b = ", "}"],
+    ["{a \\in ", " = b}"],
+    ["{a \\in b /\\ ", "}"],
+    ["{a \\in ", " /\\ b}"],
+  ])("reads each of 30 nested sets %s...%s once", (opening, closing) => {
+    const expression = `${opening.repeat(30)}b${closing.repeat(30)}`;
+    const definitions = parseModule(
+      `---- MODULE M ----\nCONSTANTS a, b\nA == ${expression}\n====`,
+    ).definitions;
+    expect(definitions.at(-1)?.body.kind).toBe("SetEnumeration");
+  });
+
+  it("reads {x \\in S /\\ b : p} as a set filter over S /\\ b", () => {
+    const definition = parseModule(
+      "---- MODULE M ----\nCONSTANTS S, b, p\nA == {x \\in S /\\ b : p}\n====",
+    ).definitions.find((item) => item.name === "A");
+    expect(definition?.body).toMatchObject({
+      kind: "SetFilter",
+      bound: { set: { kind: "And" } },
+      predicate: { name: "p" },
+    });
+  });
 
   it("reads {a, e \\in S} and {<<a, e>> \\in S} as set enumerations, which SANY rejects", async () => {
     const result = await check({

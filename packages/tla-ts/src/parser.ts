@@ -160,6 +160,7 @@ export const INFIX_OPERATORS = new Map<string, InfixOperator>([
 ]);
 
 const NEGATION_PRECEDENCE = 12;
+const RELATION_PRECEDENCE = 5;
 
 const PREFIX_PRECEDENCE = new Map<string, Precedence>([
   ["~", { low: 4, high: 4 }],
@@ -1227,13 +1228,59 @@ export const parse = (
       };
     });
 
-  const parseSetMembership = (): Expression => {
-    const start = cursor;
+  const getLooseInfix = (expression: Expression) => {
+    if (parenthesizedRanges.has(expression)) return undefined;
+    if (expression.kind === "And" || expression.kind === "Or") {
+      const infix = INFIX_OPERATORS.get(expression.kind === "And" ? "/\\" : "\\/");
+      return infix && !expression.isBulleted ? { infix, operands: expression.operands } : undefined;
+    }
+    if (expression.kind !== "Apply" || expression.argumentsRange) return undefined;
+    const infix = INFIX_OPERATORS.get(expression.operator);
+    return infix && infix.low <= RELATION_PRECEDENCE
+      ? { infix, operands: expression.args }
+      : undefined;
+  };
+
+  const getEndToken = (expression: Expression) => {
+    const parenthesized = parenthesizedRanges.get(expression);
+    return parenthesized instanceof TokenRange
+      ? parenthesized.endToken
+      : getTokenLocation(expression.location).endToken;
+  };
+
+  const readMembership = (
+    element: Expression,
+    location: SourceLocation,
+    set: Expression,
+    start: number,
+  ): Expression | undefined => {
+    const loose = getLooseInfix(set);
+    const end = getEndToken(set);
+    if (!loose) {
+      return withRange(
+        { kind: "Apply", operator: "\\in", args: [element, set], location },
+        start,
+        end,
+      );
+    }
+    if (loose.infix.high >= RELATION_PRECEDENCE) return undefined;
+    const first = readMembership(element, location, loose.operands[0], start);
+    if (!first) return undefined;
+    loose.operands[0] = first;
+    return withRange(set, start, end);
+  };
+
+  // Deviation from SANY: TLAplusParser#BraceCases reads {a \in S /\ b} as {a \in (S /\ b)}; tla-ts reads {(a \in S) /\ b}, as the grammar does, and keeps SANY's reading only where the grammar has none, as in {a \in S = b}.
+  const parseSetMembership = (start: number, readSet?: Expression): Expression => {
+    const end = cursor;
+    cursor = start;
     const element = withRange(parsePrefix(), start);
     const location = getLocation(advance());
-    return withRange(
-      { kind: "Apply", operator: "\\in", args: [element, commit(parseExpression)], location },
-      start,
+    if (readSet) cursor = end;
+    const set = readSet ?? commit(parseExpression);
+    return (
+      readMembership(element, location, set, start) ??
+      withRange({ kind: "Apply", operator: "\\in", args: [element, set], location }, start)
     );
   };
 
@@ -1241,6 +1288,8 @@ export const parse = (
     withBracketLayout(() => {
       const location = getLocation(start);
       if (accept("}")) return { kind: "SetEnumeration", elements: [], location };
+      const isSanyMembership = !isTlapm && peek().kind === "Identifier" && isAt("\\in", 1);
+      let first: Expression | undefined;
       if (isBoundAhead() && (peek(1).text === "\\in" || isAt("<<"))) {
         const checkpoint = cursor;
         const pattern = parsePattern();
@@ -1251,11 +1300,11 @@ export const parse = (
           expect("}");
           return { kind: "SetFilter", bound: { pattern, set }, predicate, location };
         }
-        cursor = checkpoint;
+        if (isSanyMembership) first = parseSetMembership(checkpoint, set);
+        else cursor = checkpoint;
       }
       // Deviation from SANY: TLAplusParser#matchFcnConst reads the a, e in {a, e \in S} or the <<1, 2>> in {<<1, 2>> \in S} as a bound, a bug its comment names; tla-ts reads a set enumeration, as the grammar does.
-      const first =
-        peek().kind === "Identifier" && isAt("\\in", 1) ? parseSetMembership() : parseExpression();
+      first ??= isSanyMembership ? parseSetMembership(cursor) : parseExpression();
       // Deviation from SANY: TLAplusParser#BraceCases rejects {e \in S : x \in T} for an e that binds no name, as in {1 \in S : x \in T} or {@ \in S : x \in T}, an incorrect error its comment names; tla-ts reads a set of all.
       if (accept(":")) {
         const bounds = parseBounds();
@@ -1717,8 +1766,9 @@ export const parse = (
         left = withRange({ kind: "FunctionApplication", function: left, args, location }, start);
         continue;
       }
-      if (token.text === "." && isFieldName(peek(1))) {
+      if (token.text === ".") {
         const location = getLocation(token);
+        if (!isFieldName(peek(1))) throw createUnexpected("Expected a record field name");
         advance();
         rejectAt("a record field selector");
         const field = advance().text;

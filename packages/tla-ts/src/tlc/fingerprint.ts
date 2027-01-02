@@ -1866,7 +1866,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
   low = 0;
   hasModelValue = false;
   const recordCount = functionValue.records.length;
-  const hashes = functionValue.hashes;
+  const keys = functionValue.keys;
   const locations = functionValue.locations;
   const sources = functionValue.sources;
   const edges = functionValue.edges;
@@ -1918,7 +1918,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
               continue;
             }
           }
-          const slotHash = hashes[slot];
+          const slotHash = keys[2 * slot];
           if (slotHash !== 0 && slotHash !== -1) {
             const sIdx = slotHash & SLOT_HASH_MASK;
             if (slotHashKeys[sIdx] === slotHash) {
@@ -2237,7 +2237,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
           continue;
         }
       }
-      const slotHash = written ? record.hash : hashes[slot];
+      const slotHash = written ? record.hash : keys[2 * slot];
       if (slotHash !== 0 && slotHash !== -1) {
         const sIdx = slotHash & SLOT_HASH_MASK;
         if (slotHashKeys[sIdx] === slotHash) {
