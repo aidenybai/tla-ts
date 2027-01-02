@@ -25,6 +25,7 @@ import {
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
+import { loadSanyStandardData } from "./sany/standard-loader";
 import { compileTraced, createLearner } from "./learning";
 import {
   type CliSettings,
@@ -127,6 +128,7 @@ export const checkWithClock = async (
   clock: Clock,
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
+  await loadSanyStandardData();
   const givenPrint = options.onPrint ?? console.log;
   const skippedLines: string[] = [];
   const metLaws = new Set<string>();
