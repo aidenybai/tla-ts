@@ -2,6 +2,7 @@ import { KeyKind, PlanKind, SignatureKind } from "./rule-plans";
 import { getPlanNode, type PlanNode, type StatePlan, StateWriter } from "./state-codec";
 import {
   ATOM_BASE,
+  createArena,
   DEOPT,
   getFullOrbits,
   hashWords,
@@ -53,8 +54,8 @@ export interface StateKeyPlan {
 
 const WORD = 9;
 
-const FIRST_SEED = 0x811c9dc5;
-const SECOND_SEED = 0x9747b28c;
+export const FIRST_SEED = 0x811c9dc5;
+export const SECOND_SEED = 0x9747b28c;
 
 const FIRST_ATOM_MARK = 0x5bd1e995;
 const SECOND_ATOM_MARK = 0x3c6ef372;
@@ -70,13 +71,13 @@ const toWord = (value: Plain): number => {
   throw DEOPT;
 };
 
-const mixFirst = (hash: number, word: number) => {
+export const mixFirst = (hash: number, word: number) => {
   const mixed = Math.imul(word, 0xcc9e2d51);
   const next = hash ^ Math.imul((mixed << 15) | (mixed >>> 17), 0x1b873593);
   return (Math.imul((next << 13) | (next >>> 19), 5) + 0xe6546b64) | 0;
 };
 
-const mixSecond = (hash: number, word: number) => {
+export const mixSecond = (hash: number, word: number) => {
   const mixed = Math.imul(word, 0x85ebca77);
   const next = hash ^ Math.imul((mixed << 13) | (mixed >>> 19), 0xc2b2ae3d);
   return (Math.imul((next << 17) | (next >>> 15), 9) + 0x27d4eb2f) | 0;
@@ -923,21 +924,44 @@ class ParentKeys {
   }
 }
 
-/** Hashes the image that `SYMMETRY` gives a state, which is the one whose hashes are the smallest. */
-export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs, recPools: RecPool[]) => {
+const createKeyVariables = (plan: StateKeyPlan, inputs: CodeInputs, recPools: RecPool[]) => {
   const keyNodes = new Map<KeyPlan, KeyNode>();
   const plainNodes = new Map<StatePlan, PlanNode>();
-  const preimages = inputs.preimages;
-  const variables = plan.variables.map((variable, index) => {
+  return plan.variables.map((variable, index) => {
     const pool = plan.pools[index];
     return new KeyVariable(
       variable,
       index,
       createKeyNode(plan.plans[index], keyNodes, plainNodes),
       pool === undefined ? undefined : recPools[pool],
-      preimages.length,
+      inputs.preimages.length,
     );
   });
+};
+
+/** Writes the hashes that a record adds to the key of a set of them, under each image. */
+export const createRecordHasher = (plan: StateKeyPlan, inputs: CodeInputs, recPools: RecPool[]) => {
+  const variables = createKeyVariables(plan, inputs, recPools);
+  const hasher = new KeyHasher(createArena(), inputs.atoms, inputs.texts.length);
+  return (place: number, id: number, terms: Int32Array, start: number) => {
+    const variable = variables[place];
+    const pool = variable.pool;
+    if (pool === undefined) throw DEOPT;
+    for (let image = 0; image < inputs.preimages.length; image++) {
+      hasher.select(image);
+      hasher.low = 0;
+      hasher.high = 0;
+      hasher.addRecord(variable, pool, id, 1);
+      terms[start + 2 * image] = hasher.low;
+      terms[start + 2 * image + 1] = hasher.high;
+    }
+  };
+};
+
+/** Hashes the image that `SYMMETRY` gives a state, which is the one whose hashes are the smallest. */
+export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs, recPools: RecPool[]) => {
+  const preimages = inputs.preimages;
+  const variables = createKeyVariables(plan, inputs, recPools);
   const atomCount = inputs.texts.length;
   const sums = new Int32Array(atomCount);
   const tied = new Int32Array(preimages.length);

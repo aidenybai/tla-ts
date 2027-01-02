@@ -1,5 +1,6 @@
 import { RepeatedSteps } from "./repeated-steps";
 import type { PackedStates } from "./packed-states";
+import type { RowImages } from "./row-images";
 import { keepUnsent, type SentStates, touchClaims } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
 import type { EmitStates, FasterRule } from "./rule-engine";
@@ -276,6 +277,8 @@ export interface CompiledSpec {
   stateBytes?: number;
   /** Set if each state is a row of packed values, instead of a word for each variable. */
   packedStates?: PackedStates;
+  /** Set if `SYMMETRY` maps packed states to each other. */
+  rowImages?: RowImages;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
@@ -2703,7 +2706,7 @@ const createExpand = (
   const createWordWorkerNext = compiled.createWordWorkerNext;
   const packedStates = compiled.packedStates;
   const canExpandWords =
-    isEncoded && !hasActionProperties && (packedStates !== undefined || !hasModelConstraints);
+    !hasActionProperties && (packedStates !== undefined || (isEncoded && !hasModelConstraints));
   const expandWords = canExpandWords ? createWordWorkerNext?.(workerCtx) : undefined;
   const wordFingerprinter = search?.wordFingerprinter;
   const stateWords = packedStates?.plan.width ?? worker.rules?.areWordsBooleans.length ?? 0;
@@ -3126,7 +3129,8 @@ const createExpand = (
               words[1] = wordFingerprinter.highs[lane];
             } else {
               cursor.position = start << 2;
-              fingerprint?.(compiled.decode(cursor));
+              const state = compiled.decode(cursor);
+              fingerprint?.(isRepresented ? compiled.represent(state) : state);
             }
           }
           if (records.size + headWords > records.data.length) growSharedWords(records);

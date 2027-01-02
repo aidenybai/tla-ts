@@ -78,17 +78,20 @@ export class PlainFunction {
   readonly run: (...inputs: Plain[]) => Plain;
   readonly isEmptyPassed: boolean | undefined;
   readonly shortSetUse: ShortSetUse | undefined;
+  readonly isNumberSort: boolean;
 
   constructor(
     result: PlainFunctionResult,
     run: (...inputs: Plain[]) => Plain,
     isEmptyPassed?: boolean,
     shortSetUse?: ShortSetUse,
+    isNumberSort = false,
   ) {
     this.result = result;
     this.run = run;
     this.isEmptyPassed = isEmptyPassed;
     this.shortSetUse = shortSetUse;
+    this.isNumberSort = isNumberSort;
   }
 }
 
@@ -722,7 +725,16 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
         isExact ? "exclude" : undefined,
       ),
     ],
-    ["normalize", new PlainFunction("first", (items) => normalize(getItems(items)))],
+    [
+      "normalize",
+      new PlainFunction(
+        "first",
+        (items) => normalize(getItems(items)),
+        undefined,
+        undefined,
+        order.kind === "number",
+      ),
+    ],
     ["pair", new PlainFunction("pair", pair)],
     ["findKey", new PlainFunction("number", (keys, key) => find(getItems(keys), key))],
     [
@@ -876,6 +888,10 @@ export const ADVANCE_ITEMS = new PlainFunction("positions", (positions, items, p
 );
 
 /** The helpers that take or return arrays. */
+export const SUB_SEQ = new PlainFunction("first", (items, start, end) =>
+  HELPERS.subSeq(getItems(items), Number(start), Number(end)),
+);
+
 export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
   ["same", SAME],
   [
@@ -904,12 +920,7 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
     ),
   ],
   ["advance", ADVANCE],
-  [
-    "subSeq",
-    new PlainFunction("first", (items, start, end) =>
-      HELPERS.subSeq(getItems(items), Number(start), Number(end)),
-    ),
-  ],
+  ["subSeq", SUB_SEQ],
   ["pick", PICK],
   [
     "pickFirst",

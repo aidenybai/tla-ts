@@ -1,8 +1,7 @@
-import { PlanKind } from "./rule-plans";
+import { KeyKind, PlanKind } from "./rule-plans";
 import type { StatePlan } from "./state-codec";
-import { ESCAPED, type Plain } from "./typed-tier-runtime";
-
-const IS_GROWTH_UNEXPECTED = false;
+import type { KeyPlan } from "./state-key";
+import { ATOM_BASE, ESCAPED, type Plain } from "./typed-tier-runtime";
 
 /** The bits of a word that packed values use, so that a word of them is never negative. */
 export const PACKED_BITS = 31;
@@ -17,13 +16,15 @@ export interface PackedLayout {
   low: number;
   /** The parts of a fixed value, what each item of a list is, or the tag of a tagged value and its parts. */
   items: PackedLayout[];
-  /** The bit where each part of a fixed value starts, counted from the start of the value. */
+  /** The bit where each part of a fixed value or item of a list starts, counted from the start of the value. */
   starts: number[];
   /** The bits of the length of a list, which come before its items. */
   lengthBits: number;
   capacity: number;
   /** How many items a tagged value has for each tag. */
   lengths: number[];
+  /** What a number can be besides a number. They take the last codes of its bits, from the end. */
+  others: number[];
 }
 
 interface Sample {
@@ -32,8 +33,29 @@ interface Sample {
   high: number;
   length: number;
   items: Sample[];
-  /** The largest number in the first half of the states. */
+  /** The largest number in the earlier states. */
   earlyHigh: number;
+  /** The most items that a list had in the earlier states. */
+  earlyLength: number;
+  /** The bits of a string that `SYMMETRY` can change. */
+  atoms: AtomLayout | undefined;
+  /** Whether this is a list that takes several words, where 0 stands for no item. */
+  isLong: boolean;
+  /** The values that aren't numbers. */
+  others: number[];
+}
+
+interface AtomLayout {
+  low: number;
+  bits: number;
+  isOptional: boolean;
+}
+
+/** How `SYMMETRY` changes the strings of a variable. */
+export interface LayoutKey {
+  key: KeyPlan;
+  /** For each image but the first, what each string becomes. */
+  atoms: Int32Array[];
 }
 
 export const getWordCount = (bits: number) =>
@@ -56,6 +78,10 @@ const getEmptySample = (plan: StatePlan, items: Sample[]): Sample => ({
   length: 0,
   items,
   earlyHigh: -Infinity,
+  earlyLength: 0,
+  atoms: undefined,
+  isLong: false,
+  others: [],
 });
 
 const getSharedPlan = (shapes: StatePlan[][], position: number): StatePlan | undefined => {
@@ -85,7 +111,8 @@ const createSample = (plan: StatePlan, depth = 0): Sample | undefined => {
   const isScalar =
     plan.kind === PlanKind.Scalar ||
     plan.kind === PlanKind.Boolean ||
-    plan.kind === PlanKind.Packed;
+    plan.kind === PlanKind.Packed ||
+    plan.kind === PlanKind.Mixed;
   const isSupported = isScalar || plan.kind === PlanKind.Fixed || plan.kind === PlanKind.List;
   if (!isSupported || depth > MAXIMUM_DEPTH) return undefined;
   const items: Sample[] = [];
@@ -102,6 +129,10 @@ const createSample = (plan: StatePlan, depth = 0): Sample | undefined => {
 const addSample = (sample: Sample, value: Plain) => {
   if (!Array.isArray(value)) {
     const word = Number(value);
+    if (word >= ATOM_BASE) {
+      if (!sample.others.includes(word)) sample.others.push(word);
+      return;
+    }
     sample.low = Math.min(sample.low, word);
     sample.high = Math.max(sample.high, word);
     return;
@@ -113,9 +144,77 @@ const addSample = (sample: Sample, value: Plain) => {
   }
 };
 
-const endFirstHalf = (sample: Sample) => {
+const endEarlier = (sample: Sample) => {
   sample.earlyHigh = sample.high;
-  for (const item of sample.items) endFirstHalf(item);
+  sample.earlyLength = sample.length;
+  for (const item of sample.items) endEarlier(item);
+};
+
+const isListGrowing = (sample: Sample): boolean =>
+  (sample.plan.kind === PlanKind.List && sample.length > sample.earlyLength) ||
+  sample.items.some(isListGrowing);
+
+const MAXIMUM_ATOM_BITS = 8;
+const IS_OPTIONAL = true;
+const IS_REQUIRED = false;
+
+const findAtomLayout = (
+  sample: Sample,
+  tables: Int32Array[],
+  isOptional: boolean,
+): AtomLayout | undefined => {
+  const count = tables[0].length;
+  const isMoved = (atom: number) =>
+    atom >= 0 && atom < count && tables.some((table) => table[atom] !== atom);
+  const isInside = (low: number, size: number) => {
+    for (let atom = Math.max(0, low); atom < Math.min(count, low + size); atom++) {
+      if (!tables.every((table) => table[atom] >= low && table[atom] < low + size)) return false;
+    }
+    return true;
+  };
+  let least = sample.low;
+  let most = sample.high;
+  for (let atom = 0; atom < count && sample.low > sample.high; atom++) {
+    if (!isMoved(atom)) continue;
+    least = Math.min(least, atom);
+    most = atom;
+  }
+  if (least > most) return undefined;
+  const last = isOptional ? least - 1 : least;
+  for (let bits = 0; bits <= MAXIMUM_ATOM_BITS; bits++) {
+    const size = 2 ** bits;
+    for (let low = last; low + size > most; low--) {
+      if (isInside(low, size) && !(isOptional && isMoved(low))) return { low, bits, isOptional };
+    }
+  }
+  return undefined;
+};
+
+const addAtomLayouts = (
+  sample: Sample,
+  key: KeyPlan,
+  tables: Int32Array[],
+  isOptional: boolean,
+): boolean => {
+  if (key.kind === KeyKind.Plain) return true;
+  if (key.kind === KeyKind.Atom) {
+    if (sample.atoms === undefined || (isOptional && !sample.atoms.isOptional)) {
+      sample.atoms = findAtomLayout(sample, tables, isOptional);
+    }
+    return sample.atoms !== undefined;
+  }
+  if (sample.plan.kind === PlanKind.Tagged) {
+    return sample.items.every((item, index) => {
+      const parts = index === 0 ? [] : key.shapes.flatMap((shape) => shape.slice(index - 1, index));
+      const areAtoms = parts.every((part) => part.kind === KeyKind.Atom);
+      const isOneKind = parts.every((part) => part === parts[0]);
+      if (parts.length === 0 || (!areAtoms && !isOneKind)) return true;
+      return addAtomLayouts(item, parts[0], tables, IS_OPTIONAL);
+    });
+  }
+  return sample.items.every((item, index) =>
+    addAtomLayouts(item, key.items[index], tables, isOptional || sample.isLong),
+  );
 };
 
 const getBits = (most: number) => 32 - Math.clz32(most);
@@ -133,56 +232,76 @@ const createLayout = (
   lengthBits: 0,
   capacity: 0,
   lengths: [],
+  others: [],
   ...parts,
 });
 
-const GROWING_BITS = 6;
+const GROWING_BITS = [6, 3, 2, 1, 0];
 const LARGEST_GROWN_BITS = 10;
+const GROWN_LENGTHS = 2;
+const MAXIMUM_OTHERS = 16;
 
 const getNumberLayout = (
   sample: Sample,
   spareBits: number,
-  isGrowthExpected: boolean,
+  growingBits: number,
 ): PackedLayout | undefined => {
   if (sample.plan.kind === PlanKind.Boolean) return createLayout(LayoutKind.Boolean, 1);
-  const low = sample.low;
-  const high = sample.high;
-  if (low > high) return createLayout(LayoutKind.Number, spareBits);
+  if (sample.atoms !== undefined) {
+    return createLayout(LayoutKind.Number, sample.atoms.bits, { low: sample.atoms.low });
+  }
+  const others = sample.others;
+  if (others.length > MAXIMUM_OTHERS) return undefined;
+  const hasNumbers = sample.low <= sample.high;
+  if (!hasNumbers && others.length === 0) return createLayout(LayoutKind.Number, spareBits);
+  const low = hasNumbers ? sample.low : 0;
+  const high = (hasNumbers ? sample.high : -1) + others.length;
   if (low < -(2 ** 30) || high >= 2 ** 30) return undefined;
   const isMask = sample.plan.kind === PlanKind.Packed;
   const spanBits = getBits(high - low);
-  if (spanBits === 0 && !isMask) return createLayout(LayoutKind.Number, 0, { low });
-  const isGrowing = isGrowthExpected && high > sample.earlyHigh;
-  const grownBits = isGrowing ? Math.min(LARGEST_GROWN_BITS, spanBits + GROWING_BITS) : 0;
+  if (spanBits === 0 && !isMask) return createLayout(LayoutKind.Number, 0, { low, others });
+  const isGrowing = growingBits > 0 && sample.high > sample.earlyHigh;
+  const grownBits = isGrowing ? Math.min(LARGEST_GROWN_BITS, spanBits + growingBits) : 0;
   const numberBits = Math.min(PACKED_BITS, Math.max(spanBits + spareBits, grownBits));
   const isFromZero = low >= 0 && (isMask || getBits(high) <= numberBits);
   const bits = isMask ? Math.min(PACKED_BITS, sample.plan.byteCount * 8) : numberBits;
-  return createLayout(LayoutKind.Number, bits, { low: isFromZero ? 0 : low });
+  return createLayout(LayoutKind.Number, bits, { low: isFromZero ? 0 : low, others });
+};
+
+const createList = (item: PackedLayout, capacity: number): PackedLayout => {
+  const lengthBits = getBits(capacity);
+  const starts: number[] = [];
+  let end = lengthBits;
+  for (let slot = 0; slot < capacity; slot++) {
+    if ((end & 31) + item.bits > PACKED_BITS) end = (end + 31) & ~31;
+    starts.push(end);
+    end += item.bits;
+  }
+  const bits = end > PACKED_BITS ? (end + 31) & ~31 : end;
+  return createLayout(LayoutKind.List, bits, { items: [item], starts, lengthBits, capacity });
 };
 
 const getLayout = (
   sample: Sample,
   spareBits: number,
   spareItems: number,
-  isGrowthExpected: boolean,
+  growingBits: number,
   known: Map<Sample, PackedLayout>,
 ): PackedLayout | undefined => {
   const shared = known.get(sample);
   if (shared !== undefined) return shared;
   if (sample.plan.kind === PlanKind.List) {
-    const item = getLayout(sample.items[0], spareBits, spareItems, isGrowthExpected, known);
+    const item = getLayout(sample.items[0], spareBits, spareItems, growingBits, known);
     if (item === undefined || item.bits > PACKED_BITS) return undefined;
-    const capacity = sample.length + spareItems;
-    const lengthBits = getBits(capacity);
-    const bits = lengthBits + capacity * item.bits;
-    if (bits > PACKED_BITS) return undefined;
-    const layout = createLayout(LayoutKind.List, bits, { items: [item], lengthBits, capacity });
+    const isGrowing = growingBits > 0 && sample.length > sample.earlyLength;
+    const capacity = sample.length * (isGrowing ? GROWN_LENGTHS : 1);
+    const layout = createList(item, Math.max(capacity, sample.length + spareItems));
     known.set(sample, layout);
     return layout;
   }
   const isTagged = sample.plan.kind === PlanKind.Tagged;
   if (sample.plan.kind !== PlanKind.Fixed && !isTagged) {
-    const layout = getNumberLayout(sample, spareBits, isGrowthExpected);
+    const layout = getNumberLayout(sample, spareBits, growingBits);
     if (layout !== undefined) known.set(sample, layout);
     return layout;
   }
@@ -193,7 +312,7 @@ const getLayout = (
     const item =
       part.plan === TAG_PLAN
         ? createLayout(LayoutKind.Number, getBits(part.high))
-        : getLayout(part, spareBits, spareItems, isGrowthExpected, known);
+        : getLayout(part, spareBits, spareItems, growingBits, known);
     if (item === undefined) return undefined;
     const isNextWord = (end & 31) + item.bits > PACKED_BITS && (end & 31) !== 0;
     if (isNextWord) end = (end + 31) & ~31;
@@ -210,6 +329,7 @@ const getLayout = (
 };
 
 const MAXIMUM_WORDS = 24;
+const MAXIMUM_GROWN_SHARE = 2;
 const SPARES = [
   [3, 2],
   [2, 2],
@@ -224,28 +344,83 @@ const SPARES = [
 ];
 
 const getSpareLayout = (sample: Sample): PackedLayout | undefined => {
-  const least = getLayout(sample, 0, 0, IS_GROWTH_UNEXPECTED, new Map());
+  const least = getLayout(sample, 0, 0, 0, new Map());
   if (least === undefined || getWordCount(least.bits) > MAXIMUM_WORDS) return undefined;
-  const words = Math.max(1, getWordCount(least.bits));
-  for (const isGrowthExpected of [true, false]) {
+  const leastWords = Math.max(1, getWordCount(least.bits));
+  const grown = isListGrowing(sample) ? MAXIMUM_GROWN_SHARE : 1;
+  const words = Math.min(MAXIMUM_WORDS, Math.ceil(leastWords * grown));
+  for (const growingBits of GROWING_BITS) {
     for (const [bits, items] of SPARES) {
-      const layout = getLayout(sample, bits, items, isGrowthExpected, new Map());
+      const layout = getLayout(sample, bits, items, growingBits, new Map());
       if (layout !== undefined && getWordCount(layout.bits) <= words) return layout;
     }
   }
   return least;
 };
 
+const hasOtherLongLists = (sample: Sample, layout: PackedLayout): boolean => {
+  const isList = layout.kind === LayoutKind.List;
+  let isFound = isList && layout.bits > PACKED_BITS && !sample.isLong;
+  if (isFound) sample.isLong = true;
+  for (const [index, item] of layout.items.entries()) {
+    if (hasOtherLongLists(sample.items[index], item)) isFound = true;
+  }
+  return isFound;
+};
+
 /** Finds a layout for a variable from its values in some states, or undefined if it has none that is small. */
-export const findLayout = (plan: StatePlan, states: Plain[][], variable: number) => {
+export const findLayout = (
+  plan: StatePlan,
+  states: Plain[][],
+  variable: number,
+  earlier: number,
+  given?: LayoutKey,
+) => {
   const sample = createSample(plan);
   if (sample === undefined) return undefined;
-  const half = states.length >>> 1;
   for (const [index, state] of states.entries()) {
-    if (index === half) endFirstHalf(sample);
+    if (index === earlier) endEarlier(sample);
     addSample(sample, state[variable]);
   }
-  return getSpareLayout(sample);
+  for (;;) {
+    if (given !== undefined && !addAtomLayouts(sample, given.key, given.atoms, IS_REQUIRED)) {
+      return undefined;
+    }
+    const layout = getSpareLayout(sample);
+    if (given === undefined || layout === undefined) return layout;
+    if (!hasOtherLongLists(sample, layout)) return layout;
+  }
+};
+
+/** Whether a layout holds nothing but numbers. */
+export const isNumberLayout = (layout: PackedLayout) =>
+  layout.kind === LayoutKind.Number && layout.others.length === 0;
+
+/** How many numbers a layout has codes for. */
+export const getNumberCount = (layout: PackedLayout) => 2 ** layout.bits - layout.others.length;
+
+/** A layout for lists of numbers, if the longest one fits in a word. */
+export const createNumberList = (low: number, high: number, capacity: number) => {
+  const layout = createList(
+    createLayout(LayoutKind.Number, getBits(high - low), { low }),
+    capacity,
+  );
+  return layout.bits > PACKED_BITS ? undefined : layout;
+};
+
+/** A layout for lists of numbers that has room for the lists of two others. */
+export const joinNumberLists = (left: PackedLayout, right: PackedLayout, capacity: number) => {
+  const first = left.items[0];
+  const second = right.items[0];
+  const hasNumbers =
+    left.kind === LayoutKind.List &&
+    right.kind === LayoutKind.List &&
+    isNumberLayout(first) &&
+    isNumberLayout(second);
+  if (!hasNumbers) return undefined;
+  const low = Math.min(first.low, second.low);
+  const high = Math.max(first.low + 2 ** first.bits - 1, second.low + 2 ** second.bits - 1);
+  return createNumberList(low, high, capacity);
 };
 
 /** The layout that the items of a list have, or all items of a fixed value that is in one word. */
@@ -253,8 +428,8 @@ export const getEvenItem = (layout: PackedLayout): PackedLayout | undefined => {
   const item = layout.items[0];
   if (layout.kind === LayoutKind.List) return item;
   if (layout.kind === LayoutKind.Tagged) return undefined;
-  const isOneWord = getWordCount(layout.bits) <= 1;
-  return isOneWord && layout.items.every((other) => other === item) ? item : undefined;
+  if (item === undefined || item.bits > PACKED_BITS) return undefined;
+  return layout.items.every((other) => other === item) ? item : undefined;
 };
 
 /** Writes a value into words that hold zeros where it goes. */
@@ -268,9 +443,12 @@ export const writePacked = (
   switch (layout.kind) {
     case 0 satisfies typeof LayoutKind.Number:
     case 1 satisfies typeof LayoutKind.Boolean: {
-      if (typeof value === "object") throw ESCAPED;
-      const word = Number(value) - layout.low;
-      if (!(word >= 0 && word < 2 ** layout.bits)) throw ESCAPED;
+      const isBoolean = typeof value === "boolean";
+      if (isBoolean ? layout.kind === LayoutKind.Number : typeof value !== "number") throw ESCAPED;
+      const number = Number(value);
+      const other = number >= ATOM_BASE ? layout.others.indexOf(number) : -1;
+      const word = other === -1 ? number - layout.low : 2 ** layout.bits - 1 - other;
+      if (other === -1 && !(word >= 0 && word < getNumberCount(layout))) throw ESCAPED;
       if (layout.bits > 0) words[start + (bit >>> 5)] |= word << (bit & 31);
       return;
     }
@@ -295,12 +473,10 @@ export const writePacked = (
       if (!Array.isArray(value) || value.length > layout.capacity) throw ESCAPED;
       const item = layout.items[0];
       const length = value.length;
-      let place = bit;
-      if (layout.lengthBits > 0) words[start + (place >>> 5)] |= length << (place & 31);
-      place += layout.lengthBits;
+      const starts = layout.starts;
+      if (layout.lengthBits > 0) words[start + (bit >>> 5)] |= length << (bit & 31);
       for (let index = 0; index < length; index++) {
-        writePacked(item, value[index], words, start, place);
-        place += item.bits;
+        writePacked(item, value[index], words, start, bit + starts[index]);
       }
     }
   }
@@ -314,9 +490,11 @@ export const readPacked = (
   bit: number,
 ): Plain => {
   switch (layout.kind) {
-    case 0 satisfies typeof LayoutKind.Number:
-      if (layout.bits === 0) return layout.low;
-      return layout.low + ((words[start + (bit >>> 5)] >>> (bit & 31)) & (2 ** layout.bits - 1));
+    case 0 satisfies typeof LayoutKind.Number: {
+      const mask = 2 ** layout.bits - 1;
+      const code = mask === 0 ? 0 : (words[start + (bit >>> 5)] >>> (bit & 31)) & mask;
+      return code < getNumberCount(layout) ? layout.low + code : layout.others[mask - code];
+    }
     case 1 satisfies typeof LayoutKind.Boolean:
       return ((words[start + (bit >>> 5)] >>> (bit & 31)) & 1) !== 0;
     case 2 satisfies typeof LayoutKind.Fixed: {
@@ -343,10 +521,9 @@ export const readPacked = (
       const item = layout.items[0];
       const mask = 2 ** layout.lengthBits - 1;
       const length = (words[start + (bit >>> 5)] >>> (bit & 31)) & mask;
-      let place = bit + layout.lengthBits;
+      const starts = layout.starts;
       for (let index = 0; index < length; index++) {
-        value.push(readPacked(item, words, start, place));
-        place += item.bits;
+        value.push(readPacked(item, words, start, bit + starts[index]));
       }
       return value;
     }
@@ -355,13 +532,13 @@ export const readPacked = (
 
 /** The bits that a value can have in one of its words. */
 export const getUsedBits = (layout: PackedLayout, word: number): number => {
-  const isSplit = layout.kind === LayoutKind.Fixed || layout.kind === LayoutKind.Tagged;
-  if (!isSplit) return word === 0 ? 2 ** layout.bits - 1 : 0;
-  let used = 0;
-  for (let index = 0; index < layout.items.length; index++) {
-    const start = layout.starts[index];
+  if (layout.starts.length === 0) return word === 0 ? 2 ** layout.bits - 1 : 0;
+  const isList = layout.kind === LayoutKind.List;
+  let used = isList && word === 0 ? 2 ** layout.lengthBits - 1 : 0;
+  for (const [index, start] of layout.starts.entries()) {
     const inner = word - (start >>> 5);
-    if (inner >= 0) used |= getUsedBits(layout.items[index], inner) << (start & 31);
+    if (inner < 0) continue;
+    used |= getUsedBits(layout.items[isList ? 0 : index], inner) << (start & 31);
   }
   return used;
 };

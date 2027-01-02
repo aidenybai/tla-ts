@@ -1,0 +1,106 @@
+const SHIFTS = new Int32Array([7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]);
+
+const CONSTANTS = Int32Array.from({ length: 64 }, (_value, index) =>
+  Math.floor(Math.abs(Math.sin(index + 1)) * 2 ** 32),
+);
+
+const TEXT_ENCODER = new TextEncoder();
+const BYTE_HEX: string[] = Array.from({ length: 256 }, (_v, i) => i.toString(16).padStart(2, "0"));
+
+const rotate = (value: number, count: number) => (value << count) | (value >>> (32 - count));
+
+let scratchBytes = new Uint8Array(4096);
+const scratchWords = new Int32Array(16);
+
+const ensureScratch = (size: number) => {
+  if (scratchBytes.length < size) {
+    let cap = scratchBytes.length;
+    while (cap < size) cap <<= 1;
+    scratchBytes = new Uint8Array(cap);
+  }
+  return scratchBytes;
+};
+
+const toHex = (word: number) =>
+  BYTE_HEX[word & 0xff] +
+  BYTE_HEX[(word >>> 8) & 0xff] +
+  BYTE_HEX[(word >>> 16) & 0xff] +
+  BYTE_HEX[(word >>> 24) & 0xff];
+
+export const getMd5 = (text: string): string => {
+  const textLen = text.length;
+  let bytes = ensureScratch(((textLen + 9 + 63) >> 6) << 6);
+  let msgLen = textLen;
+  let isAscii = true;
+  for (let index = 0; index < textLen; index++) {
+    const code = text.charCodeAt(index);
+    if (code >= 128) {
+      isAscii = false;
+      break;
+    }
+    bytes[index] = code;
+  }
+  if (!isAscii) {
+    const encoded = TEXT_ENCODER.encode(text);
+    msgLen = encoded.length;
+    bytes = ensureScratch(((msgLen + 9 + 63) >> 6) << 6);
+    bytes.set(encoded);
+  }
+  const length = ((msgLen + 9 + 63) >> 6) << 6;
+  bytes[msgLen] = 0x80;
+  bytes.fill(0, msgLen + 1, length - 8);
+  const bitLenLow = (msgLen * 8) >>> 0;
+  const bitLenHigh = Math.floor(msgLen / 0x20000000);
+  bytes[length - 8] = bitLenLow & 0xff;
+  bytes[length - 7] = (bitLenLow >>> 8) & 0xff;
+  bytes[length - 6] = (bitLenLow >>> 16) & 0xff;
+  bytes[length - 5] = (bitLenLow >>> 24) & 0xff;
+  bytes[length - 4] = bitLenHigh & 0xff;
+  bytes[length - 3] = (bitLenHigh >>> 8) & 0xff;
+  bytes[length - 2] = (bitLenHigh >>> 16) & 0xff;
+  bytes[length - 1] = (bitLenHigh >>> 24) & 0xff;
+  let state0 = 0x67452301;
+  let state1 = 0xefcdab89 | 0;
+  let state2 = 0x98badcfe | 0;
+  let state3 = 0x10325476;
+  const words = scratchWords;
+  for (let offset = 0; offset < length; offset += 64) {
+    for (let index = 0; index < 16; index++) {
+      const base = offset + (index << 2);
+      words[index] =
+        bytes[base] | (bytes[base + 1] << 8) | (bytes[base + 2] << 16) | (bytes[base + 3] << 24);
+    }
+    let a = state0;
+    let b = state1;
+    let c = state2;
+    let d = state3;
+    for (let index = 0; index < 64; index++) {
+      let mixed: number;
+      let word: number;
+      if (index < 16) {
+        mixed = (b & c) | (~b & d);
+        word = index;
+      } else if (index < 32) {
+        mixed = (d & b) | (~d & c);
+        word = (5 * index + 1) & 15;
+      } else if (index < 48) {
+        mixed = b ^ c ^ d;
+        word = (3 * index + 5) & 15;
+      } else {
+        mixed = c ^ (b | ~d);
+        word = (7 * index) & 15;
+      }
+      const sum = (a + mixed + CONSTANTS[index] + words[word]) | 0;
+      const next = (b + rotate(sum, SHIFTS[((index >> 4) << 2) | (index & 3)])) | 0;
+      a = d;
+      d = c;
+      c = b;
+      b = next;
+    }
+    state0 = (state0 + a) | 0;
+    state1 = (state1 + b) | 0;
+    state2 = (state2 + c) | 0;
+    state3 = (state3 + d) | 0;
+  }
+  return toHex(state0) + toHex(state1) + toHex(state2) + toHex(state3);
+};

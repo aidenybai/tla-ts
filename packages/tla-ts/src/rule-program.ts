@@ -10,6 +10,7 @@ import {
   PICK,
   PlainFunction,
   SAME,
+  SUB_SEQ,
   type ShortSetUse,
 } from "./plain-order";
 import { toRule } from "./rule-markers";
@@ -44,10 +45,15 @@ import {
   type RuleStatement,
 } from "./rule-syntax";
 import {
+  createNumberList,
+  getNumberCount,
   getUsedBits,
   getWordCount,
+  joinNumberLists,
   LayoutKind,
   getEvenItem,
+  isNumberLayout,
+  PACKED_BITS,
   PackedReader,
   PackedWriter,
   tryPackConstant,
@@ -166,8 +172,17 @@ type Value =
       /** Set if the value is part of a state, which nothing changes. */
       isStored?: boolean;
     }
-  | { kind: "packed"; layout: PackedLayout; register: number; shift: number; isAlone: boolean }
+  | {
+      kind: "packed";
+      layout: PackedLayout;
+      register: number;
+      shift: number;
+      isAlone: boolean;
+      /** Set for a copy that the rule changes in place. */
+      owner?: OwnedPlace;
+    }
   | Draft
+  | { kind: "joined"; lists: Draft }
   | { kind: "hashed"; register: number; shape: ArrayShape }
   | RecordWords
   | { kind: "expanded"; pool: RecPool; words: RecordWords }
@@ -197,6 +212,33 @@ interface Draft {
 interface PackedPlace {
   layout: PackedLayout;
   register: number;
+}
+
+interface OwnedPlace extends PackedPlace {
+  node: object;
+  /** The copy that holds this one, which changes with it. */
+  parent: { owner: OwnedPlace | Draft; index: Value; path: object } | undefined;
+  /** How often the code adds an item, and the loops around the code that made the list. */
+  added: number;
+  repeated: number;
+}
+
+interface GrownList {
+  layout: PackedLayout;
+  /** Whether nothing has shown yet which layout its users want. */
+  isGuess: boolean;
+}
+
+interface ItemTables {
+  words: number[];
+  shifts: Int32Array;
+  masks: Int32Array[];
+}
+
+interface PaddedTable {
+  low: number;
+  size: number;
+  places: Int32Array;
 }
 
 interface Holder {
@@ -242,6 +284,13 @@ interface Fact {
 
 const MAXIMUM_FACTS = 256;
 const MAXIMUM_KNOWN_ITEMS = 64;
+const MAXIMUM_CHOSEN_ITEMS = 8;
+const MAXIMUM_TABLE_BITS = 10;
+const MAXIMUM_NUMBERS = 32;
+const MAXIMUM_COMPARED = 4;
+const MAXIMUM_POSITIONS = 1024;
+const GROWN_HIGH = 31;
+const GROWN_ITEMS = 5;
 
 const getSharedFact = (left: Fact | undefined, right: Fact | undefined): Fact | undefined => {
   let first = left;
@@ -267,6 +316,8 @@ interface Exit {
   packed: PackedPlace | undefined;
   /** A function that the function returns, or an array that is its only result. */
   returned?: Value;
+  /** The range of the numbers that the function returns. */
+  range?: Range;
 }
 
 interface Recursion {
@@ -302,12 +353,12 @@ interface Loop {
   next: Label;
 }
 
-const MAXIMUM_CODE = 1 << 17;
+const MAXIMUM_CODE = 1 << 18;
 const MAXIMUM_WORK = 1 << 19;
 const MAXIMUM_TURNS = [64, 8, 3, 0, 0, 0];
 const SHORT_TURN_OPERATIONS = [0, 0, 0, 24, 12, 0];
 const MAXIMUM_SHORT_TURNS = 3;
-const UNROLLED_CODE = 1 << 15;
+const UNROLLED_CODE = 1 << 17;
 const MAXIMUM_RESTARTS = 400;
 const UNKNOWN_ARRAY: ArrayShape = { kind: "array", item: undefined, fields: [] };
 const RESULT_GUESSES: RuleShape[] = [{ kind: "word" }, { kind: "boolean" }, UNKNOWN_ARRAY];
@@ -596,7 +647,7 @@ const isWide = (value: unknown) => typeof value === "number" && !isWord(value);
 const getLayoutShape = (layout: PackedLayout): RuleShape => {
   switch (layout.kind) {
     case LayoutKind.Number:
-      return { kind: "word" };
+      return layout.others.length > 0 ? MIXED : { kind: "word" };
     case LayoutKind.Boolean:
       return { kind: "boolean" };
     case LayoutKind.List:
@@ -619,6 +670,14 @@ class WordParts {
     this.constant = 0;
   }
 }
+
+const areNumberLists = (...layouts: PackedLayout[]) =>
+  layouts.every(
+    (layout) =>
+      layout.kind === LayoutKind.List &&
+      isNumberLayout(layout.items[0]) &&
+      layout.bits <= PACKED_BITS,
+  );
 
 type RuleNode = RuleExpression | RuleStatement;
 type RuleFunction = RuleExpression & { kind: "function" };
@@ -1013,9 +1072,17 @@ class RuleCompiler {
   readonly dynamic: Set<object>;
   readonly boxed: Set<object>;
   readonly solid: Set<object>;
+  readonly unpacked: Set<object>;
+  readonly grown: Map<object, GrownList>;
+  readonly padded: Map<Int32Array, PaddedTable>;
+  readonly itemTables: Map<PackedLayout, ItemTables>;
   readonly multiple: Set<object>;
   readonly layouts: Map<object, PackedLayout>;
   mutable: Set<number>;
+  chosen: Value[];
+  contents: Map<number, number>;
+  origins: Map<number, object>;
+  repeated: number;
   path: object;
   code: number[];
   registers: number[];
@@ -1069,9 +1136,17 @@ class RuleCompiler {
     this.dynamic = new Set();
     this.boxed = new Set();
     this.solid = new Set();
+    this.unpacked = new Set();
+    this.grown = new Map();
+    this.padded = new Map();
+    this.itemTables = new Map();
     this.multiple = new Set();
     this.layouts = new Map();
     this.mutable = new Set();
+    this.chosen = [];
+    this.repeated = 0;
+    this.origins = new Map();
+    this.contents = new Map();
     this.path = this;
     this.recursive = new Map();
     this.code = [];
@@ -1179,6 +1254,10 @@ class RuleCompiler {
     this.missing = this.createLabel();
     this.fact = undefined;
     this.mutable = new Set();
+    this.chosen = [];
+    this.repeated = 0;
+    this.origins = new Map();
+    this.contents = new Map();
     this.path = this;
     this.jumpFacts = new Map();
     this.stable = new Set();
@@ -1362,11 +1441,8 @@ class RuleCompiler {
       const id = this.getInteger(this.compute(Operation.Move, value.id));
       return { ...value, id, isVariable: false };
     }
-    if (value.kind === "field" && this.mutable.has(value.register)) {
-      const register = this.getInteger(value);
-      return { kind: "register", register, isBoolean: false, isVariable: false };
-    }
-    if (value.kind === "biased" && this.mutable.has(value.field.register)) {
+    const field = value.kind === "biased" ? value.field : value;
+    if (field.kind === "field" && this.mutable.has(field.register)) {
       const register = this.getInteger(value);
       return { kind: "register", register, isBoolean: false, isVariable: false };
     }
@@ -1379,6 +1455,9 @@ class RuleCompiler {
   createPlace(layout: PackedLayout): PackedPlace {
     const count = Math.max(1, getWordCount(layout.bits));
     const registers = Array.from({ length: count }, () => this.getNamedRegister());
+    for (const [word, register] of registers.entries()) {
+      this.contents.set(register, getUsedBits(layout, word));
+    }
     return { layout, register: registers[0] };
   }
 
@@ -1392,7 +1471,7 @@ class RuleCompiler {
     const parts = Array.from({ length: count }, () => new WordParts());
     this.addPacked(parts, layout, value, 0);
     if (!this.isReachable) return;
-    const sources = parts.map((part, word) => this.joinParts(part, getUsedBits(layout, word)));
+    const sources = parts.map((part) => this.joinParts(part));
     const isMoved = (source: number, word: number) =>
       source >= place.register &&
       source < place.register + count &&
@@ -1435,6 +1514,16 @@ class RuleCompiler {
         throw new Restart();
       }
       holder.packed = this.createPlace(layout);
+    }
+    const held = holder.packed.layout;
+    const isOther = value.kind === "packed" && value.layout !== held;
+    if (isOther && !this.layouts.has(holder.node)) {
+      const capacity = Math.max(held.capacity, value.layout.capacity);
+      const joined = joinNumberLists(held, value.layout, capacity);
+      if (joined !== undefined) {
+        this.layouts.set(holder.node, joined);
+        throw new Restart();
+      }
     }
     this.moveToPlace(holder.packed, value);
     return true;
@@ -1479,7 +1568,182 @@ class RuleCompiler {
     this.changeDraft(draft, () => {
       draft.items[position] = kept;
     });
-    return kept;
+    const inner = value.kind === "packed" ? value.owner : undefined;
+    if (inner === undefined) return kept;
+    if (inner.parent !== undefined) this.useArray(inner);
+    inner.parent = { owner: draft, index, path: this.path };
+    return value;
+  }
+
+  copyOwned(source: Value & { kind: "packed" }, node: object): Value {
+    return this.createOwned(source.layout, node, source);
+  }
+
+  createOwned(layout: PackedLayout, node: object, value: Value): Value {
+    const repeated = this.repeated;
+    const place = this.createPlace(layout);
+    const owner: OwnedPlace = { ...place, node, parent: undefined, added: 0, repeated };
+    this.moveToPlace(owner, value);
+    const count = Math.max(1, getWordCount(layout.bits));
+    for (let word = 0; word < count; word++) this.mutable.add(owner.register + word);
+    return { ...this.getPlaced(owner), owner };
+  }
+
+  growInPlace(owner: OwnedPlace, value: Value) {
+    const grown = this.grown.get(owner.node);
+    const isOther = grown === undefined || this.isArray(value) || this.isBoolean(value);
+    if (isOther || owner.parent !== undefined) this.useArray(owner);
+    owner.added++;
+    const range = this.getValueRange(value);
+    const isLost =
+      grown.isGuess &&
+      (range === undefined ||
+        range.low < 0 ||
+        range.high > GROWN_HIGH ||
+        owner.added > GROWN_ITEMS ||
+        this.repeated !== owner.repeated);
+    if (isLost) this.useArray(owner);
+    this.moveToPlace(owner, this.appendPacked(this.getPlaced(owner), value));
+  }
+
+  fitGrown(value: Value, layout: PackedLayout) {
+    if (value.kind !== "packed" || value.layout === layout) return;
+    if (layout.kind !== LayoutKind.List || !isNumberLayout(layout.items[0])) return;
+    if (layout.bits > PACKED_BITS) return;
+    for (const grown of this.grown.values()) {
+      if (!grown.isGuess || grown.layout !== value.layout) continue;
+      grown.layout = layout;
+      grown.isGuess = false;
+      throw new Restart();
+    }
+  }
+
+  useArray(owner: OwnedPlace): never {
+    if (this.unpacked.has(owner.node)) throw new UnsupportedRule("changed copy");
+    this.unpacked.add(owner.node);
+    throw new Restart();
+  }
+
+  storeInPlace(owner: OwnedPlace, index: Value, value: Value): Value {
+    if (owner.layout.kind === LayoutKind.List) this.useArray(owner);
+    const inner = value.kind === "packed" ? value.owner : undefined;
+    const kept = this.keepItem(value);
+    if (kept.kind === "draft") kept.isFrozen = true;
+    const place = index.kind === "constant" ? index : this.settle(index);
+    this.changePlace(owner, place, kept);
+    if (inner === undefined) return kept;
+    if (inner.parent !== undefined) this.useArray(inner);
+    inner.parent = { owner, index: place, path: this.path };
+    return value;
+  }
+
+  changePlace(owner: OwnedPlace, index: Value, value: Value) {
+    const items = owner.layout.items;
+    const store = (position: number) => {
+      const changed = items.map((_item, place) => (place === position ? value : undefined));
+      this.moveToPlace(owner, this.createDraft(owner.node, changed, this.getPlaced(owner)));
+    };
+    if (index.kind === "constant") {
+      const position = Number(index.value);
+      if (items[position] === undefined) this.useArray(owner);
+      store(position);
+    } else if (getEvenItem(owner.layout) !== undefined) {
+      this.moveToPlace(owner, this.replacePacked(this.getPlaced(owner), index, value));
+    } else if (items.length > MAXIMUM_CHOSEN_ITEMS) this.useArray(owner);
+    else this.choose(this.getNumber(index), [...items.keys()], store);
+    const parent = owner.parent;
+    if (parent === undefined || !this.isReachable) return;
+    if (parent.path !== this.path) this.useArray(owner);
+    const changed = this.settle(this.getPlaced(owner));
+    if ("items" in parent.owner) this.storeInDraft(parent.owner, parent.index, changed);
+    else this.changePlace(parent.owner, parent.index, changed);
+  }
+
+  choose(register: number, places: number[], run: (place: number) => void) {
+    const end = this.createLabel();
+    for (const [turn, place] of places.entries()) {
+      const next = this.createLabel();
+      const isLast = turn === places.length - 1;
+      if (!isLast) this.addJump(next, Operation.JumpNotEqual, register, this.getWord(place));
+      this.branch(() => {
+        run(place);
+        this.addJump(end, Operation.Jump);
+      });
+      if (!isLast) this.place(next);
+    }
+    this.place(end);
+  }
+
+  chooseItem(
+    object: Value & { kind: "packed" },
+    index: Value,
+    places: number[],
+  ): Value | undefined {
+    const layout = object.layout;
+    const item = layout.items[places[0]];
+    const isWordItem = item?.kind === LayoutKind.Number || item?.kind === LayoutKind.Boolean;
+    const isSame = (place: number) =>
+      layout.items[place] === item ||
+      (isWordItem &&
+        layout.items[place]?.kind === item.kind &&
+        layout.items[place].others.length === 0 &&
+        item.others.length === 0);
+    if (item === undefined || places.length > MAXIMUM_CHOSEN_ITEMS) return undefined;
+    if (layout.kind === LayoutKind.List || !places.every(isSame)) return undefined;
+    const position = this.getNumber(index);
+    const count = Math.max(1, getWordCount(layout.bits));
+    const versions = Array.from({ length: count }, (_word, word) =>
+      this.getVersion("word", object.register + word),
+    );
+    const parts = [object.shift, places.join(), this.getVersion("word", position), ...versions];
+    const key = `item ${parts.join(" ")}`;
+    const known = this.findFact(key);
+    if (known !== undefined) return this.chosen[known];
+    const result = this.chooseValue(position, places, (chosen) => {
+      const value = this.getPackedItem(object, { kind: "constant", value: chosen });
+      if (value === undefined) throw new UnsupportedRule("chosen item");
+      return value;
+    });
+    if (result === undefined) return undefined;
+    if (this.isReachable) this.addFact(key, this.chosen.push(result) - 1);
+    return result;
+  }
+
+  chooseValue(
+    position: number,
+    places: number[],
+    getChoice: (place: number) => Value,
+  ): Value | undefined {
+    const choices = places.map(getChoice);
+    const first = choices[0];
+    const layout = first.kind === "packed" ? first.layout : undefined;
+    const isBoolean = this.isBoolean(first);
+    const isSame = (value: Value) =>
+      layout === undefined
+        ? !this.isArray(value) && this.isBoolean(value) === isBoolean
+        : value.kind === "packed" && value.layout === layout;
+    if (!choices.every(isSame)) return undefined;
+    const place = layout === undefined ? undefined : this.createPlace(layout);
+    const register = place?.register ?? this.getNamedRegister();
+    this.choose(position, places, (chosen) => {
+      const value = choices[places.indexOf(chosen)];
+      if (place === undefined) this.move(register, this.getInteger(value));
+      else this.moveToPlace(place, value);
+    });
+    if (place !== undefined) return this.getPlaced(place);
+    let range: Range | undefined;
+    for (const choice of choices) range = this.joinRange(range, choice);
+    this.setRange(register, range);
+    return { kind: "register", register, isBoolean, isVariable: false };
+  }
+
+  getListedPlaces(index: RuleExpression): number[] | undefined {
+    if (index.kind !== "index") return undefined;
+    const isTable = index.object.kind === "index" && index.object.object.kind === "name";
+    const table = isTable ? this.getValue(index.object) : undefined;
+    if (table?.kind !== "constant" || !(table.value instanceof Int32Array)) return undefined;
+    if (table.value.length > MAXIMUM_KNOWN_ITEMS) return undefined;
+    return [...new Set(table.value)].filter((place) => place >= 0);
   }
 
   getWord(value: number) {
@@ -1582,6 +1846,9 @@ class RuleCompiler {
     const versions = `${this.getVersion("word", first)} ${this.getVersion("word", second)}`;
     const key = `not ${operation} ${versions}`;
     if (this.findFact(key) !== undefined) return;
+    const range = operation === Operation.JumpNotBelow ? this.ranges.get(first) : undefined;
+    const bound = this.constants.get(second) ?? -1;
+    if (range !== undefined && range.low >= 0 && range.high < bound) return;
     this.addJump(label, operation, first, second);
     this.addFact(key, 1);
   }
@@ -1723,7 +1990,8 @@ class RuleCompiler {
   write(variable: Variable, value: Value) {
     if (variable.register === -1) {
       this.own(value);
-      variable.value = this.settle(value);
+      const isOwner = value.kind === "packed" && value.owner !== undefined;
+      variable.value = isOwner ? value : this.settle(value);
       variable.isStale = false;
       this.assigned.push(variable);
       return;
@@ -1751,6 +2019,7 @@ class RuleCompiler {
         !isSameShape(shape, variable.shape);
       if (isChanged) this.restartBoxed(variable.node);
       variable.shape = shape;
+      this.origins.set(variable.reference, variable.node);
       this.moveArray(variable.reference, array.register);
       return;
     }
@@ -1768,6 +2037,7 @@ class RuleCompiler {
       value.kind === "array" ||
       value.kind === "packed" ||
       value.kind === "draft" ||
+      value.kind === "joined" ||
       value.kind === "hashed" ||
       value.kind === "records" ||
       value.kind === "expanded" ||
@@ -1777,7 +2047,23 @@ class RuleCompiler {
     );
   }
 
+  hasOthers(value: Value): value is Value & { kind: "packed" } {
+    return value.kind === "packed" && value.layout.others.length > 0;
+  }
+
+  decodeNumber(value: Value & { kind: "packed" }, failure: Label): Value {
+    const layout = value.layout;
+    const count = this.getWord(getNumberCount(layout));
+    const code = this.getPackedField(value, 0, layout.bits);
+    if (code.kind !== "field") return code;
+    const word = this.computeKnown(Operation.Field, code.register, code.shift, code.mask);
+    this.addKnownJump(failure, Operation.JumpNotBelow, this.getNumber(word), count);
+    if (layout.low === 0) return code;
+    return { kind: "biased", field: code, low: layout.low };
+  }
+
   isMixed(value: Value) {
+    if (this.hasOthers(value)) return true;
     return value.kind === "array" ? value.shape.isMixed === true : this.isWideConstant(value);
   }
 
@@ -1806,6 +2092,11 @@ class RuleCompiler {
 
   getArray(value: Value): Value & { kind: "array" } {
     if (value.kind === "array") return value;
+    if (value.kind === "joined") {
+      const joined = this.callCompiled(FLAT, [value.lists]);
+      if (joined.kind !== "array") throw new UnsupportedRule("joined lists");
+      return joined;
+    }
     if (value.kind === "packed") return this.unpack(value);
     if (value.kind === "draft") {
       const items = value.items.map((_item, index) => this.getDraftItem(value, index));
@@ -1914,14 +2205,22 @@ class RuleCompiler {
       case "array":
         if (value.shape.isMixed !== true) break;
         return this.getInteger(this.compute(Operation.Unbox, value.register));
-      case "field":
-        return this.getInteger(
-          this.compute(Operation.Field, value.register, value.shift, value.mask),
-        );
-      case "biased":
-        return this.getInteger(
-          this.compute(Operation.Add, this.getInteger(value.field), this.getWord(value.low)),
-        );
+      case "packed":
+        if (!this.hasOthers(value)) break;
+        return this.getInteger(this.decodeNumber(value, this.missing));
+      case "field": {
+        const field = this.compute(Operation.Field, value.register, value.shift, value.mask);
+        const register = this.getInteger(field);
+        if (field.kind === "register") this.keepRange(register, value);
+        return register;
+      }
+      case "biased": {
+        const low = this.getWord(value.low);
+        const sum = this.compute(Operation.Add, this.getInteger(value.field), low);
+        const register = this.getInteger(sum);
+        if (sum.kind === "register") this.keepRange(register, value);
+        return register;
+      }
     }
     throw new UnsupportedRule(`integer ${value.kind}`);
   }
@@ -2105,6 +2404,7 @@ class RuleCompiler {
     if (isZeroed) this.code.length = last;
     this.place(start);
     this.joinedVersion = ++this.version;
+    this.repeated++;
     this.branch(() => {
       this.addTarget(exit, this.add(Operation.NextBit, position.register, bits.register));
       this.loops.push({ exit, next });
@@ -2113,6 +2413,7 @@ class RuleCompiler {
       this.place(next);
       this.addJump(start, Operation.Jump);
     });
+    this.repeated--;
     this.place(exit);
   }
 
@@ -2137,6 +2438,7 @@ class RuleCompiler {
     const counter = stepped === undefined ? -1 : this.find(stepped.name).register;
     this.place(start);
     this.joinedVersion = ++this.version;
+    this.repeated++;
     this.branch(() => {
       if (statement.test !== undefined) {
         const test = this.getTest(statement.test);
@@ -2152,6 +2454,7 @@ class RuleCompiler {
       if (statement.step !== undefined) this.evaluate(statement.step);
       this.addJump(start, Operation.Jump);
     });
+    this.repeated--;
     this.place(exit);
   }
 
@@ -2252,6 +2555,7 @@ class RuleCompiler {
     const isOther = exit.isBoolean !== undefined && exit.isBoolean !== isBoolean;
     if (isOther || exit.shape !== undefined) this.restartBoxed(exit.node);
     exit.isBoolean = isBoolean;
+    exit.range = this.joinRange(exit.range, result);
     this.move(exit.register, this.getInteger(result));
     this.addJump(exit.end, Operation.Jump);
   }
@@ -2905,10 +3209,13 @@ class RuleCompiler {
       const right = expression.right;
       if (operator === "&&" || operator === "||") {
         const rest = this.createLabel();
+        const start = this.code.length;
         if (operator === "&&") this.addCondition(left, rest, fail);
         else this.addCondition(left, pass, rest);
         this.place(rest);
-        if (this.isReachable) this.branch(() => this.addCondition(right, pass, fail));
+        const isAlwaysRun = this.isReachable && this.code.length === start;
+        if (isAlwaysRun) this.addCondition(right, pass, fail);
+        else if (this.isReachable) this.branch(() => this.addCondition(right, pass, fail));
         return;
       }
       if (COMPARISONS.has(operator)) {
@@ -3092,6 +3399,13 @@ class RuleCompiler {
         this.addFieldComparison(operator, left.field, bound, pass, fail);
         return;
       }
+    }
+    const isOther = (value: Value, other: Value) =>
+      this.isWideConstant(value) && !this.isMixed(other) && !this.isArray(other);
+    const isEquality = operator === "===" || operator === "!==";
+    if (isEquality && (isOther(left, right) || isOther(right, left))) {
+      this.addJump(operator === "===" ? fail : pass, Operation.Jump);
+      return;
     }
     const areMixed = this.isMixed(left) || this.isMixed(right);
     if (areMixed || (this.isArray(left) && this.isArray(right))) {
@@ -3407,6 +3721,10 @@ class RuleCompiler {
   }
 
   getNewArray(expressions: RuleExpression[], node: object): Value {
+    const grown = this.grown.get(node);
+    if (grown !== undefined && !this.unpacked.has(node)) {
+      return this.createOwned(grown.layout, node, { kind: "constant", value: [] });
+    }
     if (this.scope.packed !== undefined && !this.solid.has(node)) {
       return this.createDraft(
         node,
@@ -3443,6 +3761,7 @@ class RuleCompiler {
     let shape: ArrayShape | undefined = this.boxed.has(node) ? MIXED : undefined;
     let isBoolean: boolean | undefined;
     let packed: PackedPlace | undefined;
+    let range: Range | undefined;
     for (const [label, expression] of paths) {
       this.place(label);
       this.branch(() => {
@@ -3473,6 +3792,7 @@ class RuleCompiler {
         const isOther = isBoolean !== undefined && isBoolean !== this.isBoolean(value);
         if (isOther || shape !== undefined) this.restartBoxed(node);
         isBoolean = this.isBoolean(value);
+        range = this.joinRange(range, value);
         this.move(register, this.getInteger(value));
         this.addJump(end, Operation.Jump);
       });
@@ -3480,8 +3800,10 @@ class RuleCompiler {
     this.place(end);
     if (packed !== undefined) return this.getPlaced(packed);
     if (shape !== undefined) {
+      this.origins.set(reference, node);
       return { kind: "array", register: reference, shape, isVariable: false };
     }
+    this.setRange(register, range);
     return { kind: "register", register, isBoolean: isBoolean ?? false, isVariable: false };
   }
 
@@ -3626,7 +3948,7 @@ class RuleCompiler {
     }
     variable.value = kept;
     variable.isLazy = true;
-    if (kept.kind === "register" || kept.kind === "array") {
+    if (kept.kind !== "constant" && kept.kind !== "function") {
       variable.isStale = false;
       this.assigned.push(variable);
     }
@@ -3648,6 +3970,7 @@ class RuleCompiler {
       const isChanged = variable.shape !== undefined && !isSameShape(shape, variable.shape);
       if (isChanged || variable.isBoolean !== undefined) this.restartBoxed(variable.node);
       variable.shape = shape;
+      this.origins.set(variable.reference, variable.node);
       this.moveArray(variable.reference, array);
       return { kind: "array", register: variable.reference, shape, isVariable: true };
     }
@@ -3657,7 +3980,26 @@ class RuleCompiler {
     if (isOther || variable.shape !== undefined) this.restartBoxed(variable.node);
     variable.isBoolean = isBoolean;
     this.move(variable.register, this.getInteger(word));
+    this.keepRange(variable.register, word);
     return { kind: "register", register: variable.register, isBoolean, isVariable: true };
+  }
+
+  keepRange(register: number, value: Value) {
+    this.setRange(register, this.getValueRange(value));
+  }
+
+  setRange(register: number, range: Range | undefined) {
+    if (range !== undefined && isWord(range.low) && isWord(range.high)) {
+      this.ranges.set(register, range);
+    }
+  }
+
+  joinRange(known: Range | undefined, value: Value): Range {
+    const range = this.getValueRange(value) ?? { low: -Infinity, high: Infinity };
+    return {
+      low: Math.min(known?.low ?? Infinity, range.low),
+      high: Math.max(known?.high ?? -Infinity, range.high),
+    };
   }
 
   keepItems(variable: Variable, draft: Draft): Value | undefined {
@@ -3681,7 +4023,10 @@ class RuleCompiler {
       if (kept.kind === "constant") {
         const isSame = value.kind === "constant" && value.value === kept.value;
         if (!isSame) throw new UnsupportedRule("lazy item");
-      } else this.move(this.getInteger(kept), this.getInteger(value));
+        continue;
+      }
+      this.move(this.getInteger(kept), this.getInteger(value));
+      this.keepRange(this.getInteger(kept), value);
     }
     const array = this.createDraft(draft.node, variable.kept.slice());
     array.isFrozen = true;
@@ -3708,6 +4053,10 @@ class RuleCompiler {
       if (table.kind === "draft") {
         if (operator !== "") throw new UnsupportedRule("item assignment");
         return this.storeInDraft(table, index, this.getValue(expression.value));
+      }
+      if (table.kind === "packed" && table.owner !== undefined) {
+        if (operator !== "") throw new UnsupportedRule("item assignment");
+        return this.storeInPlace(table.owner, index, this.getValue(expression.value));
       }
       if (table.kind !== "constant" || !(table.value instanceof Int32Array)) {
         throw new UnsupportedRule("store");
@@ -3853,6 +4202,7 @@ class RuleCompiler {
       if (row !== undefined) {
         const register = object.start + row.start;
         if (row.layout !== undefined) {
+          if (row.layout.items.length === 0) return this.readPart(row.layout, register, 0);
           return { kind: "packed", layout: row.layout, register, shift: 0, isAlone: true };
         }
         if (row.kind === RowKind.Records) {
@@ -3880,11 +4230,25 @@ class RuleCompiler {
       return { kind: "register", register, isBoolean: false, isVariable: false };
     }
     if (object.kind === "packed") {
-      const item = this.getPackedItem(object, index);
+      const places = index.kind === "constant" ? undefined : this.getListedPlaces(expression.index);
+      const known: Value = places?.length === 1 ? { kind: "constant", value: places[0] } : index;
+      const item =
+        this.getPackedItem(object, known) ?? (places && this.chooseItem(object, index, places));
       if (item !== undefined) return item;
     }
     if (object.kind === "draft" && index.kind === "constant") {
       return this.getDraftItem(object, Number(index.value));
+    }
+    if (object.kind === "draft") {
+      const count = object.items.length;
+      if (count > 0 && count <= MAXIMUM_CHOSEN_ITEMS) {
+        const position = this.getNumber(index);
+        this.addKnownJump(this.missing, Operation.JumpNotBelow, position, this.getWord(count));
+        const item = this.chooseValue(position, [...object.items.keys()], (chosen) =>
+          this.getDraftItem(object, chosen),
+        );
+        if (item !== undefined) return item;
+      }
     }
     const isMade =
       object.kind === "packed" ||
@@ -4016,8 +4380,10 @@ class RuleCompiler {
     if (exit.returned !== undefined) return exit.returned;
     if (exit.packed !== undefined) return this.getPlaced(exit.packed);
     if (exit.shape !== undefined) {
+      this.origins.set(reference, node);
       return { kind: "array", register: reference, shape: exit.shape, isVariable: false };
     }
+    this.setRange(register, exit.range);
     return { kind: "register", register, isBoolean: exit.isBoolean ?? false, isVariable: false };
   }
 
@@ -4066,16 +4432,47 @@ class RuleCompiler {
   ): Value | undefined {
     if (this.scope.packed === undefined) return undefined;
     const isList = target.kind === "packed" && target.layout.kind === LayoutKind.List;
-    if (method === "slice" && expression.inputs.length === 0 && !this.solid.has(expression)) {
+    const isCopied = method === "slice" && expression.inputs.length === 0;
+    if (isCopied && !this.solid.has(expression)) {
       if (target.kind === "draft") {
         return this.createDraft(expression, target.items.slice(), target.source);
       }
       if (target.kind !== "packed" || target.layout.kind !== LayoutKind.Fixed) return undefined;
       const items = target.layout.items.map((): Value | undefined => undefined);
-      return this.createDraft(expression, items, target);
+      const source = this.settle(target);
+      return source.kind === "packed" ? this.createDraft(expression, items, source) : undefined;
+    }
+    const isFixed = target.kind === "packed" && target.layout.kind === LayoutKind.Fixed;
+    if (isCopied && isFixed && !this.unpacked.has(expression)) {
+      return this.copyOwned(target, expression);
+    }
+    if (method === "flat" && target.kind === "draft" && expression.inputs.length === 0) {
+      const areLists = target.items.every((_item, index) =>
+        this.hasNumbers(this.getDraftItem(target, index)),
+      );
+      if (areLists) return { kind: "joined", lists: target };
+    }
+    if (method === "concat" && expression.inputs.length === 1 && this.isArray(target)) {
+      if (target.kind === "array") return undefined;
+      return this.callCompiled(CONCAT, [target, this.getValue(expression.inputs[0])]);
+    }
+    if (method === "push" && target.kind === "packed" && target.owner !== undefined) {
+      this.growInPlace(target.owner, this.getValue(expression.inputs[0]));
+      return { kind: "constant", value: undefined };
     }
     if (method === "push" && target.kind === "draft" && expression.inputs.length === 1) {
       const value = this.keepItem(this.getValue(expression.inputs[0]));
+      const isOther = target.isFrozen || target.path !== this.path;
+      const isNumber = !this.isArray(value) && !this.isBoolean(value);
+      const isFirst = !this.grown.has(target.node) && !this.solid.has(target.node);
+      const layout =
+        isOther && isNumber && isFirst && target.items.length === 0
+          ? createNumberList(0, GROWN_HIGH, GROWN_ITEMS)
+          : undefined;
+      if (layout !== undefined) {
+        this.grown.set(target.node, { layout, isGuess: true });
+        throw new Restart();
+      }
       this.changeDraft(target, () => {
         target.items.push(value);
       });
@@ -4161,6 +4558,35 @@ class RuleCompiler {
     return this.testZero(difference, true);
   }
 
+  compareWords(values: Value[]): Value | undefined {
+    const [left, right] = values[0].kind === "packed" ? values : [values[1], values[0]];
+    if (left.kind !== "packed") return undefined;
+    const layout = left.layout;
+    if (right.kind === "packed") {
+      this.fitGrown(left, right.layout);
+      this.fitGrown(right, layout);
+    }
+    const others = right.kind === "constant" ? tryPackConstant(layout, right.value) : undefined;
+    if (right.kind === "constant" && others === undefined)
+      return { kind: "constant", value: false };
+    if (right.kind !== "constant" && (right.kind !== "packed" || right.layout !== layout)) {
+      return undefined;
+    }
+    const count = getWordCount(layout.bits);
+    const getWordAt = (value: Value & { kind: "packed" }, word: number) =>
+      count === 1 ? this.getPackedWord(value) : value.register + word;
+    const differences = Array.from({ length: count }, (_word, word) => {
+      const other =
+        right.kind === "packed" ? getWordAt(right, word) : this.getWord(others?.[word] ?? 0);
+      return this.getInteger(this.compute(Operation.BitXor, getWordAt(left, word), other));
+    });
+    if (differences.length === 0) return { kind: "constant", value: true };
+    const difference = differences.reduce((first, second) =>
+      this.getInteger(this.compute(Operation.BitOr, first, second)),
+    );
+    return this.testZero(difference, true);
+  }
+
   testZero(word: number, isZero: boolean): Value {
     const register = this.getRegister();
     const done = this.createLabel();
@@ -4172,9 +4598,231 @@ class RuleCompiler {
     return { kind: "register", register, isBoolean: true, isVariable: false };
   }
 
-  callCompiled(compiled: PlainFunction, values: Value[]): Value {
-    const known = compiled === SAME ? this.compareRecords(values) : undefined;
+  callNumbers(compiled: PlainFunction, values: Value[]): Value | undefined {
+    if (this.scope.packed === undefined) return undefined;
+    if (compiled.isNumberSort) return this.sortNumbers(values[0]);
+    if (compiled === CONCAT) return this.joinLists(values[0], values[1]);
+    if (compiled === SUB_SEQ) return this.cutList(values[0], values[1], values[2]);
+    const list = values[0];
+    const isFound =
+      compiled.shortSetUse === "member" &&
+      list.kind === "packed" &&
+      list.layout.kind === LayoutKind.List &&
+      isNumberLayout(list.layout.items[0]) &&
+      list.layout.capacity <= MAXIMUM_CHOSEN_ITEMS &&
+      !this.isArray(values[1]);
+    if (!isFound) return undefined;
+    const number = this.keepItem(values[1]);
+    return this.testItems(list, false, (found, pass, fail) =>
+      this.addWordComparison("===", found, number, pass, fail),
+    );
+  }
+
+  testItems(
+    list: Value & { kind: "packed" | "draft" },
+    isEvery: boolean,
+    test: (item: Value, pass: Label, fail: Label) => void,
+  ): Value {
+    const register = this.getNamedRegister();
+    const stop = this.createLabel();
+    const end = this.createLabel();
+    const done = this.createLabel();
+    this.branch(() => {
+      for (let index = 0; index < (this.countItems(list) ?? 0) && this.isReachable; index++) {
+        this.addLengthTest(list, index, end);
+        const item = this.getItemAt(list, index);
+        if (item === undefined) throw new UnsupportedRule("missing item");
+        const next = this.createLabel();
+        if (isEvery) test(item, next, stop);
+        else test(item, stop, next);
+        this.place(next);
+      }
+    });
+    this.place(end);
+    this.move(register, this.getWord(isEvery ? 1 : 0));
+    this.addJump(done, Operation.Jump);
+    this.place(stop);
+    this.move(register, this.getWord(isEvery ? 0 : 1));
+    this.place(done);
+    return { kind: "register", register, isBoolean: true, isVariable: false };
+  }
+
+  addLengthTest(list: Value, index: number, end: Label) {
+    if (list.kind !== "packed" || list.layout.kind !== LayoutKind.List) return;
+    const length = this.getNumber(this.getPackedLength(list));
+    this.addKnownJump(end, Operation.JumpNotBelow, this.getWord(index), length);
+  }
+
+  getValueRange(value: Value): Range | undefined {
+    if (value.kind === "constant") {
+      const number = Number(value.value);
+      return typeof value.value === "number" ? { low: number, high: number } : undefined;
+    }
+    if (value.kind === "register") return this.ranges.get(value.register);
+    const field = value.kind === "biased" ? value.field : value;
+    if (field.kind !== "field" || field.mask < 0) return undefined;
+    const low = value.kind === "biased" ? value.low : 0;
+    return { low, high: low + field.mask };
+  }
+
+  hasNumbers(value: Value): value is Value & { kind: "packed" | "draft" | "joined" } {
+    if (value.kind === "joined") return true;
+    if (value.kind === "draft") {
+      return value.items.every((_item, index) => {
+        const item = this.getDraftItem(value, index);
+        return !this.isArray(item) && this.getValueRange(item) !== undefined;
+      });
+    }
+    return (
+      value.kind === "packed" &&
+      value.layout.kind === LayoutKind.List &&
+      value.layout.bits <= PACKED_BITS &&
+      value.layout.capacity <= MAXIMUM_CHOSEN_ITEMS &&
+      isNumberLayout(value.layout.items[0])
+    );
+  }
+
+  getNumberLists(value: Value): (Value & { kind: "packed" | "draft" })[] {
+    if (value.kind === "joined") {
+      return value.lists.items.flatMap((_item, index) =>
+        this.getNumberLists(this.getDraftItem(value.lists, index)),
+      );
+    }
+    return value.kind === "packed" || value.kind === "draft" ? [value] : [];
+  }
+
+  sortNumbers(value: Value): Value | undefined {
+    if (!this.hasNumbers(value)) return undefined;
+    const lists = this.getNumberLists(value);
+    let low = Infinity;
+    let high = -Infinity;
+    let count = 0;
+    for (const list of lists) {
+      const isList = list.kind === "packed";
+      count += this.countItems(list) ?? 0;
+      const item = isList ? list.layout.items[0] : undefined;
+      const ranges = isList
+        ? [{ low: item?.low ?? 0, high: (item?.low ?? 0) + 2 ** (item?.bits ?? 0) - 1 }]
+        : list.items.map((_item, index) => this.getValueRange(this.getDraftItem(list, index)));
+      for (const range of ranges) {
+        low = Math.min(low, range?.low ?? -Infinity);
+        high = Math.max(high, range?.high ?? Infinity);
+      }
+    }
+    if (count === 0) return { kind: "constant", value: [] };
+    const layout = createNumberList(low, high, Math.min(count, high - low + 1));
+    if (layout === undefined) return undefined;
+    if (high - low >= MAXIMUM_NUMBERS) {
+      const isKnownCount = lists.every((list) => list.kind === "draft");
+      return isKnownCount && count <= MAXIMUM_COMPARED ? this.sortFew(lists, layout) : undefined;
+    }
+    const mask = this.getNamedRegister();
+    this.move(mask, this.getWord(0));
+    for (const list of lists) {
+      const end = this.createLabel();
+      this.branch(() => {
+        for (let index = 0; index < (this.countItems(list) ?? 0) && this.isReachable; index++) {
+          this.addLengthTest(list, index, end);
+          const item = this.getItemAt(list, index);
+          if (item === undefined) throw new UnsupportedRule("missing item");
+          const place = this.combine("-", item, { kind: "constant", value: low });
+          const bit = this.compute(Operation.ShiftLeft, this.getWord(1), this.getNumber(place));
+          const added = this.compute(Operation.BitOr, mask, this.getInteger(bit));
+          this.move(mask, this.getInteger(added));
+        }
+      });
+      this.place(end);
+    }
+    const register = this.listBits(mask, layout, high - low + 1);
+    return { kind: "packed", layout, register, shift: 0, isAlone: true };
+  }
+
+  sortFew(lists: Value[], layout: PackedLayout): Value {
+    const low: Value = { kind: "constant", value: layout.items[0].low };
+    const run = (operation: number, first: number, second: number) =>
+      this.getInteger(this.compute(operation, first, second));
+    const signBit = this.getWord(31);
+    const sorted = lists.flatMap((list) =>
+      list.kind !== "draft"
+        ? []
+        : list.items.map((_item, index) =>
+            this.getNumber(this.combine("-", this.getDraftItem(list, index), low)),
+          ),
+    );
+    for (let first = 0; first < sorted.length; first++) {
+      for (let second = first + 1; second < sorted.length; second++) {
+        const distance = run(Operation.Subtract, sorted[second], sorted[first]);
+        const isSwapped = run(Operation.ShiftRight, distance, signBit);
+        const moved = run(Operation.BitAnd, distance, isSwapped);
+        sorted[first] = run(Operation.Add, sorted[first], moved);
+        sorted[second] = run(Operation.Subtract, sorted[second], moved);
+      }
+    }
+    let start = this.getWord(layout.lengthBits);
+    const bits = this.getWord(layout.items[0].bits);
+    let list = run(Operation.BitOr, run(Operation.ShiftLeft, sorted[0], start), this.getWord(1));
+    for (let index = 1; index < sorted.length; index++) {
+      const changed = run(Operation.BitXor, sorted[index], sorted[index - 1]);
+      const isNew = run(
+        Operation.ShiftRight,
+        run(Operation.Subtract, this.getWord(0), changed),
+        signBit,
+      );
+      start = run(Operation.Add, start, run(Operation.BitAnd, bits, isNew));
+      list = run(Operation.Subtract, list, isNew);
+      list = run(Operation.BitOr, list, run(Operation.ShiftLeft, sorted[index], start));
+    }
+    return this.createWord(layout, list);
+  }
+
+  listBits(mask: number, layout: PackedLayout, size: number): number {
+    const bits = layout.items[0].bits;
+    const register = this.getNamedRegister();
+    if (size <= MAXIMUM_TABLE_BITS) {
+      const table = new Int32Array(1 << size);
+      for (let set = 1; set < table.length; set++) {
+        let count = 0;
+        let word = 0;
+        for (let place = 0; place < size; place++) {
+          if (((set >>> place) & 1) === 0 || count === layout.capacity) continue;
+          word |= place << (layout.lengthBits + count * bits);
+          count++;
+        }
+        table[set] = word | count;
+      }
+      this.add(Operation.Load, register, this.getTable(table), mask);
+      return register;
+    }
+    const rest = this.getNamedRegister();
+    const position = this.getNamedRegister();
+    const start = this.getNamedRegister();
+    const loop = this.createLabel();
+    const end = this.createLabel();
+    this.move(rest, mask);
+    this.move(register, this.getWord(0));
+    this.move(start, this.getWord(layout.lengthBits));
+    this.place(loop);
+    this.joinedVersion = ++this.version;
+    this.branch(() => {
+      this.addTarget(end, this.add(Operation.NextBit, position, rest));
+      this.addVersion(`word ${rest}`);
+      const placed = this.getInteger(this.compute(Operation.ShiftLeft, position, start));
+      const longer = this.getInteger(this.compute(Operation.Add, register, this.getWord(1)));
+      this.move(register, this.getInteger(this.compute(Operation.BitOr, longer, placed)));
+      this.move(start, this.getInteger(this.compute(Operation.Add, start, this.getWord(bits))));
+      this.addJump(loop, Operation.Jump);
+    });
+    this.place(end);
+    return register;
+  }
+
+  callCompiled(compiled: PlainFunction, given: Value[]): Value {
+    const known =
+      compiled === SAME ? (this.compareRecords(given) ?? this.compareWords(given)) : undefined;
     if (known !== undefined) return known;
+    const found = this.callNumbers(compiled, given);
+    if (found !== undefined) return found;
+    const values = given.map((value) => (this.isArray(value) ? this.getArray(value) : value));
     const inputs = values.map((value) => {
       if (this.isArray(value)) return { reference: this.getArray(value).register };
       const register = this.getInteger(value);
@@ -4356,7 +5004,16 @@ class RuleCompiler {
       list.kind === "packed" &&
       getEvenItem(list.layout) !== undefined;
     if (isReplacedInPlace) return this.replacePacked(list, values[1], values[2]);
+    const isChosen =
+      method === "setAt" &&
+      values[1].kind !== "constant" &&
+      list.kind === "packed" &&
+      list.layout.kind === LayoutKind.Fixed &&
+      list.layout.items.length <= MAXIMUM_CHOSEN_ITEMS;
+    if (isChosen) return this.replaceChosen(list, values[1], values[2]);
     if (list.kind === "draft") {
+      const replaced = method === "setAt" && this.replaceAt(list, values[1], values[2]);
+      if (replaced) return replaced;
       const items = list.items.map((_item, index) => this.getDraftItem(list, index));
       if (method === "append") {
         return this.createDraft(list.node, [...items, this.keepItem(values[1])]);
@@ -4446,7 +5103,10 @@ class RuleCompiler {
   }
 
   readPart(layout: PackedLayout, register: number, shift: number): Value {
-    if (layout.kind !== LayoutKind.Number && layout.kind !== LayoutKind.Boolean) {
+    if (layout.bits === 0 && layout.others.length > 0) {
+      return { kind: "constant", value: layout.others[0] };
+    }
+    if (!isNumberLayout(layout) && layout.kind !== LayoutKind.Boolean) {
       return { kind: "packed", layout, register, shift, isAlone: false };
     }
     if (layout.bits === 0) return { kind: "constant", value: layout.low };
@@ -4477,7 +5137,13 @@ class RuleCompiler {
       return this.readPart(item, register + (start >>> 5), start & 31);
     }
     const item = getEvenItem(layout);
-    if (item === undefined) return undefined;
+    if (item === undefined) {
+      if (layout.kind !== LayoutKind.Fixed || known !== undefined) return undefined;
+      if (layout.items.length > MAXIMUM_CHOSEN_ITEMS) return undefined;
+      const size = this.getWord(layout.items.length);
+      this.addKnownJump(this.missing, Operation.JumpNotBelow, this.getNumber(index), size);
+      return this.chooseItem(object, index, [...layout.items.keys()]);
+    }
     const position = this.getNumber(index);
     const length = this.getNumber(this.getPackedLength(object));
     this.addKnownJump(this.missing, Operation.JumpNotBelow, position, length);
@@ -4487,23 +5153,141 @@ class RuleCompiler {
     }
     const first = shift + layout.lengthBits;
     if (known !== undefined) {
-      if (known >= layout.capacity) return { kind: "constant", value: 0 };
-      return this.readPart(item, register, first + known * item.bits);
+      if (known >= (isList ? layout.capacity : layout.items.length)) {
+        return { kind: "constant", value: 0 };
+      }
+      const from = shift + layout.starts[known];
+      return this.readPart(item, register + (from >>> 5), from & 31);
     }
     if (item.bits === 0) return this.readPart(item, register, first);
-    const distance: Value = { kind: "constant", value: item.bits };
-    const start = this.combine("+", this.combine("*", index, distance), {
-      kind: "constant",
-      value: first,
-    });
     const mask = 2 ** item.bits - 1;
-    const word = this.computeKnown(Operation.FieldAt, register, this.getNumber(start), mask);
+    const isLong = layout.bits > PACKED_BITS;
+    const distance: Value = { kind: "constant", value: item.bits };
+    const word = isLong
+      ? this.readListed(object, position, mask)
+      : this.computeKnown(
+          Operation.FieldAt,
+          register,
+          this.getNumber(
+            this.combine("+", this.combine("*", index, distance), {
+              kind: "constant",
+              value: first,
+            }),
+          ),
+          mask,
+        );
     if (word.kind !== "register") throw new UnsupportedRule("packed item");
     if (item.kind === LayoutKind.Boolean) return { ...word, isBoolean: true };
-    if (item.kind === LayoutKind.Number) {
-      return this.combine("+", word, { kind: "constant", value: item.low });
+    if (isNumberLayout(item)) {
+      const number = this.combine("+", word, { kind: "constant", value: item.low });
+      const range = { low: item.low, high: item.low + mask };
+      if (number.kind === "register") this.ranges.set(number.register, range);
+      return number;
     }
     return { kind: "packed", layout: item, register: word.register, shift: 0, isAlone: true };
+  }
+
+  getItemTables(layout: PackedLayout): ItemTables {
+    const known = this.itemTables.get(layout);
+    if (known !== undefined) return known;
+    const words = [...new Set(layout.starts.map((start) => start >>> 5))];
+    const tables = {
+      words,
+      shifts: Int32Array.from(layout.starts, (start) => start & 31),
+      masks: words.map((word) =>
+        Int32Array.from(layout.starts, (start) => (start >>> 5 === word ? -1 : 0)),
+      ),
+    };
+    this.itemTables.set(layout, tables);
+    return tables;
+  }
+
+  loadKnown(table: Int32Array, position: number): number {
+    return this.getInteger(this.computeKnown(Operation.Load, this.getTable(table), position));
+  }
+
+  readListed(list: Value & { kind: "packed" }, position: number, mask: number): Value {
+    const tables = this.getItemTables(list.layout);
+    const run = (operation: number, first: number, second: number) =>
+      this.getInteger(this.computeKnown(operation, first, second));
+    const last = list.register + tables.words[tables.words.length - 1];
+    let word = last;
+    for (const [turn, place] of tables.words.slice(0, -1).entries()) {
+      const changed = run(Operation.BitXor, list.register + place, last);
+      const chosen = this.loadKnown(tables.masks[turn], position);
+      word = run(Operation.BitXor, word, run(Operation.BitAnd, changed, chosen));
+    }
+    const shift = this.loadKnown(tables.shifts, position);
+    return this.computeKnown(Operation.FieldAt, word, shift, mask);
+  }
+
+  changeListed(
+    list: Value & { kind: "packed" },
+    position: number,
+    added: number,
+    isAppended: boolean,
+  ): Value {
+    const layout = list.layout;
+    const mask = 2 ** layout.items[0].bits - 1;
+    const run = (operation: number, first: number, second: number) =>
+      this.getInteger(this.compute(operation, first, second));
+    const sources = Array.from({ length: getWordCount(layout.bits) }, (_word, word) =>
+      isAppended && word === 0
+        ? run(Operation.Add, list.register, this.getWord(1))
+        : list.register + word,
+    );
+    if (mask !== 0) {
+      const tables = this.getItemTables(layout);
+      const old = isAppended ? undefined : this.getInteger(this.readListed(list, position, mask));
+      const changed = old === undefined ? added : run(Operation.BitXor, old, added);
+      const shift = this.loadKnown(tables.shifts, position);
+      const moved = run(Operation.ShiftLeft, changed, shift);
+      for (const [turn, word] of tables.words.entries()) {
+        const isOnly = tables.words.length === 1;
+        const placed = isOnly
+          ? moved
+          : run(Operation.BitAnd, moved, this.loadKnown(tables.masks[turn], position));
+        sources[word] = run(Operation.BitXor, sources[word], placed);
+      }
+    }
+    const place = this.createPlace(layout);
+    for (const [word, source] of sources.entries()) this.move(place.register + word, source);
+    return this.getPlaced(place);
+  }
+
+  dropListed(list: Value & { kind: "packed" }, length: number): Value {
+    const layout = list.layout;
+    const bits = layout.items[0].bits;
+    const place = this.createPlace(layout);
+    const shorter = this.compute(Operation.Subtract, length, this.getWord(1));
+    const words: Value[] = Array.from({ length: getWordCount(layout.bits) }, (_word, word) =>
+      word === 0 ? shorter : { kind: "constant", value: 0 },
+    );
+    const mask = 2 ** bits - 1;
+    for (let slot = 1; slot < layout.capacity && bits > 0; slot++) {
+      const from = layout.starts[slot];
+      const target = layout.starts[slot - 1];
+      let last = slot;
+      const isNext = (next: number) =>
+        next < layout.capacity &&
+        layout.starts[next] >>> 5 === from >>> 5 &&
+        layout.starts[next - 1] >>> 5 === target >>> 5;
+      while (isNext(last + 1)) last++;
+      const size = (last - slot + 1) * bits;
+      const field: Value = {
+        kind: "field",
+        register: list.register + (from >>> 5),
+        shift: from & 31,
+        mask: size === bits ? mask : 2 ** size - 1,
+      };
+      const word = target >>> 5;
+      words[word] = this.combine("|", words[word], this.shiftLeft(field, target & 31));
+      slot = last;
+    }
+    for (const [word, value] of words.entries()) {
+      this.move(place.register + word, this.getInteger(value));
+    }
+    return this.getPlaced(place);
   }
 
   unpack(value: Value & { kind: "packed" }): Value & { kind: "array" } {
@@ -4533,11 +5317,15 @@ class RuleCompiler {
       this.getNumber(length),
       this.getWord(layout.capacity),
     );
-    const longer = this.computeKnown(Operation.Add, this.getPackedWord(list), this.getWord(1));
+    const isLong = layout.bits > PACKED_BITS;
+    const longer = isLong
+      ? length
+      : this.computeKnown(Operation.Add, this.getPackedWord(list), this.getWord(1));
     const parts = [new WordParts()];
     this.addPacked(parts, item, value, 0);
     if (!this.isReachable) return list;
-    const added = this.joinParts(parts[0], getUsedBits(item, 0));
+    const added = this.joinParts(parts[0]);
+    if (isLong) return this.changeListed(list, this.getNumber(length), added, true);
     const start = this.combine(
       "+",
       this.combine("*", length, { kind: "constant", value: item.bits }),
@@ -4562,6 +5350,10 @@ class RuleCompiler {
     const parts = [new WordParts()];
     this.addPacked(parts, item, value, 0);
     if (!this.isReachable) return list;
+    if (layout.bits > PACKED_BITS) {
+      const added = this.joinParts(parts[0]);
+      return this.changeListed(list, this.getNumber(index), added, false);
+    }
     const word = this.getPackedWord(list);
     const start = this.combine(
       "+",
@@ -4569,7 +5361,7 @@ class RuleCompiler {
       { kind: "constant", value: layout.lengthBits },
     );
     if (item.bits === 0) return list;
-    const added = this.joinParts(parts[0], getUsedBits(item, 0));
+    const added = this.joinParts(parts[0]);
     const place = this.getNumber(start);
     const replaced = this.getInteger(
       this.compute(Operation.FieldAt, word, place, 2 ** item.bits - 1),
@@ -4578,6 +5370,215 @@ class RuleCompiler {
     const moved = this.getInteger(this.compute(Operation.ShiftLeft, changed, place));
     const register = this.getInteger(this.compute(Operation.BitXor, word, moved));
     return { kind: "packed", layout, register, shift: 0, isAlone: true };
+  }
+
+  replaceChosen(list: Value & { kind: "packed" }, index: Value, value: Value): Value {
+    const items = list.layout.items;
+    const position = this.getNumber(index);
+    const size = this.getWord(items.length);
+    this.addKnownJump(this.missing, Operation.JumpNotBelow, position, size);
+    const source = this.settle(list);
+    if (source.kind !== "packed") throw new UnsupportedRule("copied list");
+    const kept = this.keepItem(value);
+    const place = this.createPlace(list.layout);
+    this.choose(position, [...items.keys()], (chosen) => {
+      const changed = items.map((_item, other) => (other === chosen ? kept : undefined));
+      this.moveToPlace(place, this.createDraft(list, changed, source));
+    });
+    return this.getPlaced(place);
+  }
+
+  convertList(list: Value & { kind: "packed" }, layout: PackedLayout): Value {
+    const source = list.layout;
+    const from = source.items[0];
+    const item = layout.items[0];
+    const length = this.getPackedLength(list);
+    if (source.capacity > layout.capacity) {
+      const most = this.getWord(layout.capacity);
+      this.addJump(this.escaped, Operation.JumpLess, most, this.getNumber(length));
+    }
+    if (from.low === item.low && from.bits === item.bits) {
+      const payload = this.getPackedField(list, source.lengthBits, source.capacity * from.bits);
+      return this.combine("|", length, this.shiftLeft(payload, layout.lengthBits));
+    }
+    const register = this.getNamedRegister();
+    const end = this.createLabel();
+    this.move(register, this.getNumber(length));
+    this.branch(() => {
+      const count = Math.min(source.capacity, layout.capacity);
+      for (let index = 0; index < count && this.isReachable; index++) {
+        this.addLengthTest(list, index, end);
+        const start = source.lengthBits + index * from.bits + list.shift;
+        const number = this.readPart(from, list.register, start);
+        const packed = this.getPackedNumber(item, number);
+        if (!this.isReachable) break;
+        const placed = this.shiftLeft(packed, layout.lengthBits + index * item.bits);
+        const word = this.compute(Operation.BitOr, register, this.getInteger(placed));
+        this.move(register, this.getInteger(word));
+      }
+      this.addJump(end, Operation.Jump);
+    });
+    this.place(end);
+    return { kind: "register", register, isBoolean: false, isVariable: false };
+  }
+
+  getNumberList(value: Value): (Value & { kind: "packed" }) | undefined {
+    if (value.kind === "packed") return areNumberLists(value.layout) ? value : undefined;
+    const numbers: unknown = value.kind === "constant" ? value.value : undefined;
+    const isList = Array.isArray(numbers) && numbers.every((number) => isWord(number));
+    if (!isList && (value.kind !== "draft" || !this.hasNumbers(value))) return undefined;
+    let range: Range | undefined;
+    const count = this.countItems(value) ?? 0;
+    for (let index = 0; index < count; index++) {
+      const item = this.getItemAt(value, index);
+      if (item !== undefined) range = this.joinRange(range, item);
+    }
+    const layout = createNumberList(range?.low ?? 0, range?.high ?? 0, count);
+    if (layout === undefined) return undefined;
+    const place = this.createPlace(layout);
+    this.moveToPlace(place, value);
+    return this.getPlaced(place);
+  }
+
+  joinLists(first: Value, second: Value): Value | undefined {
+    const left = this.getNumberList(first);
+    const right = left && this.getNumberList(second);
+    if (left === undefined || right === undefined) return undefined;
+    if (left.layout.capacity === 0) return right;
+    if (right.layout.capacity === 0) return left;
+    const size = left.layout.capacity + right.layout.capacity;
+    let capacity = size;
+    let layout = joinNumberLists(left.layout, right.layout, capacity);
+    const least = Math.max(left.layout.capacity, right.layout.capacity);
+    while (layout === undefined && capacity > least) {
+      layout = joinNumberLists(left.layout, right.layout, --capacity);
+    }
+    if (layout === undefined) return undefined;
+    const word = this.getInteger(this.convertList(left, layout));
+    const added = this.getInteger(this.convertList(right, layout));
+    const length = this.getNumber(this.getPackedLength(left));
+    const more = this.getNumber(this.getPackedLength(right));
+    if (capacity < size) {
+      const total = this.compute(Operation.Add, length, more);
+      const most = this.getWord(capacity);
+      this.addJump(this.escaped, Operation.JumpLess, most, this.getInteger(total));
+    }
+    const bits: Value = { kind: "constant", value: layout.items[0].bits };
+    const used: Value = { kind: "register", register: length, isBoolean: false, isVariable: false };
+    const start = this.combine("+", this.combine("*", used, bits), {
+      kind: "constant",
+      value: layout.lengthBits,
+    });
+    const payload = this.compute(
+      Operation.ShiftRightUnsigned,
+      added,
+      this.getWord(layout.lengthBits),
+    );
+    const placed = this.compute(
+      Operation.ShiftLeft,
+      this.getInteger(payload),
+      this.getNumber(start),
+    );
+    const longer = this.compute(Operation.Add, word, more);
+    const joined = this.compute(Operation.BitOr, this.getInteger(longer), this.getInteger(placed));
+    return this.createWord(layout, this.getInteger(joined));
+  }
+
+  createWord(layout: PackedLayout, register: number): Value {
+    return { kind: "packed", layout, register, shift: 0, isAlone: true };
+  }
+
+  cutList(list: Value, first: Value, last: Value): Value | undefined {
+    const isList = list.kind === "packed" && list.layout.kind === LayoutKind.List;
+    if (!isList || list.layout.bits > PACKED_BITS) return undefined;
+    if (this.isArray(first) || this.isArray(last)) return undefined;
+    const layout = list.layout;
+    const bits: Value = { kind: "constant", value: layout.items[0].bits };
+    const register = this.getNamedRegister();
+    const empty = this.createLabel();
+    const end = this.createLabel();
+    const start = this.keepItem(first);
+    const stop = this.keepItem(last);
+    const length = this.getNumber(this.getPackedLength(list));
+    const firstPlace = this.getNumber(start);
+    const lastPlace = this.getNumber(stop);
+    this.addJump(empty, Operation.JumpLess, lastPlace, firstPlace);
+    this.branch(() => {
+      if (start.kind !== "constant" || Number(start.value) < 1) {
+        this.addJump(this.missing, Operation.JumpLess, firstPlace, this.getWord(1));
+      }
+      this.addJump(this.missing, Operation.JumpLess, length, lastPlace);
+      const one: Value = { kind: "constant", value: 1 };
+      const count = this.keepItem(this.combine("-", stop, this.combine("-", start, one)));
+      const from = this.combine("*", this.combine("-", start, one), bits);
+      const payload = this.getPackedField(
+        list,
+        layout.lengthBits,
+        layout.capacity * layout.items[0].bits,
+      );
+      const shifted =
+        payload.kind === "constant"
+          ? payload
+          : this.compute(
+              Operation.ShiftRightUnsigned,
+              this.getInteger(payload),
+              this.getNumber(from),
+            );
+      const size = this.getNumber(this.combine("*", count, bits));
+      const above = this.compute(Operation.ShiftLeft, this.getWord(1), size);
+      const mask = this.compute(Operation.Subtract, this.getInteger(above), this.getWord(1));
+      const kept = this.compute(Operation.BitAnd, this.getInteger(shifted), this.getInteger(mask));
+      const placed = this.shiftLeft(kept, layout.lengthBits);
+      const word = this.combine("|", count, placed);
+      this.move(register, this.getInteger(word));
+      this.addJump(end, Operation.Jump);
+    });
+    this.place(empty);
+    this.move(register, this.getWord(0));
+    this.place(end);
+    return this.createWord(layout, register);
+  }
+
+  findPacked(set: Value, value: Value): Value | undefined {
+    const buckets: unknown = set.kind === "constant" ? set.value : undefined;
+    if (!(buckets instanceof Map) || value.kind !== "packed") return undefined;
+    const layout = value.layout;
+    if (layout.bits === 0 || layout.bits > MAXIMUM_TABLE_BITS) return undefined;
+    const table = new Int32Array(1 << layout.bits);
+    for (const bucket of buckets.values()) {
+      if (!Array.isArray(bucket)) return undefined;
+      for (const item of bucket) {
+        const words = tryPackConstant(layout, item);
+        if (words !== undefined) table[words[0]] = 1;
+      }
+    }
+    const register = this.getRegister();
+    this.add(Operation.Load, register, this.getTable(table), this.getPackedWord(value));
+    return { kind: "register", register, isBoolean: true, isVariable: false };
+  }
+
+  replaceAt(draft: Draft, index: Value, value: Value): Value | undefined {
+    const count = draft.items.length;
+    if (index.kind === "constant" || count === 0 || count > MAXIMUM_CHOSEN_ITEMS) return undefined;
+    const items = draft.items.map((_item, place) => this.getDraftItem(draft, place));
+    const isBoolean = this.isBoolean(value);
+    const areScalar = [value, ...items].every(
+      (item) => !this.isArray(item) && this.isBoolean(item) === isBoolean,
+    );
+    if (!areScalar) return undefined;
+    const position = this.getNumber(index);
+    this.addKnownJump(this.missing, Operation.JumpNotBelow, position, this.getWord(count));
+    const replaced = this.getInteger(value);
+    const changed = items.map((item): Value & { kind: "register" } => {
+      const register = this.getNamedRegister();
+      this.move(register, this.getInteger(item));
+      this.setRange(register, this.joinRange(this.joinRange(undefined, item), value));
+      return { kind: "register", register, isBoolean, isVariable: false };
+    });
+    this.choose(position, [...changed.keys()], (chosen) =>
+      this.move(changed[chosen].register, replaced),
+    );
+    return this.createDraft(draft.node, changed);
   }
 
   dropFirst(list: Value & { kind: "packed" }): Value {
@@ -4589,6 +5590,7 @@ class RuleCompiler {
       this.isReachable = false;
       return list;
     }
+    if (layout.bits > PACKED_BITS) return this.dropListed(list, length);
     const restBits = (layout.capacity - 1) * item.bits;
     const rest = this.getPackedField(list, layout.lengthBits + item.bits, restBits);
     const moved = this.shiftLeft(rest, layout.lengthBits);
@@ -4619,25 +5621,34 @@ class RuleCompiler {
   getPackedNumber(layout: PackedLayout, value: Value): Value {
     const low = layout.low;
     const bits = layout.bits;
+    const count = getNumberCount(layout);
     const isBoolean = layout.kind === LayoutKind.Boolean;
+    if (this.hasOthers(value)) {
+      return this.getPackedNumber(layout, this.decodeNumber(value, this.escaped));
+    }
     if (this.isArray(value) && !this.isMixed(value)) throw new UnsupportedRule("packed number");
     if (!this.isMixed(value) && this.isBoolean(value) !== isBoolean) {
       throw new UnsupportedRule("packed kind");
     }
     if (isBoolean) return { ...value };
     if (value.kind === "constant") {
-      const word = Number(value.value) - low;
-      const isFitting = word >= 0 && word < 2 ** bits;
-      return isFitting ? { kind: "constant", value: word } : this.escape(value);
+      const words = tryPackConstant(layout, value.value);
+      return words ? { kind: "constant", value: words[0] ?? 0 } : this.escape(value);
     }
-    if (value.kind === "biased" && value.low === low && value.field.mask < 2 ** bits) {
+    if (value.kind === "biased" && value.low === low && value.field.mask < count) {
       return value.field;
     }
-    const isShort = value.kind === "field" && value.mask >= 0 && value.mask < 2 ** bits;
+    const isShort = value.kind === "field" && value.mask >= 0 && value.mask < count;
     if (isShort && low === 0) return value;
+    const range = this.getValueRange(value);
+    const high = low + count - 1;
     const word = this.getNumber(value);
-    this.addJump(this.escaped, Operation.JumpLess, word, this.getWord(low));
-    this.addJump(this.escaped, Operation.JumpLess, this.getWord(low + 2 ** bits - 1), word);
+    if (range === undefined || range.low < low) {
+      this.addJump(this.escaped, Operation.JumpLess, word, this.getWord(low));
+    }
+    if (range === undefined || range.high > high) {
+      this.addJump(this.escaped, Operation.JumpLess, this.getWord(high), word);
+    }
     if (bits === 0) return { kind: "constant", value: 0 };
     const register: Value = {
       kind: "register",
@@ -4653,12 +5664,14 @@ class RuleCompiler {
     const known = given.kind === "array" ? this.getConstantOf(given.register) : undefined;
     const value: Value =
       known === undefined ? given : { kind: "constant", value: this.references[known] };
+    this.fitGrown(value, layout);
     const word = bit >>> 5;
     const isPacked = value.kind === "packed";
     if (isPacked && value.layout === layout) {
       const count = getWordCount(layout.bits);
       for (let index = 0; index < count; index++) {
         const mask = getUsedBits(layout, index);
+        if (count > 1 || value.isAlone) this.contents.set(value.register + index, mask);
         const part: Value = {
           kind: "field",
           register: value.register + index,
@@ -4667,6 +5680,11 @@ class RuleCompiler {
         };
         this.addPart(parts[word + index], part, bit & 31);
       }
+      return;
+    }
+    const isCopied = this.hasOthers(value) && layout.others.length > 0;
+    if (isCopied || (value.kind === "array" && this.isMixed(value))) {
+      this.addWritten(parts, layout, value, bit);
       return;
     }
     if (layout.kind === LayoutKind.Number || layout.kind === LayoutKind.Boolean) {
@@ -4685,8 +5703,17 @@ class RuleCompiler {
       return;
     }
     const isFixed = layout.kind === LayoutKind.Fixed;
+    const origin = value.kind === "array" ? this.origins.get(value.register) : undefined;
+    if (origin !== undefined && !this.layouts.has(origin) && !this.boxed.has(origin)) {
+      this.layouts.set(origin, layout);
+      throw new Restart();
+    }
     if (layout.kind === LayoutKind.Tagged) {
       if (!this.addTagged(parts, layout, value, bit)) this.addWritten(parts, layout, value, bit);
+      return;
+    }
+    if (isPacked && areNumberLists(value.layout, layout)) {
+      this.addPart(parts[word], this.convertList(value, layout), bit & 31);
       return;
     }
     if (value.kind === "draft") {
@@ -4751,15 +5778,28 @@ class RuleCompiler {
     for (let index = 0; index < count && this.isReachable; index++) {
       const isList = layout.kind === LayoutKind.List;
       const item = layout.items[isList ? 0 : index];
-      const start = isList ? layout.lengthBits + index * item.bits : layout.starts[index];
-      this.addPacked(parts, item, this.getDraftItem(draft, index), bit + start);
+      const start = layout.starts[index];
+      const source = draft.source;
+      const isUnchanged = draft.items[index] === undefined && source?.layout === layout;
+      const from = (source?.shift ?? 0) + start;
+      const given: Value = !isUnchanged
+        ? this.getDraftItem(draft, index)
+        : {
+            kind: "packed",
+            layout: item,
+            register: (source?.register ?? 0) + (from >>> 5),
+            shift: from & 31,
+            isAlone: false,
+          };
+      this.addPacked(parts, item, given, bit + start);
     }
   }
 
-  joinParts(parts: WordParts, used: number): number {
+  joinParts(parts: WordParts): number {
     const added = parts.added.slice();
     for (const [register, mask] of parts.kept) {
-      const isWhole = (mask & used) === used && added.length === 0 && parts.kept.size === 1;
+      const others = (this.contents.get(register) ?? -1) & ~mask;
+      const isWhole = others === 0 && added.length === 0 && parts.kept.size === 1;
       if (isWhole && parts.constant === 0) return register;
       added.push(this.getInteger(this.compute(Operation.BitAnd, register, this.getWord(mask))));
     }
@@ -4784,7 +5824,7 @@ class RuleCompiler {
         this.addPacked(parts, layout, value, 0);
         if (!this.isReachable) return;
         for (let word = 0; word < count; word++) {
-          registers[variable.start + word] = this.joinParts(parts[word], getUsedBits(layout, word));
+          registers[variable.start + word] = this.joinParts(parts[word]);
         }
       } else if (variable.kind === RowKind.Records) {
         if (value.kind === "expanded" || !this.isArray(value)) {
@@ -4835,6 +5875,28 @@ class RuleCompiler {
     if (!isPacked || (operator !== "===" && operator !== "!==")) return false;
     const [same, other] = operator === "===" ? [pass, fail] : [fail, pass];
     const pairs: [number, number][] = [];
+    const isAlike =
+      left.kind === "packed" && right.kind === "packed" && left.layout === right.layout;
+    if (!isAlike && (this.hasOthers(left) || this.hasOthers(right))) {
+      const coded = this.hasOthers(left) ? left : right;
+      const wanted = this.hasOthers(left) ? right : left;
+      if (!this.hasOthers(coded) || this.isArray(wanted)) return false;
+      if (this.isBoolean(wanted)) {
+        this.addJump(other, Operation.Jump);
+        return true;
+      }
+      if (wanted.kind !== "constant") {
+        this.addWordComparison("===", this.decodeNumber(coded, other), wanted, same, other);
+        return true;
+      }
+      const words = tryPackConstant(coded.layout, wanted.value);
+      if (words !== undefined) {
+        const word = this.getWord(words[0]);
+        this.addJump(same, Operation.JumpEqual, this.getPackedWord(coded), word);
+      }
+      this.addJump(other, Operation.Jump);
+      return true;
+    }
     if (left.kind === "packed" && right.kind === "packed" && left.layout === right.layout) {
       const count = getWordCount(left.layout.bits);
       if (count === 1) pairs.push([this.getPackedWord(left), this.getPackedWord(right)]);
@@ -4976,12 +6038,39 @@ class RuleCompiler {
     if (target instanceof RecPool && method === "getFirstId") {
       return this.compute(Operation.FirstId, this.getNumber(values[0]), this.getRankTables(target));
     }
+    const range = values.length > 0 ? this.getValueRange(values[0]) : undefined;
+    const isBit = isHelpers && method === "bit" && range !== undefined;
+    if (isBit && range.low >= 0 && range.high < MASK_BITS) {
+      return this.compute(Operation.ShiftLeft, this.getWord(1), this.getNumber(values[0]));
+    }
+    if (isHelpers && method === "index" && this.scope.packed !== undefined) {
+      const found = this.findPosition(values[0], values[1]);
+      if (found !== undefined) return found;
+    }
+    if (isHelpers && method === "isIn" && this.scope.packed !== undefined) {
+      const found = this.findPacked(values[0], values[1]);
+      if (found !== undefined) return found;
+    }
+    const list = values[0];
+    const isTested =
+      isHelpers &&
+      method === "allInMask" &&
+      (list.kind === "draft" || (list.kind === "packed" && list.layout.kind !== LayoutKind.Tagged));
+    if (isTested && (this.countItems(list) ?? Infinity) <= MAXIMUM_CHOSEN_ITEMS) {
+      const mask = this.getNumber(values[1]);
+      return this.testItems(list, true, (item, pass, fail) => {
+        const bit = this.compute(Operation.HasBit, mask, this.getNumber(item));
+        this.addJump(fail, Operation.JumpEqual, this.getInteger(bit), this.getWord(0));
+        this.addJump(pass, Operation.Jump);
+      });
+    }
     const word = isHelpers ? this.callWordHelper(method, values) : undefined;
     if (word !== undefined) return word;
     const inputs = values.map((value) =>
       value.kind === "array" ||
       value.kind === "packed" ||
       value.kind === "draft" ||
+      value.kind === "joined" ||
       value.kind === "records" ||
       value.kind === "expanded" ||
       value.kind === "record" ||
@@ -4996,12 +6085,12 @@ class RuleCompiler {
     if (listed !== undefined) {
       const isExpanded = method === "expand" || method === "subtract";
       const shape = isExpanded && target instanceof RecPool ? target.shape : undefined;
-      const list = this.createArray(
+      const result = this.createArray(
         shape?.kind === "array" ? shape : { kind: "array", item: listed, fields: [] },
       );
-      this.add(Operation.CallArray, list.register, this.calls.length);
+      this.add(Operation.CallArray, result.register, this.calls.length);
       this.calls.push({ target, method, inputs });
-      return list;
+      return result;
     }
     const register = this.getRegister();
     this.add(Operation.Call, register, this.calls.length);
@@ -5012,6 +6101,34 @@ class RuleCompiler {
       isBoolean: BOOLEAN_HELPERS.has(method),
       isVariable: false,
     };
+  }
+
+  findPosition(positions: Value, value: Value): Value | undefined {
+    const range = this.getValueRange(value);
+    const table = positions.kind === "constant" ? positions.value : undefined;
+    if (!(table instanceof Int32Array) || range === undefined) return undefined;
+    const known = this.padded.get(table);
+    const low = Math.min(known?.low ?? 0, range.low);
+    const size = Math.max(table.length, known?.size ?? 0, range.high + 1);
+    if (size - low > MAXIMUM_POSITIONS) return undefined;
+    let padded = known;
+    if (padded === undefined || low < padded.low || size > padded.size) {
+      const places = new Int32Array(size - low).fill(-1);
+      places.set(table, -low);
+      padded = { low, size, places };
+      this.padded.set(table, padded);
+    }
+    const word = this.getNumber(value);
+    const place = low === 0 ? word : this.computeKnown(Operation.Add, word, this.getWord(-low));
+    const found = this.computeKnown(
+      Operation.LoadChecked,
+      this.getTable(padded.places),
+      typeof place === "number" ? place : this.getNumber(place),
+    );
+    if (found.kind !== "register") return undefined;
+    const places = padded.places;
+    this.ranges.set(found.register, { low: Math.min(...places), high: Math.max(...places) });
+    return found;
   }
 
   callRecords(pool: RecPool, method: string, set: RecordWords, inputs: Value[]): Value | undefined {

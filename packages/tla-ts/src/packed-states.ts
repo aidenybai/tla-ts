@@ -4,6 +4,7 @@ import {
   LayoutKind,
   readPacked,
   writePacked,
+  type LayoutKey,
   type PackedLayout,
 } from "./packed-layout";
 import {
@@ -323,7 +324,11 @@ const isLayoutFor = (layout: PackedLayout, plan: StatePlan, depth = 0): boolean 
   if (depth > MAXIMUM_PLAN_DEPTH) return false;
   switch (layout.kind) {
     case LayoutKind.Number:
-      return plan.kind === PlanKind.Scalar || plan.kind === PlanKind.Packed;
+      return (
+        plan.kind === PlanKind.Mixed ||
+        (layout.others.length === 0 &&
+          (plan.kind === PlanKind.Scalar || plan.kind === PlanKind.Packed))
+      );
     case LayoutKind.Boolean:
       return plan.kind === PlanKind.Boolean;
     case LayoutKind.List:
@@ -365,7 +370,12 @@ const isWordPlan = (plan: StatePlan) =>
   plan.kind === PlanKind.Scalar || plan.kind === PlanKind.Packed || plan.kind === PlanKind.Boolean;
 
 /** Finds how to pack the states of a search from some of them, or returns undefined if they are better as they are. */
-export const findRowPlan = (plans: VariablePlan[], states: Plain[][]): RowPlan | undefined => {
+export const findRowPlan = (
+  plans: VariablePlan[],
+  states: Plain[][],
+  keys: (LayoutKey | undefined)[] = [],
+  earlier = states.length >>> 1,
+): RowPlan | undefined => {
   const variables = plans.map((given, variable): RowVariable => {
     const plan = given.plan;
     const recordWords = given.recordWords ?? 0;
@@ -375,7 +385,7 @@ export const findRowPlan = (plans: VariablePlan[], states: Plain[][]): RowPlan |
       const kind = plan.kind === PlanKind.Boolean ? RowKind.Boolean : RowKind.Word;
       return { ...place, kind, width: 1 };
     }
-    const layout = findLayout(plan, states, variable);
+    const layout = findLayout(plan, states, variable, earlier, keys[variable]);
     if (layout === undefined) return { ...place, kind: RowKind.Hashed, width: 2 };
     return { kind: RowKind.Packed, start: 0, layout, width: getWordCount(layout.bits) };
   });
