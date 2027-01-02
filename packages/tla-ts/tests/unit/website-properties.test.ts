@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
 import { getBugTrace } from "../../../website/scripts/bug-trace";
+import { NPM_FUZZ_STUDIES } from "../../../conformance/fuzz-studies";
+import { NPM_STUDIES } from "../../../conformance/npm-studies";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getInlineParts } from "../../../website/src/lib/inline-parts";
@@ -65,6 +67,20 @@ const search = gen
 it("gives npm studies and featured bugs distinct URLs", () => {
   const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("gives each npm study a slug of its own and an entry file that exists", () => {
+  const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES];
+  const bySlug = Map.groupBy(studies, (study) => study.slug ?? study.name);
+  expect([...bySlug].flatMap((group) => (group[1].length > 1 ? [group[0]] : []))).toEqual([]);
+  const entries = fileSystem.readdirSync(
+    new URL("../../../conformance/npm-entries/", import.meta.url),
+  );
+  expect(
+    studies.flatMap((study) =>
+      study.entry?.startsWith("entry-") && !entries.includes(study.entry) ? [study.entry] : [],
+    ),
+  ).toEqual([]);
 });
 
 it("keeps the Sorani release report readable outside the active catalog", () => {
