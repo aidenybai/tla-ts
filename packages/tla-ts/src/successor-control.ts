@@ -5,7 +5,8 @@ export const SIGNAL = 3;
 export const RESULTS = 4;
 export const STOPPED = 5;
 export const STARTED = 6;
-const FIRST_WORKER = 7;
+export const AWAITED = 7;
+const FIRST_WORKER = 8;
 
 const WINDOW_PER_WORKER = 16;
 

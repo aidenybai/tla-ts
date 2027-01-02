@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { TlaWithheldValueError } from "./errors";
+import { TlaLeftExpansionError, TlaWithheldValueError } from "./errors";
 import type { Environment, Scope } from "./evaluate";
 import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
 import { forEachSuccessor } from "./successors";
@@ -67,7 +67,7 @@ export interface StateExpansion {
   flags: number;
   events: string[] | undefined;
   expansionTime: number;
-  isThrown: boolean;
+  end: "finished" | "left" | "thrown";
   isKept: boolean;
 }
 
@@ -97,7 +97,7 @@ export const expandAhead = (
   const marks: number[] = [];
   const successors = createSuccessorList(seen, isRepeatSkipped);
   try {
-    const isThrown = (() => {
+    const end = ((): StateExpansion["end"] => {
       try {
         forEachSuccessor(
           expanded.next,
@@ -111,10 +111,10 @@ export const expandAhead = (
           },
           expanded.scope,
         );
-        return false;
+        return "finished";
       } catch (error) {
         if (error instanceof TlaWithheldValueError) throw error;
-        return true;
+        return error instanceof TlaLeftExpansionError ? "left" : "thrown";
       }
     })();
     return {
@@ -125,9 +125,9 @@ export const expandAhead = (
       flags,
       events: runtime.reportedEvents.size === 0 ? undefined : [...runtime.reportedEvents],
       expansionTime: performance.now() - startedAt,
-      isThrown,
+      end,
       isKept:
-        !isThrown &&
+        end === "finished" &&
         getUnorderedString() === undefined &&
         getValueFlags() === flags &&
         getModelValueCount() === modelValueCount,

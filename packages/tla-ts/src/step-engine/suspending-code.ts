@@ -435,7 +435,7 @@ export const createSuspendingCode = (
   };
   const attempt = <Compiled>(key: string, run: () => Compiled): Compiled | null => {
     try {
-      return run();
+      return natives.program.context.environment.runtime.runWithoutLeaving(run);
     } catch (error) {
       if (!(error instanceof TlaStepEngineFallback)) throw error;
       addCount(counts.fallbacks, `suspending: ${key}: ${error.message}`);

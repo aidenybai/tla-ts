@@ -7,6 +7,7 @@ import { addSeenFingerprint, createSeenFingerprints, type SeenFingerprints } fro
 import type { PlainRecord } from "./plain-module";
 import type { CliSettings } from "./search";
 import {
+  AWAITED,
   CLAIM,
   getClaimWord,
   getControlLength,
@@ -475,12 +476,13 @@ export const startSuccessorWorkers = (
     const startedAt = performance.now();
     markExpandedBySearch(control, window, position);
     const expansion = expandLast(states[position], levels[position], () => isAnswered(awaited));
-    if (expansion?.isThrown !== false) expandLast = undefined;
+    if (expansion?.end !== "finished") expandLast = undefined;
     expandedHere.set(position, expansion?.isKept === true ? expansion : undefined);
     timeHere += performance.now() - startedAt;
     return true;
   };
   const getResult = (index: number): WorkerResult | undefined => {
+    Atomics.store(control, AWAITED, index + 1);
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
       drain();
