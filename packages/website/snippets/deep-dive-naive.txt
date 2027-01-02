@@ -1,0 +1,7 @@
+VARIABLES balance, deposits, reads
+
+deposit ==
+  /\ Len(reads) < 2
+  /\ reads' = Append(reads, [balance |-> balance, resolve |-> ???, isDone |-> FALSE])
+  /\ UNCHANGED <<balance, deposits>>
+  \* The rest of deposit, after the await, has no place to go.
