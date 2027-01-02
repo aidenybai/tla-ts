@@ -36,7 +36,7 @@ const MatrixHead = (props: PartProps) => (
     <tr className="border-b border-input">
       <th
         scope="col"
-        className="w-32 pb-2 text-start align-bottom text-[0.8125rem]/4.5 font-normal text-faint"
+        className="w-30 pb-2 text-start align-bottom text-[0.8125rem]/4.5 font-normal text-faint"
       >
         Model
       </th>
@@ -54,7 +54,7 @@ const MatrixHeadCell = (props: HeadCellProps) => (
   <th
     scope="col"
     className={cn(
-      "pe-1.5 pb-2 text-end align-bottom text-[0.8125rem]/4.5",
+      "pe-1.5 pb-2 text-end align-bottom text-xs/4.5",
       props.isHighlighted ? "font-semibold text-foreground" : "font-normal text-faint",
     )}
   >
