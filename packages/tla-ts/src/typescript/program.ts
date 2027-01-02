@@ -2131,7 +2131,8 @@ const createRootsProgram = (
     libraries === undefined ? ts.createCompilerHost(options) : createLibraryHost(libraries);
   const isLibraryFile = (fileName: string) =>
     libraries === undefined
-      ? fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
+      ? !isJavaScriptFile(fileName) &&
+        fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
       : libraries.has(fileName);
   const host: ts.CompilerHost = system.isHost
     ? { ...libraryHost, readFile: system.readFile, realpath: system.realpath }
