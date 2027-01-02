@@ -17,7 +17,18 @@ interface FontSubset {
   variationAxes: SubsetOptions["variationAxes"];
   /** Tells a capital I from a small l by the letters around it. */
   hasLetters?: boolean;
+  /** Drops the glyphs that only an OpenType feature reaches, such as old-style figures. */
+  shouldDropAlternates?: boolean;
+  lineMetrics?: string;
 }
+
+const LIGATURES = "\ufb00\ufb01\ufb02\ufb03\ufb04";
+
+// The font's hhea and OS/2 tables disagree, so browsers would set its baseline by platform.
+const WHOLE_EARTH_LINE_METRICS = `
+  ascent-override: 100%;
+  descent-override: 20%;
+  line-gap-override: 0%;`;
 
 const FONTS: FontSubset[] = [
   {
@@ -41,31 +52,26 @@ const FONTS: FontSubset[] = [
     hasLetters: true,
   },
   {
-    family: "TeX Gyre Schola",
-    fileName: "schola.woff2",
-    source: "fonts/tex-gyre-schola/texgyreschola-regular.otf",
-    text: FONT_TEXT,
+    family: "Whole Earth Modern",
+    fileName: "whole-earth-modern.woff2",
+    source: "fonts/whole-earth-modern/WEMLMRoman8-Regular.woff2",
+    text: FONT_TEXT + LIGATURES,
     weight: "400",
     style: "normal",
     variationAxes: undefined,
+    shouldDropAlternates: true,
+    lineMetrics: WHOLE_EARTH_LINE_METRICS,
   },
   {
-    family: "TeX Gyre Schola",
-    fileName: "schola-bold.woff2",
-    source: "fonts/tex-gyre-schola/texgyreschola-bold.otf",
-    text: FONT_TEXT,
-    weight: "700",
-    style: "normal",
-    variationAxes: undefined,
-  },
-  {
-    family: "TeX Gyre Schola",
-    fileName: "schola-italic.woff2",
-    source: "fonts/tex-gyre-schola/texgyreschola-italic.otf",
-    text: FONT_TEXT,
+    family: "Whole Earth Modern",
+    fileName: "whole-earth-modern-italic.woff2",
+    source: "fonts/whole-earth-modern/WEMLMRoman8-Italic.woff2",
+    text: FONT_TEXT + LIGATURES,
     weight: "400",
     style: "italic",
     variationAxes: undefined,
+    shouldDropAlternates: true,
+    lineMetrics: WHOLE_EARTH_LINE_METRICS,
   },
   {
     family: "OpenMono",
@@ -91,7 +97,11 @@ mkdirSync(GENERATED_DIRECTORY, { recursive: true });
 const subsets = await Promise.all(
   FONTS.map(async (font) => {
     const source = readFileSync(join(PACKAGE_DIRECTORY, font.source));
-    const options = { glyphNames: true, variationAxes: font.variationAxes };
+    const options = {
+      glyphNames: true,
+      noLayoutClosure: font.shouldDropAlternates,
+      variationAxes: font.variationAxes,
+    };
     if (!font.hasLetters)
       return subsetFont(source, font.text, { ...options, targetFormat: "woff2" });
     return subsetFont(
@@ -114,7 +124,7 @@ writeFileSync(
   src: url("./${font.fileName}") format("woff2");
   font-weight: ${font.weight};
   font-style: ${font.style};
-  font-display: swap;${font.hasLetters ? `\n  font-feature-settings: "${LETTERS_FEATURE}";` : ""}
+  font-display: swap;${font.hasLetters ? `\n  font-feature-settings: "${LETTERS_FEATURE}";` : ""}${font.lineMetrics ?? ""}
   unicode-range: ${[...new Set(font.text)]
     .map((character) => `U+${character.codePointAt(0)?.toString(16)}`)
     .join(", ")};

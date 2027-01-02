@@ -1015,10 +1015,10 @@ const loadPrerender = async () => {
   }
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_FONTS = ["whole-earth-modern.woff2", "inter.woff2", "open-mono.woff2"];
 const PRELOADED_ROUTE_FONTS = new Map([
-  ["/blog", ["schola-italic.woff2"]],
-  ["/blog/cyber", ["schola-italic.woff2"]],
+  ["/blog", ["whole-earth-modern-italic.woff2"]],
+  ["/blog/cyber", ["whole-earth-modern-italic.woff2"]],
 ]);
 
 const VERSION_FILE = "version.txt";
