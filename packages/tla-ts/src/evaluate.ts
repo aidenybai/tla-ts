@@ -655,6 +655,14 @@ export const createConditionError = (expression: Expression, value: Value) =>
     `A non-boolean expression (${getKindString(value)}) was used as the condition of an IF.\n${describeRange(expression)}`,
   );
 
+const getWrittenOperand = (operand: Expression): Expression => {
+  let written = operand;
+  while (written.kind === "Let" && !written.location.range) written = written.body;
+  return getSubstitutedOccurrence(written) ?? written;
+};
+
+const describeOperand = (operand: Expression) => describeNode(getWrittenOperand(operand));
+
 export const createJunctionError = (
   expression: Expression & { kind: "And" | "Or" },
   index: number,
@@ -666,7 +674,7 @@ export const createJunctionError = (
     range.start.column === expression.location.column;
   if (isBulleted || !range) {
     return new TlaEvaluationError(
-      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(getSubstitutedOccurrence(expression.operands[index]) ?? expression.operands[index])}`,
+      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeOperand(expression.operands[index])}`,
     );
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;
@@ -1108,8 +1116,8 @@ const checkEnumerable = (set: Value, expression: Expression, version: TlcVersion
     const explanation = version === "1.7.4" ? undefined : getBoundExplanation(set, text);
     throw new TlaEvaluationError(
       explanation === undefined
-        ? `TLC encountered a non-enumerable quantifier bound\n${text}.\n${describeNode(expression)}`
-        : `TLC encountered the non-enumerable quantifier bound\n${text}\n${describeNode(expression)}\n${explanation}`,
+        ? `TLC encountered a non-enumerable quantifier bound\n${text}.\n${describeOperand(expression)}`
+        : `TLC encountered the non-enumerable quantifier bound\n${text}\n${describeOperand(expression)}\n${explanation}`,
     );
   }
 };
@@ -1501,8 +1509,7 @@ interface LazyFunctionTemplate {
 }
 
 const getLazyFunctionTemplate = (bounds: Bound[], body: Expression) => {
-  const range = body.location.range;
-  if (!range) return undefined;
+  if (!getWrittenOperand(body).location.range) return undefined;
   return {
     parameters: bounds.flatMap((bound, index) =>
       hasSameSetAsPrevious(bounds, index)
@@ -1517,7 +1524,7 @@ const getLazyFunctionTemplate = (bounds: Bound[], body: Expression) => {
             },
           ],
     ),
-    body: describeNode(body),
+    body: describeOperand(body),
   };
 };
 
@@ -2851,7 +2858,7 @@ export const bindOperatorArguments = (
 
 export const createCaseConditionError = (condition: Expression, value: Value) =>
   new TlaEvaluationError(
-    `A non-boolean expression (${getKindString(value)}) was used as a condition of a CASE. ${describeNode(condition)}`,
+    `A non-boolean expression (${getKindString(value)}) was used as a condition of a CASE. ${describeOperand(condition)}`,
   );
 
 const decideCondition = (context: Context, expression: Expression, value: Value) => {
@@ -5297,7 +5304,7 @@ const compileExcept = (
 export const warnExceptMissed = (expression: Expression & { kind: "Except" }, context: Context) =>
   context.environment.runtime.warn(
     MESSAGE_CODE.exceptAppliedToUnknownField,
-    `The EXCEPT was applied to non-existing fields of the value at\n${describeRange(expression.function)}`,
+    `The EXCEPT was applied to non-existing fields of the value at\n${describeRange(getWrittenOperand(expression.function))}`,
   );
 
 export const getLazyFilter = (
@@ -5306,8 +5313,8 @@ export const getLazyFilter = (
 ) => {
   const predicate = getEvaluator(expression.predicate, environment);
   const pattern = expression.bound.pattern;
-  const predicateNode = describeNode(expression.predicate);
-  const source = expression.predicate.location.range && {
+  const predicateNode = describeOperand(expression.predicate);
+  const source = getWrittenOperand(expression.predicate).location.range && {
     names: pattern.kind === "Name" ? pattern.name : pattern.names.join(", "),
     predicate: predicateNode,
   };
@@ -5424,7 +5431,7 @@ export const expectFilterPredicate = (
   const decided = getDecision(environment, value);
   if (decided === undefined) {
     throw new TlaEvaluationError(
-      `Attempted to evaluate an expression of form {x \\in S : P(x)} when P was ${getKindString(value)}.\n${describeNode(expression.predicate)}`,
+      `Attempted to evaluate an expression of form {x \\in S : P(x)} when P was ${getKindString(value)}.\n${describeOperand(expression.predicate)}`,
     );
   }
   return decided;
