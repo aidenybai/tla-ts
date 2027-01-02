@@ -21,14 +21,14 @@ const FUNCTIONS = [
   ],
 ];
 
-const runModel = (program: string, env = {}) => {
+const runModel = (program: string, environment = {}) => {
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "model.ts"), program);
   const run = (args: string[]) =>
     spawnSync(process.execPath, args, {
       cwd: directory,
       encoding: "utf8",
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...environment },
     });
   const node = run([
     "--input-type=module",
