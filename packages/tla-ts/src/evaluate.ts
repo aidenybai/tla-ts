@@ -52,16 +52,19 @@ import {
   enterFrames,
   exitFrames,
   getChargedBound,
-  getCoverageFrames,
+  getCoverageOrigin,
   getCoverageNode,
   getCoverageSite,
   getLazyValueNode,
   getSubstitutionNode,
+  keepSubstituteCosts,
+  shareRewrittenSites,
   isChargedSubset,
   runAtCoverageNode,
-  runInCoverageFrames,
+  runAtCoverageOrigin,
   type ChargedEnumerator,
   type Coverage,
+  type CoverageOrigin,
   type NextStateMode,
 } from "./coverage";
 import { resolveSynonym } from "./tlc/jar-data";
@@ -92,6 +95,7 @@ import {
   frameSubstitutions,
   getSubstitutedOccurrence,
   isCalledCopy,
+  isSubstitutedOccurrence,
   substitutedExpressions,
   substitutionFrames,
   type BoundSubstitutions,
@@ -269,12 +273,14 @@ interface CallerContextCall {
 export type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
+  kind: "Code";
   expression: Expression;
   evaluator: Evaluator | undefined;
   tail: TailStep | null | undefined;
 }
 
 const createCodeSite = (expression: Expression): CodeSite => ({
+  kind: "Code",
   expression,
   evaluator: undefined,
   tail: undefined,
@@ -288,7 +294,7 @@ export type StartupDeferral = "deferred" | "withheld";
 export interface Thunk {
   kind: "Thunk";
   expression: Expression;
-  site: CodeSite | number | undefined;
+  site: CodeSite | CoverageOrigin | undefined;
   scope: Scope | undefined;
   state: State | undefined;
   next: State | undefined;
@@ -1567,7 +1573,7 @@ const getLazyFunctionBuilder = (
     const coverage = environment.coverage;
     const node = coverage && !environment.callStack ? coverage.current : -1;
     const bodyNode = isDefinition && environment.runtime.version === "1.7.4" ? -1 : node;
-    const frames = coverage && getCoverageFrames(coverage);
+    const origin = coverage && getCoverageOrigin(coverage, bodyNode);
     const source = getLazyFunctionSource(template, bounds, domain);
     const boundTupleLengths = isDefinition ? getBoundTupleLengths(bounds) : sharedLengths;
     const costModel =
@@ -1585,11 +1591,9 @@ const getLazyFunctionBuilder = (
       apply: isApplicationObserved
         ? (argument, isKeepLazy) => {
             stopFirstAttempt();
-            return !coverage || (coverage.current === bodyNode && !frames)
-              ? compute(argument, self, isKeepLazy)
-              : runInCoverageFrames(coverage, bodyNode, frames, () =>
-                  compute(argument, self, isKeepLazy),
-                );
+            return coverage && origin
+              ? runAtCoverageOrigin(coverage, origin, () => compute(argument, self, isKeepLazy))
+              : compute(argument, self, isKeepLazy);
           }
         : (argument, isKeepLazy) => compute(argument, self, isKeepLazy),
     };
@@ -2334,10 +2338,10 @@ export const hasCachedValue = (thunk: Thunk, context: Context) =>
 
 // forceThunk keeps this code inline, since V8 runs it up to 2% slower on LetInv when it calls a helper.
 const evaluateCoveredThunk = (thunk: Thunk, context: Context, coverage: Coverage) => {
-  const node = thunk.site;
-  return typeof node !== "number"
+  const origin = thunk.site;
+  return origin?.kind !== "Coverage"
     ? evaluate(thunk.expression, withScope(context, thunk.scope))
-    : runAtCoverageNode(coverage, node, () =>
+    : runAtCoverageOrigin(coverage, origin, () =>
         evaluate(thunk.expression, withScope(context, thunk.scope)),
       );
 };
@@ -2446,11 +2450,11 @@ const forceThunk = (thunk: Thunk, context: Context) => {
   const value =
     thunk.code !== undefined
       ? thunk.code(context)
-      : coverage && typeof site === "number"
-        ? runAtCoverageNode(coverage, site, () =>
+      : coverage && site?.kind === "Coverage"
+        ? runAtCoverageOrigin(coverage, site, () =>
             evaluate(thunk.expression, withScope(context, thunk.scope)),
           )
-        : typeof site === "object" && !coverage && !environment.callStack
+        : site?.kind === "Code" && !coverage && !environment.callStack
           ? (site.evaluator ??= getEntryEvaluator(site.expression, environment))(
               withScope(context, thunk.scope),
             )
@@ -2796,7 +2800,11 @@ const compileArgumentBinder = (
   const coverage = environment.coverage;
   if (coverage) {
     return (context) =>
-      createThunk(argument, context, coverage.current === -1 ? undefined : coverage.current);
+      createThunk(
+        argument,
+        context,
+        coverage.current === -1 ? undefined : getCoverageOrigin(coverage, coverage.current),
+      );
   }
   if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
     const global = isLocallyResolved(argument)
@@ -3189,13 +3197,16 @@ const getTailCalls = (closure: Closure, environment: Environment) => {
     : undefined;
 };
 
+// TLC's Tool#getOpContext gives the arguments of a property it splits CostModel.DO_NOT_RECORD.
+const UNCOUNTED_ORIGIN: CoverageOrigin = { kind: "Coverage", node: -1, frames: [] };
+
 export const bindUncachedArguments = (closure: Closure, args: Expression[], context: Context) =>
   bindOperatorArguments(
     closure,
     args,
     context,
     args.map((argument) => (inner) => {
-      const thunk = createThunk(argument, inner, undefined);
+      const thunk = createThunk(argument, inner, UNCOUNTED_ORIGIN);
       thunk.isUncached = true;
       return thunk;
     }),
@@ -3339,7 +3350,10 @@ export const bindDefinitions = (
 
       // TLC finds the definitions an instanced body calls as OpDefNodes, not as the LazyValues of a LET instance, so it evaluates them in the caller's CostModel.
       if (node.binding.kind === "Thunk" && !isCalledCopy(definitions[index])) {
-        node.binding.site = getLazyValueNode(coverage, coverage.current, node.binding.expression);
+        node.binding.site = getCoverageOrigin(
+          coverage,
+          getLazyValueNode(coverage, coverage.current, node.binding.expression),
+        );
       }
     }
   }
@@ -3794,8 +3808,12 @@ const countEvaluator = (
   coverage: Coverage,
 ): Evaluator => {
   const site = getCoverageSite(coverage, expression);
-  const isTagged = getTaggedValueTest(expression);
-  const isCostModelled = expression.kind === "Tuple" || expression.kind === "Record";
+  const substitution = substitutedExpressions.get(expression);
+  const isOccurrence =
+    substitution !== undefined && isSubstitutedOccurrence(expression, substitution);
+  const isTagged = isOccurrence ? undefined : getTaggedValueTest(expression);
+  const isCostModelled =
+    !isOccurrence && (expression.kind === "Tuple" || expression.kind === "Record");
   return (context) => {
     const outer = coverage.current;
     if (outer < 0 || !site.isCovered) return evaluator(context);
@@ -3823,7 +3841,9 @@ const countSubstitution =
     const node = getSubstitutionNode(coverage, substitution, context.next === NULL_STATE);
     coverage.current = node === -1 && outer < 0 ? outer : node;
     try {
-      return evaluator(context);
+      const value = evaluator(context);
+      keepSubstituteCosts(coverage, substitution, value);
+      return value;
     } finally {
       coverage.current = outer;
     }
@@ -3841,14 +3861,29 @@ const enterEvaluator =
     }
   };
 
-const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, coverage: Coverage) => {
+const getCoverageEvaluator = (
+  expression: Expression,
+  evaluator: Evaluator,
+  coverage: Coverage,
+  replacedBodies: BoundSubstitutions["replacedBodies"],
+) => {
   const frames = substitutionFrames.get(expression);
-  if (frames?.some((frame) => frameSubstitutions.has(frame))) {
-    return enterEvaluator(frames, countEvaluator(expression, evaluator, coverage), coverage);
-  }
+  const counted = getCountedEvaluator(expression, evaluator, coverage, replacedBodies);
+  return frames?.some((frame) => frameSubstitutions.has(frame))
+    ? enterEvaluator(frames, counted, coverage)
+    : counted;
+};
+
+const getCountedEvaluator = (
+  expression: Expression,
+  evaluator: Evaluator,
+  coverage: Coverage,
+  replacedBodies: BoundSubstitutions["replacedBodies"],
+) => {
+  const frames = substitutionFrames.get(expression);
   const substitution = substitutedExpressions.get(expression);
   if (!substitution) return countEvaluator(expression, evaluator, coverage);
-  if (substitution.replacement === expression) {
+  if (!isSubstitutedOccurrence(expression, substitution)) {
     return countSubstitution(
       substitution,
       countEvaluator(expression, evaluator, coverage),
@@ -3861,7 +3896,7 @@ const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, cove
   });
   return countEvaluator(
     expression,
-    [...replaced, substitution].reduceRight(
+    [...replaced, ...(replacedBodies.get(expression) ?? []), substitution].reduceRight(
       (inner, item) =>
         countSubstitution(item, countEvaluator(item.replacement, inner, coverage), coverage),
       evaluator,
@@ -3873,6 +3908,9 @@ const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, cove
 export const getEvaluator = (expression: Expression, environment: Environment): Evaluator => {
   const cached = environment.evaluators.get(expression);
   if (cached) return cached;
+  if (environment.coverage) {
+    shareRewrittenSites(environment.coverage, environment, expression);
+  }
   const compiled = compile(expression, environment);
   const callStack = environment.callStack;
   const frames = callStack && substitutionFrames.get(expression);
@@ -3882,7 +3920,14 @@ export const getEvaluator = (expression: Expression, environment: Environment): 
       : compiled;
   const framed = callStack && frames ? traceFrames(expression, frames, traced, callStack) : traced;
   const coverage = environment.coverage;
-  const evaluator = coverage ? getCoverageEvaluator(expression, framed, coverage) : framed;
+  const evaluator = coverage
+    ? getCoverageEvaluator(
+        expression,
+        framed,
+        coverage,
+        environment.boundSubstitutions.replacedBodies,
+      )
+    : framed;
   environment.evaluators.set(expression, evaluator);
   return evaluator;
 };

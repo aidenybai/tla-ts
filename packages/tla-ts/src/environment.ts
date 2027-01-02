@@ -1605,6 +1605,11 @@ export const createEnvironment = (
     lets: new WeakMap(),
     references: new WeakMap(),
     calls: new WeakMap(),
+    lambdas: new WeakMap(),
+    sources: new WeakMap(),
+    replacedBodies: new WeakMap(),
+    rewritten: new WeakMap(),
+    copies: new WeakMap(),
   };
   const goalOperands = new WeakMap<Expression, Expression[]>();
   const goalSelections = new WeakMap<Expression, Expression>();
@@ -2283,8 +2288,13 @@ export const createEnvironment = (
         { frame, replacement: entry[1] },
       ]),
     );
-    for (const substitution of byName.values())
-      substitutedExpressions.set(substitution.replacement, substitution);
+    for (const substitution of byName.values()) {
+      const replacement = substitution.replacement;
+      substitutedExpressions.set(replacement, substitution);
+      if (replacement.kind === "Lambda") {
+        boundSubstitutions.lambdas.set(replacement.body, substitution);
+      }
+    }
     frameSubstitutions.set(frame, () => {
       const inferred = order
         .getInstanceDeclarations(module)
