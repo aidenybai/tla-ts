@@ -33,6 +33,7 @@ import {
   frameSubstitutions,
   getSubstitutedOccurrence,
   isCalledCopy,
+  isSubstitutionBinding,
   substitutionFrames,
 } from "./instances";
 import { parenthesizedRanges } from "./parser";
@@ -2339,6 +2340,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         ...expression.definitions,
         ...(entered.instanceUnits?.flatMap((unit) => unit.definitions) ?? []),
       ]) {
+        if (isSubstitutionBinding(definition)) continue;
         const found = findInDefinition(definition, target, entered.inner, instanced);
         if (found) return found;
       }

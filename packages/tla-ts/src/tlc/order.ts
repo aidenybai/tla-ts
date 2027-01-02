@@ -8,6 +8,7 @@ import {
   type Definition,
   type Expression,
   forEachChild,
+  getDefinitionExpressions,
   type Instance,
   type Module,
   type SourceLocation,
@@ -586,6 +587,66 @@ const getModuleReferences = (
     return { references, end: tokens.length };
   };
   return read(0, unit ?? "").references;
+};
+
+const getLetInstances = (expression: Expression): Instance[] => {
+  const instances = expression.kind === "Let" ? [...(expression.instances ?? [])] : [];
+  forEachChild(expression, (child) => instances.push(...getLetInstances(child)));
+  return instances;
+};
+
+const getInstancedNames = (references: ModuleReferences): string[] => [
+  ...references.instances,
+  ...references.inner.flatMap(getInstancedNames),
+];
+
+const getCachedReferences = (unit: ParsedModule, name: string | undefined) => {
+  let byKey = moduleReferencesCache.get(unit.tokens);
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the first two parts are numbers, so they end at the separators
+  const refKey = `${unit.start}:${unit.end}:${name ?? ""}`;
+  let cachedRef = byKey?.get(refKey);
+  if (cachedRef === undefined) {
+    const localInner = new Map<string, ModuleReferences>();
+    const computed = getModuleReferences(unit.tokens.slice(unit.start, unit.end), name, localInner);
+    cachedRef = { references: computed, innerEntries: [...localInner.entries()] };
+    if (byKey === undefined) {
+      byKey = new Map();
+      moduleReferencesCache.set(unit.tokens, byKey);
+    }
+    byKey.set(refKey, cachedRef);
+  }
+  return cachedRef;
+};
+
+const getReferencedNames = (unit: ParsedModule, name: string | undefined) => {
+  if (unit.isTreeOnly) {
+    const module = unit.getModule();
+    const letInstances = module.definitions
+      .flatMap(getDefinitionExpressions)
+      .flatMap(getLetInstances);
+    return {
+      extends: module.extends,
+      instances: [...module.instances, ...letInstances].map((instance) => instance.module),
+    };
+  }
+  const references = getCachedReferences(unit, name).references;
+  return { extends: [...references.allExtends], instances: getInstancedNames(references) };
+};
+
+const getExtendedOnlyNames = (getParsed: ModuleSet): ReadonlySet<string> => {
+  const extended = new Set<string>();
+  const instanced = new Set<string>();
+  const visit = (name: string | undefined, reached: Set<string>) => {
+    if (name !== undefined && reached.has(name)) return;
+    if (name !== undefined) reached.add(name);
+    const unit = getParsed(name);
+    if (unit.isStandard) return;
+    const names = getReferencedNames(unit, name);
+    for (const extendedName of names.extends) visit(extendedName, reached);
+    for (const instancedName of names.instances) visit(instancedName, instanced);
+  };
+  visit(undefined, extended);
+  return new Set([...extended].filter((name) => !instanced.has(name)));
 };
 
 const isAdjacent = (tokens: TokenList, left: number, right: number) =>
@@ -1283,32 +1344,20 @@ const collectStringOrder = (
         inner: [],
         allExtends: new Set(module.extends),
       };
-    } else if (name !== undefined) {
-      let byKey = moduleReferencesCache.get(unit.tokens);
-      // oxlint-disable-next-line tla-ts/no-joined-keys -- the first two parts are numbers, so they end at the separators
-      const refKey = `${unit.start}:${unit.end}:${name}`;
-      let cachedRef = byKey?.get(refKey);
-      if (cachedRef === undefined) {
-        const localInner = new Map<string, ModuleReferences>();
-        const computed = getModuleReferences(
-          unit.tokens.slice(unit.start, unit.end),
-          name,
-          localInner,
-        );
-        cachedRef = { references: computed, innerEntries: [...localInner.entries()] };
-        if (byKey === undefined) {
-          byKey = new Map();
-          moduleReferencesCache.set(unit.tokens, byKey);
-        }
-        byKey.set(refKey, cachedRef);
-      }
+    } else {
+      const cachedRef = getCachedReferences(unit, name);
       for (let i = 0; i < cachedRef.innerEntries.length; i++) {
         const entry = cachedRef.innerEntries[i];
         innerModules.set(entry[0], entry[1]);
       }
-      references = cachedRef.references;
-    } else {
-      references = getModuleReferences(getUnitTokens(name), name, innerModules);
+      references =
+        name === undefined
+          ? {
+              ...cachedRef.references,
+              extends: [...cachedRef.references.extends],
+              allExtends: new Set(cachedRef.references.allExtends),
+            }
+          : cachedRef.references;
     }
     unitReferences.set(name, references);
     return references;
@@ -1472,6 +1521,7 @@ export interface TlcOrder {
   getInstanceDefinitions: (module: string) => string[];
   getLetOrder: (definitions: Definition[], instances: Instance[]) => string[];
   hasInstancedDefinition: (module: string) => boolean;
+  isExtendedOnly: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
   getModule: (name: string | undefined, source: string) => Module;
@@ -1490,6 +1540,7 @@ export const createTlcOrder = (
   const getParsed = modules.getParsed;
   let contexts: ReturnType<typeof createContexts> | undefined;
   const getContexts = () => (contexts ??= createContexts(getParsed));
+  let extendedOnlyNames: ReadonlySet<string> | undefined;
   const preparedByName = new Map<string, PreparedModule>();
   for (let index = 0; index < prepared.length; index++) {
     preparedByName.set(prepared[index].name, prepared[index]);
@@ -1815,6 +1866,7 @@ export const createTlcOrder = (
       getInstancedEntries(getContexts().getContext(module)).some(
         (entry) => entry.kind === "definition" && !entry.isLocal,
       ),
+    isExtendedOnly: (module) => (extendedOnlyNames ??= getExtendedOnlyNames(getParsed)).has(module),
     // SANY's ModuleNode#getInnerModules walks the module's Context, so inherited modules come too.
     getInnerModuleOrder: (module) =>
       getContexts()

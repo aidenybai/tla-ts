@@ -11,7 +11,12 @@ import {
 } from "../../src";
 import { createSanyError, UNEXPECTED_EXCEPTION } from "../../src/errors";
 import { simulate } from "../../src/simulate";
-import { checkFixture, formatCallStackLines, getModuleLoader } from "./check-harness";
+import {
+  checkFixture,
+  formatCallStackLines,
+  formatCoverage,
+  getModuleLoader,
+} from "./check-harness";
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/instances");
 
@@ -45,6 +50,37 @@ const PRINTED_INSTANCE_MODULES = new Map([
   [
     "Alias",
     "---- MODULE Alias ----\nEXTENDS Naturals\nCONSTANT c\nVARIABLE v\nVal == c + v\nAct == v' = Val /\\ c >= 0\n====",
+  ],
+]);
+
+const ENABLED_MODULES = new Map([
+  [
+    "A",
+    "---- MODULE A ----\nCONSTANT J\nVARIABLE w\nBase == INSTANCE B WITH K <- J, u <- w\nSame == Base!Same\n====",
+  ],
+  [
+    "B",
+    "---- MODULE B ----\nEXTENDS Integers\nCONSTANT K\nVARIABLE u\nPair == <<K, K>>\nStep == u' = u /\\ K = K\nMove(i) == u' = i /\\ K = K\nSame == ENABLED (u' = u /\\ K = K)\nPairs == ENABLED (u' = u /\\ Pair = Pair)\nSteps == ENABLED Step\nMoves == ENABLED (Move(1) /\\ Move(1))\nBoth == K = K /\\ ENABLED (u' = K /\\ u' = K)\n====",
+  ],
+]);
+
+const ENABLED_INSTANCE = "I == INSTANCE B WITH K <- SUBSTITUTE, u <- x";
+
+const createEnabledSource = (instance: string, invariant: string) =>
+  `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\n${instance}\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == ${invariant}\n====`;
+
+const NESTED_CONSTANT_MODULES = new Map([
+  [
+    "L",
+    "---- MODULE L ----\nEXTENDS Integers\nCONSTANT C\nTwice == <<C, C>>\nSame == C = C\nAdd(a) == C + a + C\n====",
+  ],
+  [
+    "B",
+    "---- MODULE B ----\nEXTENDS Integers\nCONSTANT K\nLib == INSTANCE L WITH C <- K\nMove == Lib!Twice = Lib!Twice\nPlus == Lib!Add(1) > 0\nLocal == LET Own == INSTANCE L WITH C <- K IN Own!Twice = Own!Twice\n====",
+  ],
+  [
+    "A",
+    "---- MODULE A ----\nEXTENDS Integers\nCONSTANT N\nBase == INSTANCE B WITH K <- N\nMove == Base!Move\n====",
   ],
 ]);
 
@@ -247,6 +283,211 @@ describe("INSTANCE matches TLC", () => {
         onPrint: (text) => prints.push(text),
       });
       expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, count]);
+    },
+  );
+
+  it.each([
+    [ENABLED_INSTANCE, "I!Same", 4],
+    [ENABLED_INSTANCE, "I!Pairs", 4],
+    [ENABLED_INSTANCE, "I!Steps", 4],
+    [ENABLED_INSTANCE, "I!Moves", 4],
+    [ENABLED_INSTANCE, "I!Both", 7],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Same", 3],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Steps", 3],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Moves", 3],
+    ["I == INSTANCE A WITH J <- SUBSTITUTE, w <- x", "I!Same", 4],
+  ])(
+    "evaluates a substitute once for the reads under ENABLED in %s %s, as TLC does",
+    async (instance, invariant, count) => {
+      const prints: string[] = [];
+      const run = (substitute: string) =>
+        check({
+          source: createEnabledSource(
+            instance.replace("SUBSTITUTE", substitute),
+            invariant.replace("SUBSTITUTE", substitute),
+          ),
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+          loadModule: (name) => ENABLED_MODULES.get(name),
+          onPrint: (text) => prints.push(text),
+        });
+      const printed = await run('IF PrintT("k") THEN 3 ELSE 0');
+      expect([printed.status, prints.length]).toEqual(["success", count]);
+      const random = await run("RandomElement(1..1000000)");
+      expect([random.status, random.distinctStates]).toEqual(["success", 3]);
+    },
+  );
+
+  it.each([
+    [ENABLED_INSTANCE, "I!Same"],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Same"],
+  ])(
+    "evaluates a substitute once for the reads under ENABLED in %s %s where a definition of a definition draws at random, as TLC does",
+    async (instance, invariant) => {
+      const result = await check({
+        source: createEnabledSource(
+          `Draw(a) == RandomElement(1..1000000) + a\nOuter(a) == Draw(a)\n${instance.replace("SUBSTITUTE", "Outer(1)")}`,
+          invariant.replace("SUBSTITUTE", "Outer(1)"),
+        ),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => ENABLED_MODULES.get(name),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 3]);
+    },
+  );
+
+  it.each([
+    ["Move", "B WITH K", undefined, 4],
+    ["Move", "B WITH K", 1, 4],
+    ["Plus", "B WITH K", undefined, 2],
+    ["Plus", "B WITH K", 1, 2],
+    ["Local", "B WITH K", undefined, 4],
+    ["Local", "B WITH K", 1, 4],
+    ["Move", "A WITH N", undefined, 4],
+    ["Move", "A WITH N", 1, 4],
+  ])(
+    "evaluates a substitute once where I!%s passes it on through INSTANCE %s with coverage %s, as TLC does",
+    async (name, instance, coverage, count) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nI == INSTANCE ${instance} <- IF PrintT("k") THEN x + 1 ELSE 0\nInit == x = 0\nNext == I!${name} /\\ x' = (x + 1) % 2\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage,
+        loadModule: (module) => NESTED_CONSTANT_MODULES.get(module),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, count]);
+    },
+  );
+
+  it.each([
+    ["Mine", "I == INSTANCE B WITH K <- Own", "I!Same", 5],
+    ["Pair", "I == INSTANCE B WITH K <- Own", "I!Same", 9],
+    ["<<K, Mine>>", "I == INSTANCE B WITH K <- Own", "I!Same", 9],
+    ["K", "I == INSTANCE B WITH K <- Alias", "I!Same", 5],
+    ["K", "", "LET I == INSTANCE B WITH K <- Alias IN I!Same", 5],
+    ["K", "", "LET I == INSTANCE B WITH K <- N IN I!Same", 5],
+    ["K", "", "LET I == INSTANCE L WITH C <- N IN I!Twice = I!Twice", 5],
+  ])(
+    "evaluates a substitute once where B passes %s on and M has %s %s, as TLC does",
+    async (passed, instance, action, count) => {
+      const modules = new Map([
+        ["L", "---- MODULE L ----\nCONSTANT C\nTwice == <<C, C>>\n===="],
+        [
+          "B",
+          `---- MODULE B ----\nCONSTANT K\nMine == K\nPair == <<K, Mine>>\nLib == INSTANCE L WITH C <- ${passed}\nSame == Lib!Twice = Lib!Twice\n====`,
+        ],
+      ]);
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nCONSTANT N\nVARIABLE x\nOwn == IF PrintT("k") THEN x + 1 ELSE 0\nAlias == Own\nBig == IF PrintT("k") THEN 3 ELSE 0\n${instance}\nInit == x = 0\nNext == ${action} /\\ x' = (x + 1) % 2\n====`,
+        config: "CONSTANT N <- Big\nINIT Init\nNEXT Next",
+        loadModule: (name) => modules.get(name),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, count]);
+    },
+  );
+
+  it.each([
+    ["I == INSTANCE B WITH K <- Own", "I!Move"],
+    ["", "LET I == INSTANCE B WITH K <- Own IN I!Move"],
+    ["I == INSTANCE A WITH N <- Own", "I!Move"],
+    [
+      "---- MODULE D ----\nCONSTANT N\nBase == INSTANCE B WITH K <- N\nPass == Base!Move\n====\nI == INSTANCE D WITH N <- Own",
+      "I!Pass",
+    ],
+  ])(
+    "evaluates a substitute once where M extends B and also has %s and %s, as TLC does",
+    async (instance, action) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, B\nVARIABLE x\nOwn == IF PrintT("k") THEN x + 1 ELSE 0\n${instance}\nInit == x = 0\nNext == ${action} /\\ x' = (x + 1) % 2\n====`,
+        config: "CONSTANT K = 2\nINIT Init\nNEXT Next",
+        loadModule: (module) => NESTED_CONSTANT_MODULES.get(module),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, 4]);
+    },
+  );
+
+  it("counts each substitute a constant passes through on its way to an instance of an instance once, as TLC does", async () => {
+    const modules = new Map([
+      [
+        "L",
+        "---- MODULE L ----\nEXTENDS Integers\nCONSTANT C\nD == IF \\E i \\in 0..C : i = C THEN C ELSE 0\n====",
+      ],
+      [
+        "B",
+        "---- MODULE B ----\nEXTENDS Integers\nCONSTANT K\nVARIABLE u\nLib == INSTANCE L WITH C <- K\nMove == Lib!D # 77 /\\ u' = u\n====",
+      ],
+    ]);
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nCONSTANT K\nVARIABLE x\nI == INSTANCE B WITH u <- x, K <- K\nInit == x = 0\nNext == I!Move\n====",
+      config: "CONSTANT K = 2\nINIT Init\nNEXT Next",
+      coverage: 1,
+      loadModule: (name) => modules.get(name),
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 35 to line 5, col 35 of module M: 1",
+      "line 5, col 27 to line 5, col 27 of module M: 1",
+      "line 6, col 9 to line 6, col 18 of module B: 2",
+      "|line 6, col 9 to line 6, col 13 of module B: 1",
+      "||line 5, col 29 to line 5, col 29 of module B: 1",
+      "||line 4, col 6 to line 4, col 43 of module L: 1",
+      "|||line 4, col 9 to line 4, col 29 of module L: 1",
+      "||||line 4, col 25 to line 4, col 29 of module L: 3",
+      "||||line 4, col 18 to line 4, col 21 of module L: 1",
+      "|||line 4, col 36 to line 4, col 36 of module L: 1",
+      "line 6, col 23 to line 6, col 28 of module B: 1",
+    ]);
+  });
+
+  it.each(["D = D", "D = Sum(0)"])(
+    "evaluates a LET instance's substitute once for the definitions that %s calls in an instanced module, as TLC does",
+    async (body) => {
+      const modules = new Map([
+        [
+          "L",
+          `---- MODULE L ----\nEXTENDS Integers\nCONSTANT C\nD == C\nSum(a) == C + a\nSame == ${body}\n====`,
+        ],
+        [
+          "B",
+          "---- MODULE B ----\nEXTENDS Integers, TLC\nCONSTANT K\nSame == LET Lib == INSTANCE L WITH C <- K + RandomElement(1..1000000) IN Lib!Same\n====",
+        ],
+      ]);
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nI == INSTANCE B WITH K <- x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == I!Same\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => modules.get(name),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 3]);
+    },
+  );
+
+  it.each([
+    ["I!Same /\\ x' = (x + 1) % 3", 24],
+    ["x' = (x + 1) % 3 /\\ I!Same", 3],
+    ["IF I!Same THEN x' = (x + 1) % 3 ELSE x' = x", 3],
+  ])(
+    "evaluates a LET instance's substitute in an instanced module as often as TLC does where Next is %s",
+    async (next, count) => {
+      const modules = new Map([
+        ["L", "---- MODULE L ----\nCONSTANT C\nD == <<C, C>>\nSame == D = D /\\ D = D\n===="],
+        [
+          "B",
+          '---- MODULE B ----\nEXTENDS TLC\nCONSTANT K\nSame == LET Lib == INSTANCE L WITH C <- IF PrintT("i") THEN K ELSE 0 IN Lib!Same\n====',
+        ],
+      ]);
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nI == INSTANCE B WITH K <- x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        loadModule: (name) => modules.get(name),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.distinctStates, prints.length]).toEqual(["success", 3, count]);
     },
   );
 
@@ -2370,6 +2611,38 @@ describe("coverage through an instance matches TLC", () => {
         ],
       ],
     });
+  });
+
+  it.each([
+    ["3", []],
+    ["N", ["line 6, col 27 to line 6, col 27 of module M: 15"]],
+  ])("counts the reads of %s through two instances without entering it", async (value, passed) => {
+    const modules = new Map([
+      [
+        "A",
+        "---- MODULE A ----\nEXTENDS Integers\nCONSTANT J\nVARIABLE w\nLib == INSTANCE B WITH K <- J, u <- w\nCan == Lib!Can\n====",
+      ],
+      [
+        "B",
+        "---- MODULE B ----\nEXTENDS Integers\nCONSTANT K\nVARIABLE u\nD == <<K, K>>\nF == [i \\in {1} |-> K = K]\nCan == ENABLED (u' = K) /\\ D = D\n====",
+      ],
+    ]);
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT N\nVARIABLE x\nOwn == N + 1\nI == INSTANCE A WITH J <- ${value}, w <- x\nInit == x = 0\nNext == I!Can /\\ x' = (x + 1) % 3\n====`,
+      config: "CONSTANT N = 3\nINIT Init\nNEXT Next",
+      coverage: 1,
+      loadModule: (name) => modules.get(name),
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      ...passed,
+      "line 5, col 29 to line 5, col 29 of module A: 15",
+      "line 7, col 8 to line 7, col 23 of module B: 6",
+      "|line 7, col 17 to line 7, col 22 of module B: 3",
+      "line 7, col 28 to line 7, col 32 of module B: 6",
+      "|line 7, col 28 to line 7, col 28 of module B: 3",
+      "|line 7, col 32 to line 7, col 32 of module B: 3",
+      "line 8, col 18 to line 8, col 33 of module M: 3",
+    ]);
   });
 });
 

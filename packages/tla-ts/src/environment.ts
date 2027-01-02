@@ -70,7 +70,12 @@ import {
   saveCachedFactsImage,
   UNIT_FORMAT_VERSION,
 } from "./typescript/spec/module-unit";
-import { hasShownExcept, isEvaluatedAtStartup, isImpureDefinition } from "./dependencies";
+import {
+  hasShownExcept,
+  isEvaluatedAtStartup,
+  isImpureDefinition,
+  isVaryingBuiltin,
+} from "./dependencies";
 import { getIsCodeGenerationAllowed } from "./codegen";
 import {
   createInstanceArguments,
@@ -206,6 +211,7 @@ interface EnvironmentOptions {
   seed?: bigint;
   workers?: number;
   isTool?: boolean;
+  coverage?: number;
   hasUserFile?: boolean;
   traceFile?: string;
   isSanyReported?: boolean;
@@ -1621,6 +1627,36 @@ export const createEnvironment = (
       substitution.module === undefined ? [substitution.name] : [],
     ),
   );
+  const hasRootConstants = (instancer: string) =>
+    instancer === root.name || order.isExtendedOnly(instancer);
+  const getVaryingSource = (
+    name: string,
+    instancer: string,
+    named: Definition | undefined,
+    getSymbol: (name: string) => ModuleSymbol | undefined,
+  ) => {
+    const plainName = getKeyName(name);
+    if (isVaryingBuiltin(plainName)) return "Varying";
+    if (substitutedNames.has(plainName)) {
+      const target = config.substitutions.find(
+        (substitution) => substitution.module === undefined && substitution.name === plainName,
+      )?.target;
+      return (
+        (instancer === root.name &&
+          root.definitions.find((definition) => definition.name === target)) ||
+        "Varying"
+      );
+    }
+    const plainSymbol = getSymbol(plainName);
+    const symbol = getSymbol(name) ?? (plainSymbol?.key === name ? plainSymbol : undefined);
+    const definition = named ?? getInstanceDefinition(symbol?.key ?? name);
+    if (definition) return definition;
+    const isFixed =
+      (symbol?.kind === "Constant" && hasRootConstants(instancer)) ||
+      symbol?.kind === "Variable" ||
+      builtins.has(symbol?.key ?? plainName);
+    return isFixed ? undefined : "Varying";
+  };
   const builtins = new Map<string, Builtin>(
     CORE_OPERATORS.map((operator) => [operator.name, operator]),
   );
@@ -2403,6 +2439,11 @@ export const createEnvironment = (
           resolved.has(name),
       );
     }
+    const keySuffix = unit.getKey({ name: "" });
+    const getOwnName = (key: string) =>
+      key.endsWith(keySuffix) ? key.slice(0, -keySuffix.length) : undefined;
+    const getOwnDefinition = (name: string | undefined) =>
+      module.definitions.find((definition) => definition.name === name);
     const instantiation = createInstantiation({
       params,
       substitutions: substitutes.substitutions,
@@ -2430,8 +2471,7 @@ export const createEnvironment = (
       instanceArguments: subexpressionRecords.instanceArguments,
       instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
-      getOuterDefinition: (key) =>
-        module.definitions.find((definition) => unit.getKey(definition) === key),
+      getOuterDefinition: (key) => getOwnDefinition(getOwnName(key)),
       isSubstitutedConstant: (key) => {
         const name = getKeyName(key);
         const symbol = resolved.get(name);
@@ -2439,9 +2479,17 @@ export const createEnvironment = (
           symbol?.kind === "Constant" &&
           symbol.arity === 0 &&
           symbol.key === key &&
-          substitutedNames.has(name)
+          (substitutedNames.has(name) || !hasRootConstants(module.name))
         );
       },
+      isCovered: options.coverage !== undefined,
+      getVaryingSource: (name) =>
+        getVaryingSource(
+          name,
+          module.name,
+          getOwnDefinition(name) ?? getOwnDefinition(getOwnName(name)),
+          (symbolName) => resolved.get(symbolName),
+        ),
       isParameterized: isKeyParameterized,
       addDefinition: (source, name, isExported, getCopy, create, reservedKey) => {
         const key = reservedKey ?? createName(`${name}@${module.name}`);
@@ -2698,7 +2746,7 @@ export const createEnvironment = (
     lookup: Lookup,
     instancer: string,
     nested: LinkedModule | undefined,
-    getResolvedKey: (name: string) => string | undefined,
+    getSymbol: (name: string) => ModuleSymbol | undefined,
   ): Definition[] => {
     const location = instance.location;
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
@@ -2826,6 +2874,9 @@ export const createEnvironment = (
         ]),
       ),
     };
+    const getOuterDefinition = (name: string) =>
+      [...substitutionDefinitions, ...lets].find((definition) => definition.name === name) ??
+      lookup(name);
     const instantiation = createInstantiation({
       params: instance.params,
       substitutions: new Map(
@@ -2838,7 +2889,7 @@ export const createEnvironment = (
         linked.constants.flatMap((constant) => {
           const replacement = getReplacement(constant);
           return replacement.kind === "Identifier" &&
-            getResolvedKey(replacement.name) === constant.key
+            getSymbol(replacement.name)?.key === constant.key
             ? [constant.key]
             : [];
         }),
@@ -2850,9 +2901,18 @@ export const createEnvironment = (
       instanceArguments: subexpressionRecords.instanceArguments,
       instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
-      getOuterDefinition: (key) =>
-        substitutionDefinitions.find((definition) => definition.name === key),
-      isSubstitutedConstant: () => false,
+      getOuterDefinition,
+      isSubstitutedConstant: (name) => {
+        const symbol = getSymbol(name);
+        return (
+          symbol?.kind === "Constant" &&
+          symbol.arity === 0 &&
+          (substitutedNames.has(name) || !hasRootConstants(instancer))
+        );
+      },
+      isCovered: options.coverage !== undefined,
+      getVaryingSource: (name) =>
+        getVaryingSource(name, instancer, getOuterDefinition(name), getSymbol),
       isParameterized: isKeyParameterized,
       addDefinition: (source, name, isExported, getCopy, create) => {
         const key = `${name}${KEY_SEPARATOR}${instance.module}${suffix}.${copies.length}`;
@@ -2896,7 +2956,7 @@ export const createEnvironment = (
         (name) =>
           !explicitSubstitutions.has(name) ||
           instanceParamNames.has(name) ||
-          getResolvedKey(name) !== undefined ||
+          getSymbol(name) !== undefined ||
           lets.some((definition) => definition.name === name),
       );
     }
@@ -3335,7 +3395,7 @@ export const createEnvironment = (
                 parsed.name,
                 getLetModule(instance),
                 (name) =>
-                  isBoundBefore(name, instance.location) ? getSymbolBefore(name)?.key : undefined,
+                  isBoundBefore(name, instance.location) ? getSymbolBefore(name) : undefined,
               ),
             ),
         (name) => {

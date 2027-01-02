@@ -196,6 +196,9 @@ const STREAMED_BUILTINS = new Set(["UNION", "\\cup"]);
 
 const RANDOM_BUILTINS = new Set(["RandomSubset", "RandomSetOfSubsets", "RandomSubsetSet"]);
 
+export const isVaryingBuiltin = (name: string) =>
+  IMPURE_BUILTINS.has(name) || RANDOM_BUILTINS.has(name);
+
 interface ReplacedReference {
   name: string;
   flags: number;

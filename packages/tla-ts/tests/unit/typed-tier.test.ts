@@ -571,6 +571,27 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it("compiles an instance that a module M extends passes its constants on to", async () => {
+    const modules = new Map([
+      [
+        "R",
+        "---- MODULE R ----\nEXTENDS Naturals\nCONSTANTS Size, Items\nVARIABLE buf\nLast == Size\nPut(n) == buf' = [buf EXCEPT ![0] = {n % 3} \\cap Items]\nOk == buf \\in [0..Last -> SUBSET Items]\n====",
+      ],
+      [
+        "P",
+        "---- MODULE P ----\nEXTENDS Naturals\nCONSTANTS Size, Items\nVARIABLES buf, n\nB == INSTANCE R\nInit == buf = [i \\in 0..Size |-> {}] /\\ n = 0\nNext == n < 6 /\\ n' = n + 1 /\\ B!Put(n)\nOk == B!Ok\n====",
+      ],
+    ]);
+    expect(
+      await checkOnTier({
+        source: "---- MODULE M ----\nEXTENDS P\n====",
+        config:
+          "CONSTANTS Size = 1\nItems = {0, 1, 2}\nINIT Init\nNEXT Next\nINVARIANT Ok\nCHECK_DEADLOCK FALSE",
+        loadModule: (name) => modules.get(name),
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [7, 7, 7], message: undefined });
+  });
+
   it.each([
     ["P", "TRUE", [9, 4, 3]],
     ["P \\X P", "<<TRUE, TRUE>>", [65, 16, 5]],
