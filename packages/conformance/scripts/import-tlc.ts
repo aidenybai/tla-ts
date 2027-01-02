@@ -11,6 +11,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { CRASH_EXIT, getHost, runPool, runTest, WORKERS } from "./hosts";
 import {
   findTests,
+  getOutcomeForExit,
   isDeclaredOutcome,
   keepCorrection,
   listFiles,
@@ -83,9 +84,6 @@ const getFeatures = (feature: string, testName: string) =>
   TLC_BUG_TESTS.has(testName) ? [feature, "tlc-bug"] : [feature];
 
 const skipped: string[] = [];
-
-const getOutcomeForExit = (exit: number) =>
-  Object.entries(OUTCOME_EXITS).find((entry) => entry[1].includes(exit))?.[0];
 
 const getConstructorArguments = (java: string) => {
   const start = java.search(/\bsuper\s*\(/);
@@ -364,7 +362,7 @@ await runPool(pendingTests, WORKERS, async (pending) => {
     rmSync(path, { force: true });
     return;
   }
-  const observed = getOutcomeForExit(result.exit);
+  const observed = getOutcomeForExit(OUTCOME_EXITS, result.exit);
   if (!pending.isOutcomeObserved && !isDeclaredOutcome(test, result)) {
     skipped.push(`${test.id}: exits ${result.exit} here, not ${pending.metadata.outcome}`);
     rmSync(path, { force: true });

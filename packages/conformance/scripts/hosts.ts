@@ -17,6 +17,7 @@ import { getEncodings, getTlapmArguments, normalizeTlapmTranscript, TLAPM_BINARY
 import { normalizeFile, normalizeTranscript } from "./transcript";
 import { getValueFileText } from "./value-file";
 import { MissingCommandError } from "./errors";
+import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 
@@ -36,9 +37,16 @@ export const TLC_JAVA_OPTIONS = [
   "-Xss2m",
 ];
 
-export const WORKERS = Number(
-  process.env.CONFORMANCE_WORKERS ?? Math.min(4, availableParallelism()),
-);
+export const getWorkerCount = (mostWorkers: number) => {
+  const count = Number(
+    process.env.CONFORMANCE_WORKERS ?? Math.min(mostWorkers, availableParallelism()),
+  );
+  if (!Number.isSafeInteger(count) || count < 1)
+    throw new TlaConfigError("CONFORMANCE_WORKERS must be a positive integer.");
+  return count;
+};
+
+export const WORKERS = getWorkerCount(4);
 
 export const DETERMINISTIC_ARGUMENTS = [
   "-workers",

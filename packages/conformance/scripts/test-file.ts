@@ -174,6 +174,9 @@ export const findTests = (filters: string[]) =>
     )
     .flatMap((path) => parseTest(path, readFileSync(path, "utf8")) ?? []);
 
+export const getOutcomeForExit = (exits: Record<string, number[]>, exit: number) =>
+  Object.entries(exits).find((entry) => entry[0] !== "any" && entry[1].includes(exit))?.[0];
+
 export const isDeclaredOutcome = (test: SuiteTest, result: Recording) => {
   const exits: Record<string, number[]> =
     test.suite === "tlapm" ? TLAPM_OUTCOME_EXITS : OUTCOME_EXITS;
