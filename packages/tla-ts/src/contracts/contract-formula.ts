@@ -41,7 +41,7 @@ interface Exit {
 const isOr = (node: ts.Expression): node is ts.BinaryExpression =>
   ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.BarBarToken;
 
-export const getNegated = (outer: ts.Expression) => {
+const getNegated = (outer: ts.Expression) => {
   const node = skipWrappers(outer);
   return ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken
     ? skipWrappers(node.operand)

@@ -593,7 +593,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
   return result;
 };
 
-export const getDomTables = (declarations: ts.SourceFile): DomTables => {
+const getDomTables = (declarations: ts.SourceFile): DomTables => {
   const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
   const globals = new Set<string>();
   for (let index = 0; index < declarations.statements.length; index++) {

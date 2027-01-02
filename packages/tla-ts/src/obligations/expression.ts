@@ -590,7 +590,7 @@ export const mapExceptSpecs = (specs: ExceptSpec[], map: (inner: Expr) => Expr):
   return result ?? specs;
 };
 
-export const mapDefnBody = (definition: Defn, map: (body: Expr) => Expr): Defn => {
+const mapDefnBody = (definition: Defn, map: (body: Expr) => Expr): Defn => {
   if (definition.kind !== "Operator" && definition.kind !== "Bpragma") return definition;
   const body = map(definition.body);
   return body === definition.body ? definition : { ...definition, body };

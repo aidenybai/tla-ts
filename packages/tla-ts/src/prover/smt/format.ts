@@ -173,7 +173,7 @@ export const TUPLE_SYMS = Array.from({ length: 17 }, (_, n) =>
 );
 export const SET_ENUM_SYMS = Array.from({ length: 17 }, (_, n) => registerKnownTla(`SetEnum_${n}`));
 export const PRODUCT_SYMS = Array.from({ length: 17 }, (_, n) => registerKnownTla(`Product_${n}`));
-export const STRLIT_PREFIX = `${TLA_PREFIX}StrLit__`;
+const STRLIT_PREFIX = `${TLA_PREFIX}StrLit__`;
 export const isPlainStrLitSymbol = (sym: string): boolean => {
   const len = sym.length;
   if (len <= STRLIT_PREFIX.length || !sym.startsWith(STRLIT_PREFIX)) return false;
