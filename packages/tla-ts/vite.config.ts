@@ -173,6 +173,7 @@ const SLOW_TESTS = [
   "web-pages-webgl-shaders",
   "web-pages-webgl2",
   "web-pages-webgl2-buffers",
+  "web-pages-webgl2-framebuffers",
   "web-roles",
   "web-pages-policies",
   "web-pages-scrolls",
