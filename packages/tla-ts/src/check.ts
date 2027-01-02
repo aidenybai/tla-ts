@@ -194,6 +194,7 @@ import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-
 import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { FinishedStep } from "./parallel-levels";
 import type { PlainRecord } from "./plain-module";
+import { INTERRUPTED_ITERATIONS } from "./runtime";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
 
@@ -670,7 +671,6 @@ export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
 const LEAST_WAITING_IN_PROOF = 2;
-const INTERRUPTED_ITERATIONS = 64;
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -815,10 +815,14 @@ const searchStates = (
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
-  let iterationsLeft = 0;
+  let iterationsLeft = INTERRUPTED_ITERATIONS;
+  let interruptStep = () => {
+    iterationsLeft = INTERRUPTED_ITERATIONS;
+  };
   if (sequential.checkInParallel !== undefined) {
-    specification.environment.runtime.countIteration = () => {
-      if (--iterationsLeft === 0) interruptStep();
+    specification.environment.runtime.countIterations = (count) => {
+      iterationsLeft -= count;
+      if (iterationsLeft <= 0) interruptStep();
     };
   }
   const startupCache = reportStartup(
@@ -3577,8 +3581,10 @@ const searchStates = (
   let generatedStates = 0;
   let startedWorkers: StartedWorkers | undefined;
   const startWorkersAt = (index: number) => {
-    if (startParallel === undefined || getUnorderedString() !== undefined) return;
-    startedWorkers = startParallel({
+    const start = startParallel;
+    if (start === undefined || getUnorderedString() !== undefined) return;
+    startParallel = undefined;
+    startedWorkers = start({
       search,
       environment,
       runtimeInvariants: specification.runtimeInvariants,
@@ -3592,22 +3598,20 @@ const searchStates = (
       outDegrees,
       progressDelay: Math.max(periodic.at - clock.now(), 0),
     });
-    startParallel = undefined;
   };
   const startWorkersWhenDue = (index: number) => {
     if (parallelDueAt === undefined || clock.now() >= parallelDueAt) startWorkersAt(index);
   };
-  const interruptStep = () => {
-    if (startedWorkers === undefined) startWorkersWhenDue(current.index);
-    else startedWorkers.reportDueProgress();
+  interruptStep = () => {
     iterationsLeft = INTERRUPTED_ITERATIONS;
+    if (startedWorkers) startedWorkers.reportDueProgress();
+    else if (levelEnd - current.index >= 2) startWorkersWhenDue(current.index);
   };
   const joinWorkers = (workers: StartedWorkers, step?: FinishedStep) => {
     for (const list of [states, fingerprintStates, parents, actions, stepActions, depths]) {
       list.length = 0;
     }
     deferredCanonicalizer = undefined;
-    iterationsLeft = INTERRUPTED_ITERATIONS;
     return workers.join(step);
   };
   const shareLevel = (index: number) => {
@@ -3619,16 +3623,18 @@ const searchStates = (
     generatedStates = runtime.generatedStates;
     if (levelEnd - index < 2) return;
     startWorkersWhenDue(index);
-    iterationsLeft = INTERRUPTED_ITERATIONS;
   };
   const finishStep = (index: number) => {
-    iterationsLeft = 0;
     if (outcome?.failure?.message === STACK_OVERFLOW_MESSAGE) {
       startWorkersAt(index);
       return startedWorkers?.handOver() ?? outcome;
     }
-    if (outcome) startedWorkers?.stop();
-    if (outcome || startedWorkers === undefined) return outcome;
+    if (outcome) {
+      startedWorkers?.stop();
+      startParallel = undefined;
+      return outcome;
+    }
+    if (startedWorkers === undefined) return undefined;
     return joinWorkers(startedWorkers, {
       states: states.slice(stateCount),
       fingerprintStates: fingerprintStates.slice(stateCount),

@@ -49,7 +49,7 @@ export interface LevelMessage {
   type: "level";
   generated: number;
   added: number;
-  outDegrees: number[];
+  outDegrees: Int32Array;
   fingerprints: BigInt64Array;
 }
 
@@ -81,7 +81,7 @@ interface Expansion {
   stop: "paused" | "violated" | undefined;
   added: number;
   generated: number;
-  outDegrees: number[];
+  outDegrees: Int32Array;
   next: Value[][];
   fingerprintStates: Value[][];
   breakAt: number;
@@ -120,8 +120,9 @@ export const searchLevels = (options: LevelSearch) => {
   let resumeLevel = () => {};
   let receiveLoot = (_states: EncodedStates) => {};
   for (const port of shared.ports) {
-    port?.addEventListener("message", (event) => receiveLoot(event.data));
-    port?.start?.();
+    if (port === undefined) continue;
+    port.addEventListener("message", (event) => receiveLoot(event.data));
+    port.start?.();
   }
   const isDeadlockChecked = options.isDeadlockChecked;
   const start = options.start;
@@ -252,10 +253,10 @@ export const searchLevels = (options: LevelSearch) => {
   };
 
   const steal = async (expansion: Expansion) => {
-    const skipped = new Set<number>();
+    const skipped = new Uint8Array(shared.ports.length);
     for (;;) {
       const victim = shared.ports.reduce<number | undefined>((best, port, index) => {
-        if (!port || skipped.has(index) || Atomics.load(remaining, index * WORKER_INT_STRIDE) < 2)
+        if (!port || skipped[index] === 1 || Atomics.load(remaining, index * WORKER_INT_STRIDE) < 2)
           return best;
         return best === undefined ||
           Atomics.load(remaining, index * WORKER_INT_STRIDE) >
@@ -266,12 +267,12 @@ export const searchLevels = (options: LevelSearch) => {
       if (victim === undefined) return false;
       const victimSlot = victim * WORKER_INT_STRIDE;
       const request = Atomics.compareExchange(requests, victimSlot, 0, workerIndex + 1);
-      if (request === LOCKED) skipped.add(victim);
+      if (request === LOCKED) skipped[victim] = 1;
       if (request > 0) await Atomics.waitAsync(requests, victimSlot, request).value;
       if (request !== 0) continue;
       const loot = await new Promise<EncodedStates>((resolve) => (receiveLoot = resolve));
       if (loot.count === 0) {
-        skipped.add(victim);
+        skipped[victim] = 1;
         continue;
       }
       expansion.states = decode(loot).map(expansion.canonicalize);
@@ -315,7 +316,7 @@ export const searchLevels = (options: LevelSearch) => {
     stop: undefined,
     added: start.added,
     generated: 0,
-    outDegrees: Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0),
+    outDegrees: new Int32Array(OUT_DEGREE_BUCKETS),
     next: [],
     fingerprintStates: [],
     breakAt: performance.now() + BREAK_INTERVAL,

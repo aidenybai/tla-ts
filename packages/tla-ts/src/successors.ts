@@ -232,10 +232,10 @@ const getRunner = (expression: Expression, environment: Environment, isInit: boo
 };
 
 const countRuns = (runner: Runner, environment: Environment): Runner => {
-  const countIteration = environment.runtime.countIteration;
-  if (countIteration === undefined) return runner;
+  const countIterations = environment.runtime.countIterations;
+  if (countIterations === undefined) return runner;
   return (run, scope, partial, action, isFixed, onComplete) => {
-    countIteration();
+    countIterations(1);
     runner(run, scope, partial, action, isFixed, onComplete);
   };
 };
@@ -884,20 +884,20 @@ const compileMembership = (
     if (typeof value === "object" && value.kind === "Set") {
       markSortedSet(value);
       for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
-        runtime.countIteration?.();
+        runtime.countIterations?.(1);
         onComplete(assign(partial, index, value.elements[position]), action);
       }
       return;
     }
     if (typeof value === "object" && value.kind === "Interval") {
       for (let element = value.low; element <= value.high && !run.isStopped; element++) {
-        runtime.countIteration?.();
+        runtime.countIterations?.(1);
         onComplete(assign(partial, index, element), action);
       }
       return;
     }
     someStreamedElement(value, (element) => {
-      runtime.countIteration?.();
+      runtime.countIterations?.(1);
       if (!run.isStopped) onComplete(assign(partial, index, element), action);
       return run.isStopped;
     });
@@ -1550,7 +1550,7 @@ const compileAction = (
       const hoisted = isInit ? undefined : getHoistedGuards(expression, environment);
       if (hoisted) {
         const rest = compileConjunction(hoisted.rest, environment, isInit);
-        const countIteration = environment.runtime.countIteration;
+        const countIterations = environment.runtime.countIterations;
         return (run, scope, partial, action, isFixed, onComplete) => {
           const sets = getBoundElements(expression.bounds, getContext(run, scope, partial));
           if (sets.some((elements) => getElementCount(elements) === 0)) return;
@@ -1563,7 +1563,7 @@ const compileAction = (
             const count = getElementCount(elements);
             for (let position = 0; position < count; position++) {
               if (run.isStopped) return;
-              countIteration?.();
+              countIterations?.(1);
               const elementScope = bindValue(
                 boundScope,
                 hoisted.names[index],
@@ -1604,7 +1604,7 @@ const compileAction = (
     }
     case "Forall": {
       const body = countRuns(getChildRunner(expression.body), environment);
-      const countIteration = environment.runtime.countIteration;
+      const countIterations = environment.runtime.countIterations;
       const isBodyGuard = isGuard(expression.body, environment, isInit);
       const holdsElement = (
         run: Run,
@@ -1613,7 +1613,7 @@ const compileAction = (
         action: string | undefined,
       ) => {
         if (isBodyGuard) {
-          countIteration?.();
+          countIterations?.(1);
           return holds(run, expression.body, getContext(run, boundScope, partial));
         }
         let isHeld = false;

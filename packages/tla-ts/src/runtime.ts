@@ -26,6 +26,7 @@ interface KeptStateObject {
 }
 
 export const MODULE_LOAD = "";
+export const INTERRUPTED_ITERATIONS = 64;
 
 export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
 
@@ -63,7 +64,7 @@ export interface CheckerRuntime {
   evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
   shouldLeaveExpansion: (() => boolean) | undefined;
-  countIteration: (() => void) | undefined;
+  countIterations: ((count: number) => void) | undefined;
   files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
@@ -260,7 +261,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evaluateAtStartup: (evaluate) => runtime.runWithStartupRandom(evaluate),
     pause: undefined,
     shouldLeaveExpansion: undefined,
-    countIteration: undefined,
+    countIterations: undefined,
     files: {
       readFile: undefined,
       writeFile: undefined,

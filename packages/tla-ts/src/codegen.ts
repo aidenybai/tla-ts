@@ -67,6 +67,7 @@ import {
   type OperatorCode,
   type OperatorHead,
 } from "./evaluate";
+import { INTERRUPTED_ITERATIONS } from "./runtime";
 import {
   addBoundedElement,
   applyFunction,
@@ -362,17 +363,22 @@ export const generateLoop = <Owner>(
   list: string,
   element: string,
   code: string,
+  countIterations?: string,
 ): string => {
   const position = createName(owner);
   const low = createName(owner);
   const subsets = createName(owner);
   const size = createName(owner);
-  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? H.lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? H.lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
+  const count =
+    countIterations === undefined
+      ? ""
+      : `if (${position} % ${INTERRUPTED_ITERATIONS} === 0) ${countIterations}(${position} === 0 ? 1 : ${INTERRUPTED_ITERATIONS}); `;
+  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? H.lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? H.lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${count}${code} }`;
 };
 
-const generateIterationCount = (generator: Generator) => {
-  const countIteration = generator.environment.runtime.countIteration;
-  return countIteration === undefined ? "" : `${addReference(generator, countIteration)}(); `;
+const getIterationCounter = (generator: Generator) => {
+  const countIterations = generator.environment.runtime.countIterations;
+  return countIterations && addReference(generator, countIterations);
 };
 
 const generateQuantifier = (
@@ -393,9 +399,11 @@ const generateQuantifier = (
       if (bound.pattern.kind === "Name") bodyFrame.locals.set(bound.pattern.name, local);
       return local;
     });
-    const test = `${generateIterationCount(generator)}if (H.body(${generateExpression(generator, expression.body, bodyFrame)}, ${addReference(generator, expression)}) !== ${isForall}) return ${!isForall};`;
+    const test = `if (H.body(${generateExpression(generator, expression.body, bodyFrame)}, ${addReference(generator, expression)}) !== ${isForall}) return ${!isForall};`;
+    const counter = getIterationCounter(generator);
     const loops = elements.reduce(
-      (code, element, index) => generateLoop(generator, createLocal, lists[index], element, code),
+      (code, element, index) =>
+        generateLoop(generator, createLocal, lists[index], element, code, counter),
       test,
     );
     return `let ${value}; ${declarations.join(" ")} ${loops} return ${isForall};`;
@@ -418,8 +426,8 @@ const generateChoose = (
     const stop = isUniformPredicate(expression.pattern, expression.body, generator.environment)
       ? " else break;"
       : "";
-    const test = `${generateIterationCount(generator)}if (H.body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
-    return `const ${list} = ${elements}; ${generateLoop(generator, createLocal, list, element, test)} return H.noChoice(${node});`;
+    const test = `if (H.body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
+    return `const ${list} = ${elements}; ${generateLoop(generator, createLocal, list, element, test, getIterationCounter(generator))} return H.noChoice(${node});`;
   });
 
 const generateSetFilter = (
@@ -445,8 +453,8 @@ const generateSetFilter = (
     )
       ? " else break;"
       : "";
-    const test = `${generateIterationCount(generator)}if (H.filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) H.addBounded(${kept}, ${element});${stop}`;
-    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : H.finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, createLocal, list, element, test)} return H.normalizedSet(${kept});`;
+    const test = `if (H.filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) H.addBounded(${kept}, ${element});${stop}`;
+    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : H.finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, createLocal, list, element, test, getIterationCounter(generator))} return H.normalizedSet(${kept});`;
   });
 
 const generateFunctionConstruction = (
@@ -467,8 +475,8 @@ const generateFunctionConstruction = (
     const built = `if (context.isKeepLazy || !H.isReducible(${domain})) return ${builder}.build(${domain}, ${builtContext});`;
     const set = generateExpression(generator, expression.bounds[0].set, bodyFrame);
     bodyFrame.locals.set(name, element);
-    const store = `${generateIterationCount(generator)}const ${value} = ${generateExpression(generator, expression.body, bodyFrame)}; if (!${isBeyond}) ${values}.push(${value});`;
-    return `const ${domain} = ${set}; ${built} const ${isBeyond} = ${builder}.shouldStreamDomain(${domain}); const ${keys} = ${isBeyond} ? ${domain} : H.functionDomain(${domain}); if (${isBeyond}) H.cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : H.constructedFunction(${domain}, ${keys}, ${values});`;
+    const store = `const ${value} = ${generateExpression(generator, expression.body, bodyFrame)}; if (!${isBeyond}) ${values}.push(${value});`;
+    return `const ${domain} = ${set}; ${built} const ${isBeyond} = ${builder}.shouldStreamDomain(${domain}); const ${keys} = ${isBeyond} ? ${domain} : H.functionDomain(${domain}); if (${isBeyond}) H.cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store, getIterationCounter(generator))} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : H.constructedFunction(${domain}, ${keys}, ${values});`;
   });
 
 const getStringLiterals = (elements: Expression[]) =>
@@ -1587,9 +1595,14 @@ export const generateOperator = (
         `let ${loop.parameters[read.index]} = H.valueBinding(${values[position]});`,
     )
     .join(" ");
+  const counter =
+    isLooped || closure.definition?.isRecursive !== false
+      ? getIterationCounter(generator)
+      : undefined;
+  const count = counter === undefined ? "" : `${counter}(1); `;
   const body = isLooped
-    ? `${loopStart} for (let turn = 0; ; ) { ${generateIterationCount(generator)}${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
-    : `${generateIterationCount(generator)}return ${generateExpression(generator, closure.body, frame)};`;
+    ? `${loopStart} for (let turn = 0; ; ) { ${count}${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
+    : `${count}return ${generateExpression(generator, closure.body, frame)};`;
   const signature = [
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),
