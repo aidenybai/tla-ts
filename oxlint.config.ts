@@ -268,5 +268,10 @@ export default defineConfig({
       rules: { "no-unassigned-vars": "off", "no-constant-binary-expression": "off" },
     },
   ],
-  ignorePatterns: ["node_modules", "dist", "coverage"],
+  ignorePatterns: [
+    "node_modules",
+    "dist",
+    "coverage",
+    "packages/tla-ts/tests/conformance/lean-web",
+  ],
 });

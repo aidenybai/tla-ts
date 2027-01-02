@@ -3,6 +3,7 @@
     "packages/tla-ts/tests/conformance/sany.json",
     "packages/tla-ts/tests/conformance/tlapm.json",
     "packages/tla-ts/tests/conformance/proofs.json",
+    "packages/tla-ts/tests/conformance/lean-web",
     "packages/conformance/test",
     "packages/conformance/baselines",
     "packages/website/src/examples/maze.ts",
