@@ -1305,29 +1305,22 @@ const searchStates = (
               const livenessSource = current.livenessSource;
               current.livenessSource = sourceState;
               try {
-                if (coverage) {
-                  // TLC's coverage counts the successors of each action the graph generates again.
-                  walkCoveredSuccessors(
-                    coverage,
-                    coverageActions[position],
-                    state,
-                    replay ?? environment,
-                    (successor) => addGenerated(successor, undefined),
-                    addGenerated,
-                  );
-                } else if (replay) {
-                  const action = nextActions[position];
+                if (coverage || replay) {
+                  const coveredAction = coverage && coverageActions[position];
+                  const action = coveredAction ?? nextActions[position];
                   walkSuccessors(
                     action,
-                    -1,
+                    coveredAction?.node ?? -1,
                     state,
-                    replay,
+                    replay ?? environment,
                     (successor) => addGenerated(successor, undefined),
                     (partial) => {
                       addGenerated(partial, action.name);
                       return true;
                     },
                   );
+                  // TLC's Tool#getNextStates counts an action's successors only once it has generated them all.
+                  if (coveredAction) coverage.primary[coveredAction.node] += generated.length;
                 } else {
                   const action = nextActions[position];
                   forEachSuccessor(
