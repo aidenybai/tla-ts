@@ -37,6 +37,7 @@ const SYNTAX_KINDS = new Map<Expression["kind"], string>([
   ["FunctionSet", "N_SetOfFcns"],
   ["Record", "N_RcdConstructor"],
   ["RecordSet", "N_SetOfRcds"],
+  ["ExceptAt", "N_GeneralId"],
   ["FieldAccess", "N_RecordComponent"],
   ["Except", "N_Except"],
   ["Prime", "N_PostfixExpr"],
@@ -97,6 +98,7 @@ const getSyntaxKind = (file: SourceFile, expression: Expression, span: TokenSpan
 
 const hasChildlessFirstChild = (file: SourceFile, expression: Expression, span: TokenSpan) => {
   if (expression.kind === "String" && !isParenthesized(file, span)) return false;
+  if (expression.kind === "ExceptAt") return true;
   if (expression.kind === "Identifier" && !expression.name.includes("!")) return true;
   const kind = getSyntaxKind(file, expression, span);
   return kind === undefined || NESTED_FIRST_CHILD_KINDS.has(kind) ? undefined : true;

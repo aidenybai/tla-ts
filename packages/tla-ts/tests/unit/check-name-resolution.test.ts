@@ -6370,6 +6370,49 @@ describe("name resolution matches SANY", () => {
     );
   });
 
+  it("reports an @ in a DEF clause like SANY", async () => {
+    await expect(
+      check({
+        source:
+          "---- MODULE M ----\nCONSTANT a\nUSE DEF a, @\nTHEOREM TRUE\n  BY DEF (@)\nTHEOREM TRUE\n  BY DEF @ = a\n====",
+        config: "",
+      }),
+    ).rejects.toThrow(
+      createSanyError(
+        [
+          [
+            "line 3, col 9 to line 3, col 9",
+            "DEF clause entry should describe a defined operator.",
+          ],
+          ["line 3, col 12 to line 3, col 12", "Unknown operator: `@'."],
+          [
+            "line 3, col 12 to line 3, col 12",
+            "DEF clause entry should describe a defined operator.",
+          ],
+          ["line 3, col 1 to line 3, col 12", "Empty USE or HIDE statement."],
+          ["line 5, col 11 to line 5, col 11", "Unexpected token found."],
+          ["line 5, col 11 to line 5, col 11", "Need name or step number here, not `N_GeneralId'."],
+          [
+            "line 5, col 10 to line 5, col 12",
+            "DEF clause entry should describe a defined operator.",
+          ],
+          ["line 5, col 3 to line 5, col 12", "Empty BY"],
+          ["line 7, col 10 to line 7, col 14", "Was expecting a GeneralId."],
+          ["line 7, col 12 to line 7, col 12", "Unexpected token found."],
+          [
+            "line 7, col 12 to line 7, col 12",
+            "Need name or step number here, not `N_GenInfixOp'.",
+          ],
+          [
+            "line 7, col 10 to line 7, col 14",
+            "DEF clause entry should describe a defined operator.",
+          ],
+          ["line 7, col 3 to line 7, col 14", "Empty BY"],
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
+      ),
+    );
+  });
+
   it("reports DEF clause entries that name no definition like SANY", async () => {
     await expect(
       check({

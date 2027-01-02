@@ -2500,7 +2500,9 @@ const isDefinitionEntry = (
       ? reference.name
       : reference.kind === "Apply" || reference.kind === "OperatorReference"
         ? reference.operator
-        : "";
+        : reference.kind === "ExceptAt"
+          ? "@"
+          : "";
   const local = lookupLocal(scope, name);
   const binding = local ?? findSymbol(name, unit) ?? getModuleBinding(name, unit, range);
   if (binding === undefined && isFact(name, unit)) return true;
