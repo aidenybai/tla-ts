@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -394,6 +395,25 @@ TLA.contract(add, ({ args, exit }) => exit.ok && exit.value === RESULT);
     expect(result.status).toBe(3);
   });
 
+  it("proves two links to one module that import different modules", () => {
+    for (const inputs of [
+      ["a/Main.tla", "b/Main.tla"],
+      ["b/Main.tla", "a/Main.tla"],
+    ]) {
+      const directory = createFiles({
+        "shared/Main.tla": "EXTENDS Foo\nTHEOREM P BY DEF P",
+        "a/Foo.tla": "P == TRUE",
+        "b/Foo.tla": "P == FALSE",
+      });
+      for (const input of inputs) {
+        symlinkSync(join(directory, "shared/Main.tla"), join(directory, input));
+      }
+      const result = runTlapmIn(directory, inputs);
+      expect(result.stderr).toContain("[ERROR]: 1/1 obligation failed.");
+      expect(result.status).toBe(3);
+    }
+  });
+
   it("finds an import beside another input where no name repeats", () => {
     const directory = createFiles({
       "a/Main.tla": "EXTENDS Foo\nTHEOREM P BY DEF P",
@@ -424,6 +444,26 @@ TLA.contract(add, ({ args, exit }) => exit.ok && exit.value === RESULT);
       "a%2Findex.ts.tlaps",
       "b%2Findex.ts.tlaps",
     ]);
+  });
+
+  it("archives the files of each module with its own results", () => {
+    const files = {
+      "a/Foo.tla": "P == TRUE",
+      "a/Main.tla": "EXTENDS Foo\nTHEOREM P BY DEF P",
+      "b/Foo.tla": "P == 1 = 1",
+      "b/Main.tla": "EXTENDS Foo\nTHEOREM P /\\ P BY DEF P",
+    };
+    const directory = createFiles(files);
+    expect(runTlapmIn(directory, ["a/Main.tla", "b/Main.tla"]).status).toBe(0);
+    for (const folder of ["a", "b"]) {
+      const history = join(directory, `.tlacache/${folder}%2FMain.tla.tlaps/fingerprints.history`);
+      const [saved] = readdirSync(history);
+      for (const name of ["Foo.tla", "Main.tla"]) {
+        expect(readFileSync(join(history, saved, name), "utf8")).toBe(
+          readFileSync(join(directory, folder, name), "utf8"),
+        );
+      }
+    }
   });
 
   it("proves a file once that it is given three times", () => {

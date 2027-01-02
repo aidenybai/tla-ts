@@ -353,6 +353,9 @@ interface ProofRun {
 const listModules = (directory: string) =>
   fileSystem.readdirSync(directory).filter((name) => name.endsWith(".tla"));
 
+const getLocation = (path: string) =>
+  join(fileSystem.realpathSync.native(dirname(path)), basename(path));
+
 // Deviation from tlapm: An input can't replace another input, or a module that another input imports, which would leave a file unproved.
 const isReplacing = (inputs: readonly ModuleSource[], readModule: ReadModule) => {
   const paths = new Map<string, string>();
@@ -368,19 +371,18 @@ const isReplacing = (inputs: readonly ModuleSource[], readModule: ReadModule) =>
     inputs.some((input) => {
       if (input.path === undefined) return false;
       const name = basename(input.file, ".tla");
-      const path = fileSystem.realpathSync.native(input.path);
+      const path = getLocation(input.path);
       const imported = readModule(name);
       return (
         isTaken(name, path) ||
         (imported !== undefined &&
-          (imported.path === undefined ||
-            isTaken(name, fileSystem.realpathSync.native(imported.path))))
+          (imported.path === undefined || isTaken(name, getLocation(imported.path))))
       );
     }) ||
     (directories.size > 1 &&
       [...directories].some((directory) =>
         listModules(directory).some((file) =>
-          isTaken(basename(file, ".tla"), fileSystem.realpathSync.native(join(directory, file))),
+          isTaken(basename(file, ".tla"), join(directory, file)),
         ),
       ))
   );
@@ -398,7 +400,7 @@ const planRuns = (
   const inputs = files.flatMap((file) => readModule(file) ?? []);
   if (inputs.length < files.length || !isReplacing(inputs, readModule)) return [together];
   const distinct = new Map(
-    files.map((file, index) => [fileSystem.realpathSync.native(inputs[index].path ?? file), file]),
+    files.map((file, index) => [getLocation(inputs[index].path ?? file), file]),
   );
   return [...distinct.values()].toReversed().map((file) => {
     const others = files.filter((other) => other !== file && !compiled.has(other));
@@ -502,6 +504,8 @@ interface GeneratedModule {
   path: string | undefined;
   /** What tells the module from another one with the same name, where there can be one. */
   shownPath: string | undefined;
+  /** The files to keep with the results, which the modules of a run share. */
+  sourceFiles: Set<string>;
 }
 
 const generateObligations = (generate: () => GeneratedModule[]): Outcome<GeneratedModule[]> => {
@@ -748,10 +752,10 @@ export const runTlapm = async (args: string[]) => {
     isProcessing && !parsed.has("--noproving"),
     workers,
   );
-  const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
   const generateRun = (run: ProofRun) => {
     const inputPaths = new Map<string, string>();
+    const sourceFiles = new Set<string>();
     const readInputs = function* () {
       for (const file of run.files) {
         const input = run.readModule(file);
@@ -789,7 +793,7 @@ export const runTlapm = async (args: string[]) => {
     ).map((module) => {
       const path = module.location && inputPaths.get(module.location.file);
       const shownPath = run.isSeparate && path !== undefined ? relative("", path) : undefined;
-      return { module, path, shownPath };
+      return { module, path, shownPath, sourceFiles };
     });
   };
   const runs = planRuns(files, parsed, compiled);
@@ -896,8 +900,8 @@ export const runTlapm = async (args: string[]) => {
       );
     if (!isProcessing) continue;
     // Deviation from tlapm: Its history can copy an unrelated file with the same name from the working directory.
-    if (generated.path !== undefined) sourceFiles.add(generated.path);
-    saveHistory(fingerprintsPath, sourceFiles);
+    if (generated.path !== undefined) generated.sourceFiles.add(generated.path);
+    saveHistory(fingerprintsPath, generated.sourceFiles);
     const proving = await proveModule(module, directory, fingerprintsPath, settings).then(
       (isFailed): Outcome<boolean> => ({ kind: "done", value: isFailed }),
       getAbortedOutcome,
