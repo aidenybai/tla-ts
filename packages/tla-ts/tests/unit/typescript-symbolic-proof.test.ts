@@ -209,6 +209,52 @@ const keys = Object.keys(Object.fromEntries(source)).join();
 return keys + " " + log.join() === "key1,key2 next,key,value,text,next,key,value,text,next";`,
   ],
   [
+    "makes instances of a subclass of Array",
+    `class Range extends Array {
+  constructor(low, size) { super(size); this.low = low; for (let index = 0; index < size; index++) this[index] = low + index; }
+  getFirst() { return this[0]; }
+}
+class Doubled extends Array {
+  [Symbol.iterator]() { return [this[0] * 2, this[1] * 2].values(); }
+  toString() { return "doubled"; }
+}
+const range = new Range(4, 2);
+const doubled = new Doubled(3, 4);
+const [first] = doubled;
+const isMade = range.length === 2 && range.getFirst() === 4 && range[1] === 5 && Object.keys(range).join() === "0,1,low" &&
+  Array.isArray(range) && range instanceof Range && Object.getPrototypeOf(range) === Range.prototype && Object.getPrototypeOf([]) === Array.prototype;
+range.push(9);
+return isMade && range.length === 3 && range.pop() === 9 && range.includes(5) && first === 6 && Math.max(...doubled) === 8 &&
+  String(doubled) === "doubled" && doubled.join() === "3,4" && new Set(doubled).has(8) && new Doubled(3).length === 3 &&
+  Reflect.construct(Array, [1, 2], Range).getFirst() === 1;`,
+  ],
+  [
+    "gives the results of an array's methods the class that Symbol.species names",
+    `class Range extends Array {
+  static get [Symbol.species]() { return Array; }
+}
+const range = new Range(3, 4);
+const results = [range.map((value) => value * 2), range.filter((value) => value > 3), range.slice(1), range.concat([5]), range.flatMap((value) => [value, value]), range.splice(0, 1)];
+return results.every((result) => !(result instanceof Range) && Object.getPrototypeOf(result) === Array.prototype) &&
+  results.map((result) => result.join()).join(";") === "6,8;4;4;3,4,5;3,3,4,4;3" && range.join() === "4" && range instanceof Range && Array[Symbol.species] === Array;`,
+  ],
+  [
+    "groups values with Map.groupBy",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Map.groupBy(source, () => { throw new RangeError("key"); }));
+describe(() => Map.groupBy(null, () => 1));
+describe(() => Map.groupBy([1], 1));
+const groups = Map.groupBy([3, 1, 4, 1, 5], (value, index) => { log.push(index); return value % 2 === 1; });
+const zeros = Map.groupBy([-0, 0, NaN, NaN], (value) => value);
+const shared = {};
+return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
+  groups instanceof Map && [...groups.keys()].join() === "true,false" && groups.get(true).join() === "3,1,1,5" && groups.get(false).join() === "4" &&
+  Object.is([...zeros.keys()][0], 0) && zeros.size === 2 && zeros.get(NaN).length === 2 &&
+  Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;
@@ -961,6 +1007,27 @@ catch (error) {
 return Array.isArray(proxy) && Object.prototype.toString.call(proxy) === "[object Array]" && proxy.map((value) => value * 2).join() === "2,4";`,
   ],
   [
+    "overflows the stack in a circular prototype chain",
+    `const target = {};
+const proxy = new Proxy(target, {});
+Object.setPrototypeOf(target, proxy);
+const describe = (run) => { try { run(); } catch (error) { return error.name; } };
+return [() => "part" in proxy, () => proxy.part, () => { proxy.part = 1; }].map(describe).join() === "RangeError,RangeError,RangeError";`,
+  ],
+  [
+    "refuses a prototype that makes a circle without a proxy",
+    `const first = {}, second = {};
+Object.setPrototypeOf(first, second);
+const describe = (run) => { try { run(); } catch (error) { return error.name; } };
+return [() => Object.setPrototypeOf(second, first), () => { second.__proto__ = first; }, () => Object.setPrototypeOf(first, first)].map(describe).join() === "TypeError,TypeError,TypeError" && Object.getPrototypeOf(second) === Object.prototype && !("part" in first);`,
+  ],
+  [
+    "reads through a long prototype chain",
+    `let last = { part: 1 };
+for (let link = 0; link < 10000; link++) last = { __proto__: last };
+return last.part === 1 && "part" in last;`,
+  ],
+  [
     "stops extension",
     `try {
     Object.setPrototypeOf(Object.freeze({}), null);
@@ -1003,6 +1070,45 @@ return bytes.join() === "1,9,44" && words[0] === 4294967295 && words[2] === unde
     bytes instanceof Uint8Array && ArrayBuffer.isView(bytes) && [...bytes.slice(0, 2)].join() === "1,9";`,
   ],
   [
+    "reads and writes the bytes of an ArrayBuffer through views",
+    `const buffer = new ArrayBuffer(8);
+const view = new DataView(buffer);
+const bytes = new Uint8Array(buffer);
+const words = new Uint16Array(buffer, 2, 2);
+view.setFloat64(0, -1.5);
+const isShared = view.getBigUint64(0) === 0xbff8000000000000n && bytes.join() === "191,248,0,0,0,0,0,0";
+view.setUint16(2, 258);
+view.setInt32(4, 7, true);
+bytes[7] = 1;
+const part = new DataView(buffer, 4, 2);
+const copy = buffer.slice(2, 4);
+bytes[2] = 9;
+const names = [];
+for (const run of [() => view.getInt8(8), () => new DataView(buffer, 9), () => new DataView(bytes), () => DataView(buffer), () => new Uint16Array(buffer, 1), () => view.setInt8()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return isShared && words[1] === 7 && part.getUint8(0) === 7 && part.byteOffset === 4 && part.byteLength === 2 && view.getUint32(4, true) === 16777223 &&
+    new Uint8Array(copy).join() === "1,2" && copy.byteLength === 2 && bytes[2] === 9 && buffer[0] === undefined && Object.keys(buffer).length === 0 &&
+    ArrayBuffer.isView(view) && !ArrayBuffer.isView(buffer) && buffer instanceof ArrayBuffer && Object.prototype.toString.call(view) === "[object DataView]" &&
+    names.join() === "RangeError,RangeError,TypeError,TypeError,RangeError,none";`,
+  ],
+  [
+    "shares the bytes of a SharedArrayBuffer",
+    `const buffer = new SharedArrayBuffer(8);
+const words = new Int32Array(buffer);
+const bytes = new Uint8Array(buffer, 4);
+words[1] = 7;
+const copy = buffer.slice(4);
+bytes[0] = 9;
+const readLength = (prototype, value) => Object.getOwnPropertyDescriptor(prototype, "byteLength").get.call(value);
+const names = [];
+for (const run of [() => SharedArrayBuffer(1), () => new SharedArrayBuffer(-1), () => readLength(ArrayBuffer.prototype, buffer), () => readLength(SharedArrayBuffer.prototype, new ArrayBuffer(1))]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return words[1] === 9 && new DataView(buffer).getInt32(4, true) === 9 && new Int32Array(copy)[0] === 7 && copy instanceof SharedArrayBuffer && copy.byteLength === 4 &&
+    !(buffer instanceof ArrayBuffer) && !ArrayBuffer.isView(buffer) && Object.prototype.toString.call(buffer) === "[object SharedArrayBuffer]" && names.join() === "TypeError,RangeError,TypeError,TypeError";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
@@ -1013,6 +1119,49 @@ catch (error) {
 }
 return isRefused && encodeURIComponent("a b/\u00e9") === "a%20b%2F%C3%A9" && decodeURIComponent("%C3%A9") === "\u00e9" &&
     new TextEncoder().encode("\u00e9").join() === "195,169";`,
+  ],
+  [
+    "calls and extends the classes of the host as JavaScript does",
+    `class Coder extends TextEncoder {
+    count(text) { return this.encode(text).length; }
+}
+class Numbers extends Intl.NumberFormat {
+    double(value) { return this.format(2 * value); }
+}
+class Work extends Function {
+    twice(value) { return this(this(value)); }
+}
+const names = [];
+for (const run of [() => TextEncoder(), () => Intl.Segmenter(), () => Intl.PluralRules("en"), () => Intl.NumberFormat("en"), () => Intl.Collator()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const coder = new Coder();
+return names.join() === "TypeError,TypeError,TypeError,none,none" && coder.count("\u00e9") === 2 && coder instanceof Coder && coder instanceof TextEncoder &&
+    new Numbers("en").double(1000) === "2,000" && Intl.NumberFormat("en").format(1000) === "1,000" && new Work("value", "return value + 1").twice(1) === 3;`,
+  ],
+  [
+    "extends only constructors with a prototype",
+    `const names = [];
+for (const Parent of [undefined, 1, {}, () => 1, Math.max, function () {}.bind(null), function* () {}, Proxy, Object.assign(function () {}, { prototype: 1 }), null, function () {}, class {}, Map]) {
+    try { class Child extends Parent {} names.push("none"); } catch (error) { names.push(error.name); }
+}
+class Plain {}
+class Bare extends null {}
+return names.slice(0, 9).every((name) => name === "TypeError") && names.slice(9).join() === "none,none,none,none" &&
+    Object.getPrototypeOf(Plain.prototype) === Object.prototype && Object.getPrototypeOf(Bare.prototype) === null;`,
+  ],
+  [
+    "decodes text",
+    `const decoder = new TextDecoder();
+const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const names = [];
+for (const run of [() => strict.decode(new Uint8Array([255])), () => new TextDecoder("none"), () => TextDecoder()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return decoder.decode(new Uint8Array([195, 169])) === "\u00e9" && decoder.decode(new Uint8Array([97, 98, 99]).subarray(1)) === "bc" && decoder.decode() === "" &&
+    decoder.decode(new Uint8Array([195])) === "\ufffd" && decoder.decode(new Uint8Array([169]), { stream: false }) === "\ufffd" &&
+    strict.decode(new Uint8Array([239, 187, 191, 97])) === "\ufeffa" && decoder.decode(new Uint8Array([239, 187, 191, 97])) === "a" &&
+    strict.fatal && !decoder.fatal && decoder.encoding === "utf-8" && names.join() === "TypeError,RangeError,TypeError";`,
   ],
   [
     "executes patterns",
@@ -1979,6 +2128,38 @@ export const isScaled = () => scale(3) === 3 || scale(3) === 6;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it("groups values with Map.groupBy by a key that depends on the state", () => {
+    const source = `${COUNTER}export const holds = () => {
+  const groups = Map.groupBy([1, 2, 3], (value) => value === count);
+  return groups.get(false)?.length === (count >= 1 && count <= 3 ? 2 : 3);
+};
+`;
+    expect(getDefinitions(compileProgram(source))).toMatchInlineSnapshot(`
+      "TypeOK == count \\in Int
+
+      Init == count = 0
+
+      step ==
+        /\\ count' = count + 1
+
+      Next == step
+
+      Spec == Init /\\ [][Next]_vars
+
+      holds ==
+        IF (count = 1) = (count = 2)
+          THEN IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ (count < 1 \\/ count > 3)
+                 ELSE count # 1 /\\ count >= 1 /\\ count <= 3
+          ELSE IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ count >= 1 /\\ count <= 3
+                 ELSE (count = 2) = (count = 3) /\\ count = 1 /\\ count # 2 /\\ count >= 1 /\\ count <= 3
+
+      Inv == /\\ TypeOK
+             /\\ holds"
+    `);
+  });
+
   it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
     const source = `${COUNTER}export const holds = () => {
   let closed = 0;
@@ -2568,6 +2749,16 @@ export const isRead = () => read() >= 0;
       "a state that holds only times and random values, which the host picks",
     ],
     [
+      "a call of the host with an array that has its own iterator",
+      `${COUNTER}export const isListed = () => {
+  const list = ["a", "b"];
+  Object.defineProperty(list, Symbol.iterator, { value: () => ["x", "y"].values() });
+  return count >= 0 && new Intl.ListFormat("en").format(list) === "a and b";
+};
+`,
+      "a call of one of JavaScript's own functions with an array that has its own methods",
+    ],
+    [
       "text of a random value",
       `${COUNTER}export const isLong = () => String(Math.random()).length > 1 && count >= 0;\n`,
       "a use of a time or a random value that the host picks",
@@ -2609,6 +2800,17 @@ export const isCounted = () => count >= 0;
 };
 `,
       "a read of the message that JavaScript gives an error: Cannot read properties of undefined",
+    ],
+    [
+      "a TextDecoder that decodes in parts",
+      `const decoder = new TextDecoder();
+let count = 0;
+export const step = () => {
+  count += decoder.decode(new Uint8Array([195]), { stream: true }).length;
+};
+export const isCounted = () => count >= 0;
+`,
+      "a TextDecoder that keeps part of its input for the next call",
     ],
     [
       "a parameter property",

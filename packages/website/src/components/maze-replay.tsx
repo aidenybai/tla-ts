@@ -5,7 +5,7 @@ import { getStateSquare, type MazeMap, type MazeView } from "./maze-scene";
 
 const TRY_MS = 115;
 
-interface MazeReplay {
+export interface MazeReplay {
   view: MazeView;
   isBugShown: boolean;
 }

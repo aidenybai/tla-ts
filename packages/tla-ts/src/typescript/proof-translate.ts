@@ -93,21 +93,28 @@ import {
   formatLets,
   formatValue,
   getApplication,
+  getArithmetic,
   getBinary,
   getConditional,
   getConstant,
+  getEqual,
   getLength,
+  getNegation,
   getNot,
   getNumber,
   getOr,
   getQuantified,
+  getRead,
   getTuple,
+  getTyped,
   simple,
   wrap,
   type BinaryOperator,
   type Binding,
   type Value,
 } from "./proof-values";
+
+const IS_IN_PLACE = true;
 
 const Kind = ts.SyntaxKind;
 
@@ -283,25 +290,36 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-export const skipOuter = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isAsExpression(node) ||
-  ts.isNonNullExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  ts.isTypeAssertionExpression(node)
-    ? skipOuter(node.expression)
-    : node;
+export const skipOuter = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 const getUse = (node: ts.Node): ts.Node => {
-  const parent = node.parent;
-  return (ts.isParenthesizedExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)) &&
-    parent.expression === node
-    ? getUse(parent)
-    : node;
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (
+      (ts.isParenthesizedExpression(parent) ||
+        ts.isAsExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isSatisfiesExpression(parent) ||
+        ts.isTypeAssertionExpression(parent)) &&
+      parent.expression === current
+    ) {
+      current = parent;
+      continue;
+    }
+    return current;
+  }
 };
 
 const isEscaping = (node: ts.Node) => {
@@ -397,7 +415,7 @@ export const createTranslator = (module: ProofModule) => {
   const inlining: FunctionNode[] = [];
   const variableSymbols = new Map(module.variables.map((variable) => [variable.symbol, variable]));
   const stateValues: ReadonlyMap<ts.Symbol, Value> = new Map(
-    module.variables.map((variable) => [variable.symbol, simple(variable.name)]),
+    module.variables.map((variable) => [variable.symbol, getTyped(simple(variable.name))]),
   );
 
   const getSymbol = (node: ts.Node) =>
@@ -487,7 +505,12 @@ export const createTranslator = (module: ProofModule) => {
     );
     const name = known === undefined ? scope.names.getFresh(symbol.name) : known.name;
     if (known === undefined) scope.lets.push({ name, value: value.text });
-    const bound = { ...simple(name), alias: value.alias, isFresh: value.isFresh };
+    const bound = {
+      ...simple(name),
+      alias: value.alias,
+      isFresh: value.isFresh,
+      known: value.known,
+    };
     scope.environment.values.set(symbol, bound);
     return bound;
   };
@@ -496,7 +519,7 @@ export const createTranslator = (module: ProofModule) => {
     if (value.isSimple === true) return value;
     const name = scope.names.getFresh(base);
     scope.lets.push({ name, value: value.text });
-    return { ...simple(name), alias: value.alias, isFresh: value.isFresh };
+    return { ...simple(name), alias: value.alias, isFresh: value.isFresh, known: value.known };
   };
 
   const recordRead = (symbol: ts.Symbol, node: ts.Node, scope: Scope) => {
@@ -507,14 +530,27 @@ export const createTranslator = (module: ProofModule) => {
     }
   };
 
-  const requireBoolean = (node: ts.Expression, scope: Scope) => {
+  const checkBoolean = (node: ts.Expression) => {
     if (!isBooleanType(getType(node))) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove ${describe(node)} as a condition: it isn't a boolean, so compare it explicitly`,
         node,
       );
     }
+  };
+
+  const requireBooleanValue = (node: ts.Expression, scope: Scope) => {
+    checkBoolean(node);
     return translateExpression(node, scope);
+  };
+
+  const requireBoolean = (node: ts.Expression, scope: Scope): Value => {
+    checkBoolean(node);
+    const inner = skipOuter(node);
+    if (ts.isBinaryExpression(inner)) return translateBinary(inner, scope, { isCondition: true });
+    return ts.isPrefixUnaryExpression(inner) && inner.operator === Kind.ExclamationToken
+      ? getNot(requireBoolean(inner.operand, scope))
+      : translateExpression(inner, scope);
   };
 
   const requireNumber = (node: ts.Expression, scope: Scope) => {
@@ -608,13 +644,14 @@ export const createTranslator = (module: ProofModule) => {
     parameters: readonly [ts.Symbol, Parameter][],
     names: Names,
     writableScopes: readonly ts.Node[] | undefined,
+    known: Value["known"],
   ) =>
     createScope(
       new Map([
         ...stateValues,
         ...parameters.map((parameter): [ts.Symbol, Value] => [
           parameter[0],
-          simple(parameter[1].name),
+          { ...simple(parameter[1].name), known },
         ]),
       ]),
       names,
@@ -672,14 +709,16 @@ export const createTranslator = (module: ProofModule) => {
     compiling.add(proofFunction.symbol);
     const names = createFunctionNames();
     const parameters = getParameters(proofFunction.node, names);
-    const scope = createFunctionScope(parameters, names, [proofFunction.node]);
+    const scope = createFunctionScope(parameters, names, [proofFunction.node], undefined);
     inlining.push(proofFunction.node);
-    const body = formatLets(scope.lets, translateBody(proofFunction.node, scope, 2).text, 2);
+    const value = translateBody(proofFunction.node, scope, 2);
+    const body = formatLets(scope.lets, value.text, 2);
     inlining.pop();
     compiling.delete(proofFunction.symbol);
     const operator = {
       name: proofFunction.name,
       parameters: parameters.map((parameter) => parameter[1]),
+      isTyped: value.known === "typed",
     };
     compiled.set(proofFunction.symbol, operator);
     target.push({
@@ -718,7 +757,11 @@ export const createTranslator = (module: ProofModule) => {
     const constant = module.constants.get(symbol);
     if (constant !== undefined) {
       const name = defineConstant(constant);
-      return { ...simple(name), constant: constantValues.get(symbol)?.constant };
+      return {
+        ...simple(name),
+        constant: constantValues.get(symbol)?.constant,
+        known: constantValues.get(symbol)?.known,
+      };
     }
     if (scope.environment.functions.has(symbol) || module.functions.has(symbol)) {
       throw new TlaTypeScriptError(
@@ -997,12 +1040,14 @@ export const createTranslator = (module: ProofModule) => {
             node,
           );
         }
-        const operator = defineOperator(proofFunction).name;
+        const operator = defineOperator(proofFunction);
         for (const symbol of proofFunction.reads) recordRead(symbol, node, scope);
         const values = args.map((argument) =>
           argument.kind === "value" ? argument.value : translateArgument(argument.node, scope),
         );
-        return values.length === 0 ? simple(operator) : getApplication(operator, values);
+        const value =
+          values.length === 0 ? simple(operator.name) : getApplication(operator.name, values);
+        return operator.isTyped === true ? getTyped(value) : value;
       }
     }
     return inlineExpression(callable, args, scope, node);
@@ -1072,19 +1117,31 @@ export const createTranslator = (module: ProofModule) => {
     }
   };
 
+  const getElement = (array: Value, index: string): Value => ({
+    ...simple(`${wrap(array, ATOM)}[${index}]`),
+    known: array.known,
+  });
+
   const translateIteration = (
     receiver: Value,
     callbackNode: ts.Expression,
     scope: Scope,
-    isTest: boolean,
+    options: { isTest: boolean },
     build: (index: string, body: Value) => Value,
   ): Value => {
     const index = scope.names.getFresh("i");
-    const element = simple(`${wrap(receiver, ATOM)}[${index}]`);
-    const position = { ...getBinary(MINUS, simple(index), ONE), isSimple: true };
+    const element = getElement(receiver, index);
+    const position = getTyped({ ...getBinary(MINUS, simple(index), ONE), isSimple: true });
     const callable = getCallback(callbackNode, scope);
-    if (isTest) requireTest(callable, callbackNode);
+    if (options.isTest) requireTest(callable, callbackNode);
     return build(index, translateCallback(callable, scope, [element, position], callbackNode));
+  };
+
+  const getQuotient = (operator: "FloorDiv" | "Remainder", dividend: Value, divisor: Value) => {
+    const quotient = getApplication(operator, [dividend, divisor]);
+    return typeof divisor.constant === "bigint" && divisor.constant !== 0n
+      ? getArithmetic(quotient, [dividend, divisor])
+      : quotient;
   };
 
   const translateMathCall = (node: ts.CallExpression, method: string, scope: Scope): Value => {
@@ -1095,7 +1152,7 @@ export const createTranslator = (module: ProofModule) => {
         const dividend = requireNumber(quotient.left, scope);
         const divisor = requireNumber(quotient.right, scope);
         return getFolded(
-          getApplication("FloorDiv", [dividend, divisor]),
+          getQuotient("FloorDiv", dividend, divisor),
           [dividend, divisor],
           typeof dividend.constant === "bigint" &&
             typeof divisor.constant === "bigint" &&
@@ -1115,7 +1172,9 @@ export const createTranslator = (module: ProofModule) => {
       const left = values[0].constant;
       const right = values[1].constant;
       return getFolded(
-        getApplication(method === "max" ? "Max" : "Min", values),
+        values.every((value) => value.known === "typed")
+          ? getTyped(getApplication(method === "max" ? "Max" : "Min", values))
+          : getApplication(method === "max" ? "MaxNumber" : "MinNumber", values),
         values,
         typeof left === "bigint" && typeof right === "bigint"
           ? (method === "max") === left >= right
@@ -1128,7 +1187,7 @@ export const createTranslator = (module: ProofModule) => {
     if (method === "abs" && args.length === 1) {
       const value = requireNumber(args[0], scope);
       return getFolded(
-        getApplication("Abs", [value]),
+        getArithmetic(getApplication("Abs", [value]), [value]),
         [value],
         typeof value.constant === "bigint"
           ? value.constant < 0n
@@ -1145,32 +1204,42 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getStaticLength = (node: ts.Expression): number | undefined => {
-    const inner = skipOuter(node);
-    if (ts.isArrayLiteralExpression(inner)) {
-      return inner.elements.some(
-        (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element),
-      )
-        ? undefined
-        : inner.elements.length;
-    }
-    const type = getType(inner);
-    if (checker.isTupleType(type) && isTypeReference(type)) {
-      const target = type.target;
-      if ("hasRestElement" in target && target.hasRestElement === false) {
-        return checker.getTypeArguments(type).length;
+    const visited = new Set<ts.Declaration>();
+    let current = node;
+    for (;;) {
+      const inner = skipOuter(current);
+      if (ts.isArrayLiteralExpression(inner)) {
+        return inner.elements.some(
+          (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element),
+        )
+          ? undefined
+          : inner.elements.length;
       }
+      const type = getType(inner);
+      if (checker.isTupleType(type) && isTypeReference(type)) {
+        const target = type.target;
+        if ("hasRestElement" in target && target.hasRestElement === false) {
+          return checker.getTypeArguments(type).length;
+        }
+      }
+      if (!ts.isIdentifier(inner)) return undefined;
+      const symbol = getSymbol(inner);
+      const declaration = symbol?.valueDeclaration;
+      if (
+        symbol !== undefined &&
+        !module.written.has(symbol) &&
+        declaration !== undefined &&
+        ts.isVariableDeclaration(declaration) &&
+        (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
+        declaration.initializer !== undefined &&
+        !visited.has(declaration)
+      ) {
+        visited.add(declaration);
+        current = declaration.initializer;
+        continue;
+      }
+      return undefined;
     }
-    if (!ts.isIdentifier(inner)) return undefined;
-    const symbol = getSymbol(inner);
-    const declaration = symbol?.valueDeclaration;
-    return symbol !== undefined &&
-      !module.written.has(symbol) &&
-      declaration !== undefined &&
-      ts.isVariableDeclaration(declaration) &&
-      (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
-      declaration.initializer !== undefined
-      ? getStaticLength(declaration.initializer)
-      : undefined;
   };
 
   const translateReduce = (
@@ -1206,6 +1275,19 @@ export const createTranslator = (module: ProofModule) => {
     return accumulated;
   };
 
+  const getSliceBound = (
+    index: Value,
+    length: Value,
+    getFromStart: (index: Value) => Value,
+    node: ts.Node,
+  ): Value => {
+    if (index.constant === 0n) return ZERO;
+    const fromEnd = () => getApplication("Max", [getSum(length, index, node), ZERO]);
+    if (typeof index.constant === "bigint")
+      return index.constant < 0n ? fromEnd() : getFromStart(index);
+    return getConditional(getBinary(LESS, index, ZERO), fromEnd(), getFromStart(index));
+  };
+
   const translateArrayCall = (
     node: ts.CallExpression,
     receiverNode: ts.Expression,
@@ -1231,14 +1313,14 @@ export const createTranslator = (module: ProofModule) => {
       };
     }
     if ((method === "every" || method === "some") && args.length === 1) {
-      return translateIteration(receiver, args[0], scope, true, (index, body) => ({
+      return translateIteration(receiver, args[0], scope, { isTest: true }, (index, body) => ({
         text: `${method === "every" ? "\\A" : "\\E"} ${index} \\in ${domain} : ${body.text}`,
         precedence: CONDITIONAL,
       }));
     }
     if (method === "map" && args.length === 1) {
       return {
-        ...translateIteration(receiver, args[0], scope, false, (index, body) =>
+        ...translateIteration(receiver, args[0], scope, { isTest: false }, (index, body) =>
           atom(`[${index} \\in ${domain} |-> ${body.text}]`),
         ),
         isFresh: true,
@@ -1252,8 +1334,24 @@ export const createTranslator = (module: ProofModule) => {
       );
     }
     if (method === "slice" && args.length <= 2) {
-      const start = args[0] === undefined ? simple("1") : getIndex(args[0], scope);
-      const end = args[1] === undefined ? getLength(receiver) : requireNumber(args[1], scope);
+      const length = getLength(receiver);
+      const start =
+        args[0] === undefined
+          ? ONE
+          : getSum(
+              getSliceBound(requireNumber(args[0], scope), length, (index) => index, args[0]),
+              ONE,
+              args[0],
+            );
+      const end =
+        args[1] === undefined
+          ? length
+          : getSliceBound(
+              requireNumber(args[1], scope),
+              length,
+              (index) => getApplication("Min", [index, length]),
+              args[1],
+            );
       return { ...getApplication("SubSeq", [receiver, start, end]), isFresh: true };
     }
     if (method === "concat" && args.length === 1 && isArray(args[0])) {
@@ -1281,7 +1379,7 @@ export const createTranslator = (module: ProofModule) => {
           : offset === -1
             ? getLength(receiver)
             : getBinary(MINUS, getLength(receiver), simple(String(-offset - 1)));
-      return atom(`${wrap(receiver, ATOM)}[${index.text}]`);
+      return getRead(receiver, atom(`${wrap(receiver, ATOM)}[${index.text}]`));
     }
     return undefined;
   };
@@ -1340,7 +1438,10 @@ export const createTranslator = (module: ProofModule) => {
       throw new TlaTypeScriptError("tla-ts can't prove an optional call", node);
     }
     const callable = getCallable(node.expression, scope);
-    if (callable === undefined) return translateMethodCall(node, scope);
+    if (callable === undefined) {
+      const value = translateMethodCall(node, scope);
+      return isBooleanType(getType(node)) ? getTyped(value) : value;
+    }
     if (isFunctionType(getType(node))) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the function that ${describe(node)} returns as a value: call it, or keep it in a const`,
@@ -1466,12 +1567,11 @@ export const createTranslator = (module: ProofModule) => {
       return length === undefined ? value : { ...value, constant: BigInt(length) };
     }
     if (field === "size" && isSetType(checker, objectType)) {
-      return atom(`Cardinality(${translateExpression(object, scope).text})`);
+      return getTyped(atom(`Cardinality(${translateExpression(object, scope).text})`));
     }
     if (isRecordMap(object)) {
-      return atom(
-        `${wrap(translateExpression(object, scope), ATOM)}[${formatProofString(field, node)}]`,
-      );
+      const record = translateExpression(object, scope);
+      return getRead(record, atom(`${wrap(record, ATOM)}[${formatProofString(field, node)}]`));
     }
     if (objectType.flags & ts.TypeFlags.Union && !isPrimitiveType(objectType)) {
       throw new TlaTypeScriptError(
@@ -1488,7 +1588,8 @@ export const createTranslator = (module: ProofModule) => {
         node,
       );
     }
-    return atom(`${wrap(translateExpression(object, scope), ATOM)}.${field}`);
+    const record = translateExpression(object, scope);
+    return { ...atom(`${wrap(record, ATOM)}.${field}`), known: record.known };
   };
 
   const translateExpression = (node: ts.Expression, scope: Scope): Value => {
@@ -1520,21 +1621,23 @@ export const createTranslator = (module: ProofModule) => {
     if (ts.isIdentifier(node)) return translateIdentifier(node, scope);
     if (ts.isPrefixUnaryExpression(node)) {
       if (node.operator === Kind.ExclamationToken) {
-        return getNot(requireBoolean(node.operand, scope));
+        return getNegation(requireBoolean(node.operand, scope));
       }
       if (node.operator === Kind.MinusToken) {
         const operand = requireNumber(node.operand, scope);
         return getFolded(
-          {
-            text: `-${wrap(operand, PREFIX_MINUS + 1)}`,
-            precedence: PREFIX_MINUS,
-          },
+          getArithmetic({ text: `-${wrap(operand, PREFIX_MINUS + 1)}`, precedence: PREFIX_MINUS }, [
+            operand,
+          ]),
           [operand],
           typeof operand.constant === "bigint" ? -operand.constant : undefined,
           node,
         );
       }
-      if (node.operator === Kind.PlusToken) return requireNumber(node.operand, scope);
+      if (node.operator === Kind.PlusToken) {
+        const operand = requireNumber(node.operand, scope);
+        return operand.known === "typed" ? operand : getBinary(PLUS, operand, ZERO);
+      }
     }
     if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
       throw new TlaTypeScriptError(
@@ -1552,18 +1655,25 @@ export const createTranslator = (module: ProofModule) => {
         translateExpression(node.whenFalse, scope),
       );
     }
-    if (ts.isBinaryExpression(node)) return translateBinary(node, scope);
+    if (ts.isBinaryExpression(node)) return translateBinary(node, scope, { isCondition: false });
     if (ts.isPropertyAccessExpression(node)) return translatePropertyAccess(node, scope);
     if (ts.isElementAccessExpression(node)) {
       if (node.questionDotToken !== undefined) {
         throw new TlaTypeScriptError("tla-ts can't prove an optional element access", node);
       }
-      const object = wrap(translateExpression(node.expression, scope), ATOM);
+      const container = translateExpression(node.expression, scope);
+      const object = wrap(container, ATOM);
       if (isArray(node.expression)) {
-        return atom(`${object}[${getIndex(node.argumentExpression, scope).text}]`);
+        return getRead(
+          container,
+          atom(`${object}[${getIndex(node.argumentExpression, scope).text}]`),
+        );
       }
       if (isRecordMap(node.expression)) {
-        return atom(`${object}[${translateExpression(node.argumentExpression, scope).text}]`);
+        return getRead(
+          container,
+          atom(`${object}[${translateExpression(node.argumentExpression, scope).text}]`),
+        );
       }
       throw new TlaTypeScriptError(
         `tla-ts can't prove an index into ${describe(node.expression)}, which is neither an array nor a Record`,
@@ -1626,13 +1736,17 @@ export const createTranslator = (module: ProofModule) => {
     node: ts.Node,
   ): Value =>
     (operator === Kind.PlusToken || operator === Kind.MinusToken) &&
+    left.known === "typed" &&
     isLiteral(right) &&
     right.constant === 0n
       ? left
       : getFolded(
           operator === Kind.PercentToken
-            ? getApplication("Remainder", [left, right])
-            : getBinary(getPresent(ARITHMETIC.get(operator)), left, right),
+            ? getQuotient("Remainder", left, right)
+            : getArithmetic(getBinary(getPresent(ARITHMETIC.get(operator)), left, right), [
+                left,
+                right,
+              ]),
           [left, right],
           typeof left.constant === "bigint" && typeof right.constant === "bigint"
             ? foldArithmetic(operator, left.constant, right.constant)
@@ -1649,7 +1763,11 @@ export const createTranslator = (module: ProofModule) => {
           ? left > right
           : left >= right;
 
-  const translateBinary = (node: ts.BinaryExpression, scope: Scope): Value => {
+  const translateBinary = (
+    node: ts.BinaryExpression,
+    scope: Scope,
+    options: { isCondition: boolean },
+  ): Value => {
     const kind = node.operatorToken.kind;
     if (kind === Kind.EqualsToken || COMPOUND.has(kind)) {
       throw new TlaTypeScriptError(
@@ -1690,7 +1808,7 @@ export const createTranslator = (module: ProofModule) => {
       const left = requireNumber(node.left, scope);
       const right = requireNumber(node.right, scope);
       return getFolded(
-        getBinary(relation, left, right),
+        getTyped(getBinary(relation, left, right)),
         [left, right],
         typeof left.constant === "bigint" && typeof right.constant === "bigint"
           ? foldRelation(relation, left.constant, right.constant)
@@ -1714,8 +1832,15 @@ export const createTranslator = (module: ProofModule) => {
       const isEqual = kind === Kind.EqualsEqualsEqualsToken;
       const left = translateExpression(node.left, scope);
       const right = translateExpression(node.right, scope);
+      const equal = getEqual(left, right, isNumberType(getType(node.left)));
       return getFolded(
-        getBinary(isEqual ? EQUAL : UNEQUAL, left, right),
+        getTyped(
+          isEqual
+            ? equal
+            : equal.operator === EQUAL.token
+              ? getBinary(UNEQUAL, left, right)
+              : getNot(equal),
+        ),
         [left, right],
         left.constant !== undefined && right.constant !== undefined
           ? (left.constant === right.constant) === isEqual
@@ -1731,18 +1856,27 @@ export const createTranslator = (module: ProofModule) => {
     }
     if (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) {
       const isAnd = kind === Kind.AmpersandAmpersandToken;
-      const left = requireBoolean(node.left, scope);
+      const translate = options.isCondition ? requireBoolean : requireBooleanValue;
+      const left = translate(node.left, scope);
       if (left.constant === !isAnd) return left;
-      const right = requireBoolean(node.right, scope);
+      const right = translate(node.right, scope);
       if (left.constant === isAnd) return right;
-      const value = getBinary(isAnd ? CONJUNCTION : DISJUNCTION, left, right);
+      const isLeftTyped = left.known === "typed";
+      if (!options.isCondition && !(right.known === "typed" && (isLeftTyped || !isAnd))) {
+        return isAnd
+          ? getConditional(left, right, isLeftTyped ? FALSE : left)
+          : getConditional(left, TRUE, right);
+      }
+      const value = getTyped(getBinary(isAnd ? CONJUNCTION : DISJUNCTION, left, right));
       return right.constant === !isAnd ? { ...value, constant: !isAnd } : value;
     }
     if (kind === Kind.InKeyword && isRecordMap(node.right)) {
-      return getBinary(MEMBER, translateExpression(node.left, scope), {
-        text: `DOMAIN ${wrap(translateExpression(node.right, scope), ATOM)}`,
-        precedence: PREFIX_DOMAIN,
-      });
+      return getTyped(
+        getBinary(MEMBER, translateExpression(node.left, scope), {
+          text: `DOMAIN ${wrap(translateExpression(node.right, scope), ATOM)}`,
+          precedence: PREFIX_DOMAIN,
+        }),
+      );
     }
     throw new TlaTypeScriptError(
       `tla-ts can't prove the operator ${node.operatorToken.getText()}`,
@@ -1893,7 +2027,7 @@ export const createTranslator = (module: ProofModule) => {
     environment: Environment,
     scope: Scope,
     node: ts.Node,
-    isMutation: boolean,
+    options: { isMutation: boolean },
   ): Environment => {
     const existing = environment.carried.get(symbol);
     const outer = scope.loop?.outerCarried.get(symbol);
@@ -1906,7 +2040,7 @@ export const createTranslator = (module: ProofModule) => {
       );
     }
     if (
-      isMutation &&
+      options.isMutation &&
       !variableSymbols.has(symbol) &&
       initial?.isFresh !== true &&
       outer === undefined
@@ -1953,7 +2087,9 @@ export const createTranslator = (module: ProofModule) => {
     }
     if (target.kind === "carried") {
       const record = (delta: Delta) => ({
-        environment: recordDelta(target.symbol, delta, scope.environment, scope, node, true),
+        environment: recordDelta(target.symbol, delta, scope.environment, scope, node, {
+          isMutation: true,
+        }),
         value: undefined,
       });
       if (isArray(receiver) && method === "push" && args.length >= 1) {
@@ -1982,14 +2118,14 @@ export const createTranslator = (module: ProofModule) => {
     }
     const current = getCurrent(target);
     const update = (change: (old: Value) => Value) =>
-      updateTarget(target, scope.environment, change, true);
+      updateTarget(target, scope.environment, change, IS_IN_PLACE);
     const updateRoot = (change: (old: Value) => Value) =>
       target.keys.length === 0
         ? updateTarget(
             target,
             scope.environment,
             (old) => ({ ...change(old), isFresh: target.isFresh }),
-            true,
+            IS_IN_PLACE,
           )
         : update(change);
     if (isArray(receiver)) {
@@ -2468,7 +2604,7 @@ export const createTranslator = (module: ProofModule) => {
         const matched = translateExpression(clause.expression, scope);
         pending.push(
           getFolded(
-            getBinary(EQUAL, switched, matched),
+            getEqual(switched, matched, isNumberType(getType(statement.expression))),
             [switched, matched],
             switched.constant !== undefined && matched.constant !== undefined
               ? switched.constant === matched.constant
@@ -2557,7 +2693,7 @@ export const createTranslator = (module: ProofModule) => {
           environment,
           scope,
           node,
-          false,
+          { isMutation: false },
         )
       : updateTarget(target, environment, () => value);
 
@@ -2594,16 +2730,17 @@ export const createTranslator = (module: ProofModule) => {
       scope.environment,
       scope,
       node,
-      false,
+      { isMutation: false },
     );
   };
 
   const runEffect = (
-    node: ts.Expression,
+    written: ts.Expression,
     scope: Scope,
     rest: (environment: Environment) => Tree,
   ): Tree => {
-    if (ts.isParenthesizedExpression(node)) return runEffect(node.expression, scope, rest);
+    let node = written;
+    while (ts.isParenthesizedExpression(node)) node = node.expression;
     if (ts.isBinaryExpression(node)) {
       const kind = node.operatorToken.kind;
       const compound = COMPOUND.get(kind);
@@ -2740,11 +2877,16 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getRootSymbol = (node: ts.Expression): ts.Symbol | undefined => {
-    const inner = skipOuter(node);
-    if (ts.isIdentifier(inner)) return getSymbol(inner);
-    return ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)
-      ? getRootSymbol(inner.expression)
-      : undefined;
+    let current = node;
+    for (;;) {
+      const inner = skipOuter(current);
+      if (ts.isIdentifier(inner)) return getSymbol(inner);
+      if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) {
+        current = inner.expression;
+        continue;
+      }
+      return undefined;
+    }
   };
 
   const getDependencies = (node: ts.Node) => {
@@ -2768,7 +2910,7 @@ export const createTranslator = (module: ProofModule) => {
     labels: readonly string[],
     condition: ts.Expression | undefined,
     body: ts.Statement,
-    isTestedFirst: boolean,
+    options: { isTestedFirst: boolean },
     advance: (scope: Scope, next: (environment: Environment) => Tree) => Tree,
   ): Tree => {
     const run = (environment: Environment, iterations: number): Tree => {
@@ -2801,7 +2943,7 @@ export const createTranslator = (module: ProofModule) => {
       }
       return run(environment, iterations);
     };
-    return isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
+    return options.isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
   };
 
   const runLoop = (
@@ -2818,7 +2960,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
         statement.expression,
         statement.statement,
-        ts.isWhileStatement(statement),
+        { isTestedFirst: ts.isWhileStatement(statement) },
         (advanceScope, next) => next(advanceScope.environment),
       );
     }
@@ -2858,7 +3000,12 @@ export const createTranslator = (module: ProofModule) => {
             },
             name,
             dependencies: getDependencies(getPresent(statement.condition)),
-            bind: (inner) => withValue(inner, counting.symbol, simple(name)),
+            bind: (inner) =>
+              withValue(
+                inner,
+                counting.symbol,
+                getArithmetic(simple(name), [counting.low, counting.high]),
+              ),
             run: (bodyScope) => runStatements([statement.statement], 0, bodyScope),
           },
           loopScope,
@@ -2871,7 +3018,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
         statement.condition,
         statement.statement,
-        true,
+        { isTestedFirst: true },
         (advanceScope, next) =>
           incrementor === undefined
             ? next(advanceScope.environment)
@@ -2991,14 +3138,14 @@ export const createTranslator = (module: ProofModule) => {
     const shape = isPrimitiveType(getType(getPresent(symbol.valueDeclaration)))
       ? undefined
       : getReadShape(expression, scope);
-    const getElement = (index: string) => ({
-      ...simple(`${wrap(collection, ATOM)}[${index}]`),
+    const getAliased = (index: string) => ({
+      ...getElement(collection, index),
       alias: extendShape(shape, "[]"),
     });
     const run = (bodyScope: Scope) => runStatements([statement.statement], 0, bodyScope);
     if (length !== undefined && length <= UNROLL_LIMIT) {
       return unrollElements(
-        Array.from({ length }, (_value, position) => getElement(String(position + 1))),
+        Array.from({ length }, (_value, position) => getAliased(String(position + 1))),
         symbol,
         expression,
         scope,
@@ -3014,7 +3161,7 @@ export const createTranslator = (module: ProofModule) => {
           range: { kind: "sequence", sequence: collection },
           name,
           dependencies: getDependencies(expression),
-          bind: (environment) => withValue(environment, symbol, getElement(name)),
+          bind: (environment) => withValue(environment, symbol, getAliased(name)),
           run,
         },
         scope,
@@ -3143,10 +3290,9 @@ export const createTranslator = (module: ProofModule) => {
     const callable = getCallback(node.arguments[0], scope);
     const collection = bindTemporary(translateExpression(receiverNode, scope), "items", scope);
     const length = isArray(receiverNode) ? getStaticLength(receiverNode) : undefined;
-    const getElement = (index: string) => simple(`${wrap(collection, ATOM)}[${index}]`);
     if (length !== undefined && length <= UNROLL_LIMIT) {
       return unrollElements(
-        Array.from({ length }, (_value, position) => getElement(String(position + 1))),
+        Array.from({ length }, (_value, position) => getElement(collection, String(position + 1))),
         undefined,
         receiverNode,
         scope,
@@ -3154,7 +3300,7 @@ export const createTranslator = (module: ProofModule) => {
         (bodyScope, position) =>
           runCallbackBody(
             callable,
-            [getElement(String(position + 1)), getConstant(BigInt(position), node)],
+            [getElement(collection, String(position + 1)), getConstant(BigInt(position), node)],
             bodyScope,
             node,
           ),
@@ -3163,7 +3309,10 @@ export const createTranslator = (module: ProofModule) => {
     const name = scope.names.getFresh(isSet ? "x" : "i");
     const args = isSet
       ? [simple(name), simple(name)]
-      : [getElement(name), { ...getBinary(MINUS, simple(name), ONE), isSimple: true }];
+      : [
+          getElement(collection, name),
+          getTyped({ ...getBinary(MINUS, simple(name), ONE), isSimple: true }),
+        ];
     return summarizeLoop(
       {
         node,
@@ -3346,7 +3495,7 @@ export const createTranslator = (module: ProofModule) => {
           environment,
           scope,
           carried.node,
-          effect.kind === "set",
+          { isMutation: effect.kind === "set" },
         );
       }
       return withValue(environment, symbol, {
@@ -3453,7 +3602,7 @@ export const createTranslator = (module: ProofModule) => {
     }
     const names = createFunctionNames();
     const parameters = getParameters(proofFunction.node, names);
-    const scope = createFunctionScope(parameters, names, undefined);
+    const scope = createFunctionScope(parameters, names, undefined, "typed");
     inlining.push(proofFunction.node);
     const tree = runStatements(body.statements, 0, scope);
     inlining.pop();

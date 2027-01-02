@@ -137,6 +137,7 @@ const replay = (path) => {
     try {
       run.call(step[0], step[1]);
     } catch {
+      // HACK: run.call rethrows what the action threw, and a contract may allow any error
       if (run.broken) break;
     }
   }

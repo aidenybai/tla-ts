@@ -89,9 +89,9 @@ Resource exhaustion, from `src/evaluate.ts`:
 
 The repository holds conformance suites that compare TLA-ts with recorded results of the reference tools:
 
-- `pnpm --filter tla conformance` runs the checker against TLC's recorded results.
-- `pnpm --filter @tla-ts/conformance conformance` runs the TLC and tlapm suites in `packages/conformance` against the built CLI.
-- `pnpm --filter @tla-ts/conformance conformance:npm` checks the source files of 100 npm packages at pinned revisions.
+- `bun run --cwd packages/tla-ts conformance` runs the checker against TLC's recorded results.
+- `bun run --cwd packages/conformance conformance` runs the TLC and tlapm suites in `packages/conformance` against the built CLI.
+- `bun run --cwd packages/conformance conformance:npm` checks the source files of 100 npm packages at pinned revisions.
 
 On the 10 models in [Benchmarks](/docs/benchmarks), TLA-ts found the same number of distinct states as TLC in every run that finished.
 

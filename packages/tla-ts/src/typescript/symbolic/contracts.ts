@@ -25,7 +25,11 @@ import {
 
 /** Ends a path that a contract says nothing about. */
 export class Vacuous {
-  constructor(readonly isAssumedAway: boolean) {}
+  readonly isAssumedAway: boolean;
+
+  constructor(isAssumedAway: boolean) {
+    this.isAssumedAway = isAssumedAway;
+  }
 }
 
 /** Ends a path on which a contract doesn't hold. */
@@ -244,6 +248,8 @@ export const createContracts = (options: ContractsOptions) => {
         ...(object.base?.elements.values() ?? []),
       ];
       for (const part of parts) add(part);
+      if (object.typed !== undefined) add(object.typed.owner);
+      if (object.bytes !== undefined) add(object.bytes);
     }
     return found;
   };
@@ -400,42 +406,45 @@ export const createContracts = (options: ContractsOptions) => {
     right: ArrayBase,
     isSameElement: (left: Stored, right: Stored) => boolean,
   ): boolean => {
-    const [older, newer] = left.id < right.id ? [left, right] : [right, left];
-    if (!isAssuming) {
-      return heap.test(
-        heap.getUnknown(`array ${newer.id - start} is array ${older.id - start}`, "isSameArray"),
-      );
-    }
-    if (newer.added.length > 0) {
-      if (older.added.length === 0) {
-        throw heap.refuse(
-          "a comparison of two arrays of any length, of which one has more elements added",
+    let currentLeft = left;
+    let currentRight = right;
+    for (;;) {
+      const [older, newer] =
+        currentLeft.id < currentRight.id
+          ? [currentLeft, currentRight]
+          : [currentRight, currentLeft];
+      if (!isAssuming) {
+        return heap.test(
+          heap.getUnknown(`array ${newer.id - start} is array ${older.id - start}`, "isSameArray"),
         );
       }
-      const isSameLast = isSameElement(
-        getPresent(newer.added.at(-1)),
-        getPresent(older.added.at(-1)),
+      if (newer.added.length > 0) {
+        if (older.added.length === 0) {
+          throw heap.refuse(
+            "a comparison of two arrays of any length, of which one has more elements added",
+          );
+        }
+        const isSameLast = isSameElement(
+          getPresent(newer.added.at(-1)),
+          getPresent(older.added.at(-1)),
+        );
+        if (!isSameLast) return false;
+        currentLeft = { ...newer, added: newer.added.slice(0, -1) };
+        currentRight = { ...older, added: older.added.slice(0, -1) };
+        continue;
+      }
+      const isSame = heap.getUnknown(
+        `array ${newer.length.text} - ${newer.removed} is array ${older.length.text} + ${getBaseOffset(older)}`,
+        "isSameArray",
       );
-      return (
-        isSameLast &&
-        isUnified(
-          { ...newer, added: newer.added.slice(0, -1) },
-          { ...older, added: older.added.slice(0, -1) },
-          isSameElement,
-        )
+      if (!heap.test(isSame)) return false;
+      if (!isEqual(heap.getBaseLength(newer), heap.getBaseLength(older))) return false;
+      const removed = Array.from({ length: newer.removed }, (_value, index) =>
+        readAt(newer, index - newer.removed),
       );
+      heap.defineBase(newer, { ...older, added: [...older.added, ...removed] });
+      return true;
     }
-    const isSame = heap.getUnknown(
-      `array ${newer.length.text} - ${newer.removed} is array ${older.length.text} + ${getBaseOffset(older)}`,
-      "isSameArray",
-    );
-    if (!heap.test(isSame)) return false;
-    if (!isEqual(heap.getBaseLength(newer), heap.getBaseLength(older))) return false;
-    const removed = Array.from({ length: newer.removed }, (_value, index) =>
-      readAt(newer, index - newer.removed),
-    );
-    heap.defineBase(newer, { ...older, added: [...older.added, ...removed] });
-    return true;
   };
 
   const isSameBase = (
@@ -547,14 +556,15 @@ export const createContracts = (options: ContractsOptions) => {
         : copy(heap.resolve(stored));
 
     const copy = (value: JsValue): JsValue => {
-      if (!(value instanceof JsObject) || value.call !== undefined || changed.size === 0) {
-        return value;
-      }
+      if (!(value instanceof JsObject) || changed.size === 0) return value;
       const known = copies.get(value);
       if (known !== undefined) return known;
       if (!isTouched(value)) {
         pin(value);
         return value;
+      }
+      if (value.bytes !== undefined) {
+        throw heap.refuse("pre or post of an ArrayBuffer or a DataView that the call changed");
       }
       const copied = heap.createObject(value.className, value.prototype);
       copies.set(value, copied);
@@ -562,6 +572,18 @@ export const createContracts = (options: ContractsOptions) => {
       copied.opened = value.opened;
       copied.isKnownClass = value.isKnownClass;
       copied.time = value.time;
+      copied.pattern = value.pattern;
+      copied.call = value.call;
+      copied.isConstructor = value.isConstructor;
+      copied.source = value.source;
+      copied.getClosure = value.getClosure;
+      copied.code = value.code;
+      copied.listCaptured = value.listCaptured;
+      copied.findBinding = value.findBinding;
+      copied.boundTarget = value.boundTarget;
+      if (value.typed !== undefined) {
+        copied.typed = { elements: value.typed.elements.slice(), owner: copied };
+      }
       const base = value.base;
       if (base !== undefined) {
         for (const element of base.elements.values()) {
@@ -575,7 +597,9 @@ export const createContracts = (options: ContractsOptions) => {
       for (const [key, property] of value.properties) {
         copied.properties.set(
           key,
-          property.kind === "data" ? { ...property, value: copyStored(property.value) } : property,
+          property.kind === "data" && !(key === "prototype" && value.call !== undefined)
+            ? { ...property, value: copyStored(property.value) }
+            : property,
         );
       }
       if (value.entries !== undefined) {
@@ -588,8 +612,18 @@ export const createContracts = (options: ContractsOptions) => {
     return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
   };
 
-  const isPlainObject = (value: JsValue) =>
-    value instanceof JsObject && value.call === undefined && !isOpaque(value);
+  const listPrivateFields = (object: JsObject) => {
+    const fields: JsValue[] = [];
+    for (const [key, property] of object.properties) {
+      if (!(key instanceof PrivateName) || key.text === "stack") continue;
+      if (property.kind === "data" && property.isWritable) {
+        fields.push(key.id, heap.resolve(property.value));
+      }
+    }
+    return fields;
+  };
+
+  const isKnownObject = (value: JsValue) => value instanceof JsObject && !isOpaque(value);
 
   const isDeepEqual = (
     left: Stored,
@@ -601,7 +635,12 @@ export const createContracts = (options: ContractsOptions) => {
     if (first === second) return true;
     if (!(first instanceof JsObject) || !(second instanceof JsObject))
       return isEqual(first, second);
-    if (first.call !== undefined || second.call !== undefined) return isEqual(first, second);
+    if (
+      (first.call !== undefined || second.call !== undefined) &&
+      (first.origin ?? first) !== (second.origin ?? second)
+    ) {
+      return false;
+    }
     if (first.className !== second.className || first.prototype !== second.prototype) return false;
     if (seen.some((pair) => pair[0] === first && pair[1] === second)) return true;
     const isSameInner = (innerLeft: Stored, innerRight: Stored) =>
@@ -622,6 +661,7 @@ export const createContracts = (options: ContractsOptions) => {
     if (first.entries !== undefined || second.entries !== undefined) {
       throw heap.refuse("TLA.eq of a Map or a Set in a value that only its type describes");
     }
+    if (first.bytes !== undefined) throw heap.refuse("TLA.eq of an ArrayBuffer or a DataView");
     if (
       !Object.is(first.time, second.time) ||
       String(first.typed?.elements) !== String(second.typed?.elements) ||
@@ -977,7 +1017,7 @@ export const createContracts = (options: ContractsOptions) => {
         : undefined;
     }
     if (name === "one") {
-      return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
+      return args.every(isKnownObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);
@@ -986,6 +1026,11 @@ export const createContracts = (options: ContractsOptions) => {
       isMet = true;
       return undefined;
     }
+    if (name === "private") {
+      const holder = args[0];
+      return heap.createArray(holder instanceof JsObject ? listPrivateFields(holder) : []);
+    }
+    if (name === "refuse") throw heap.refuse(String(args[0]));
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {

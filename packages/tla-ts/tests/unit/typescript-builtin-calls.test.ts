@@ -1,6 +1,7 @@
 import { runInNewContext } from "node:vm";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
 import { simple } from "../../src/typescript/proof-values";
 import { createGlobals } from "../../src/typescript/symbolic/builtins";
@@ -152,7 +153,7 @@ const callInNode = (code: string) => String(Function("show", createCall("show", 
 
 const createRealm = () => {
   const heap = createHeap(
-    ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest),
+    ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest, false),
     () => false,
     (_fact, name) => new Symbolic("boolean", simple(name)),
     () => undefined,
@@ -644,6 +645,30 @@ export const isRight = () => ${claim} && count < 3;
     ],
     ['Array.prototype.includes.call("abc", "b")', '!Array.prototype.includes.call("abc", "b")'],
     ["Array.prototype.slice.call(5).length === 0", "Array.prototype.slice.call(5).length === 1"],
+    [
+      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
+      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 1",
+    ],
+    [
+      "[1].concat({ length: 1, 0: count, [Symbol.isConcatSpreadable]: true } as never)[1] === count",
+      "[1].concat({ length: 1, 0: count, [Symbol.isConcatSpreadable]: true } as never).length === 1",
+    ],
+    [
+      "[1].concat({ length: 3, [Symbol.isConcatSpreadable]: false } as never).length === 2",
+      "[1].concat({ length: 3, [Symbol.isConcatSpreadable]: false } as never).length === 4",
+    ],
+    [
+      "[1].concat(Object.assign([2, 3], { [Symbol.isConcatSpreadable]: 0 }) as never).length === 2",
+      "[1].concat(Object.assign([2, 3], { [Symbol.isConcatSpreadable]: 0 }) as never).length === 3",
+    ],
+    [
+      "Reflect.get({ get a() { return this === undefined ? 1 : 9; } }, 'a', undefined) === 1",
+      "Reflect.get({ get a() { return this === undefined ? 1 : 9; } }, 'a', undefined) === 9",
+    ],
+    [
+      "[1].concat(new Proxy([2, 3], {})).length === 3",
+      "[1].concat(new Proxy([2, 3], {})).length === 2",
+    ],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
@@ -677,8 +702,8 @@ export const isRight = () => ${claim} && count < 3;
       "Array's map on a primitive, other than a list of its characters",
     ],
     [
-      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
-      "a concat of an object with Symbol.isConcatSpreadable",
+      "[].concat({ length: 2 ** 53, [Symbol.isConcatSpreadable]: true } as never).length === 0",
+      "an array with a hole",
     ],
     [
       "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
@@ -691,5 +716,219 @@ export const isRight = () => ${claim} && count < 3;
   ])("refuses %s", (claim, reason) => {
     const guarded = `(() => { try { return ${claim}; } catch { return true; } })()`;
     expect(() => compileClaim(guarded)).toThrow(reason);
+  });
+
+  const compileReader = (reader: string, claim: string) =>
+    compileSymbolicProofSpec({
+      source: desugar(
+        `import { getBuiltinModule } from "node:process";
+import { TLA } from "tla";
+interface Item {
+  name: number;
+}
+type Shape = { kind: "circle"; radius: number } | { kind: "square"; side: number };
+interface Marked {
+  [Symbol.isConcatSpreadable]: boolean;
+}
+const isConcatSpreadable: unique symbol = Symbol("own");
+class Keys {
+  static readonly isConcatSpreadable: unique symbol = Symbol("own");
+}
+const flag: typeof Symbol.isConcatSpreadable = Symbol.isConcatSpreadable;
+interface Own {
+  [isConcatSpreadable]: true;
+  length: 0;
+}
+interface OwnField {
+  [Keys.isConcatSpreadable]: true;
+  length: 0;
+}
+interface Renamed {
+  [flag](): void;
+  length: 0;
+}
+interface Hidden {
+  get [Symbol.isConcatSpreadable](): boolean;
+  length: 0;
+}
+interface Indexed {
+  [key: symbol]: boolean;
+  length: 0;
+}
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = ${reader};
+TLA.contract(read, ({ args, exit }) => ${claim});
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    }).source;
+
+  const compileContract = (body: string, claim: string) =>
+    compileReader(`(note: unknown) => { ${body} return 1; }`, claim);
+
+  const runWithNote = (body: string, note: unknown): unknown =>
+    Function(
+      "note",
+      "getBuiltinModule",
+      ts.transpile(`"use strict"; ${body} return 1;`, { target: ts.ScriptTarget.ESNext }),
+    )(note, process.getBuiltinModule);
+
+  const PROVED = /\nreadContract ==\n {2}TRUE\n/;
+
+  it.each([
+    "new WeakSet().add(note as object);",
+    "new WeakSet([note as object]);",
+    "new WeakMap().set(note as object, 1);",
+    "new WeakMap([[note as object, 1]]);",
+    "for (const _item of { [Symbol.iterator]: () => ({ next: () => ({ value: 1 }), return: () => note }) } as never) break;",
+  ])("knows that an unknown value may or may not fit in %s", (body) => {
+    expect(runWithNote(body, {})).toBe(1);
+    expect(() => runWithNote(body, 1)).toThrow(TypeError);
+    expect(compileContract(body, "!exit.ok")).not.toMatch(PROVED);
+    expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
+  });
+
+  it.each([
+    'if (typeof note !== "object" || note === null) return 1; const seen = new WeakSet(); seen.add(note); if (!seen.has(note)) return 2;',
+    'if (typeof note === "function") new WeakMap().set(note, 1);',
+    'if (note && typeof note === "object") new WeakSet().add(note);',
+    "if (note instanceof Array) new WeakSet().add(note);",
+    "const seen = new WeakSet(); try { seen.add(note as object); } catch { return 1; } if (!seen.has(note as object)) return 2;",
+  ])("knows which unknown values fit in a WeakSet: %s", (body) => {
+    for (const note of [undefined, null, 1, "a", {}, [], () => 1, Symbol("a"), Symbol.for("a")]) {
+      expect(runWithNote(body, note)).toBe(1);
+    }
+    expect(compileContract(body, "exit.ok && exit.value === 1")).toMatch(PROVED);
+  });
+
+  it("proves what a guard says about an unknown value", () => {
+    const guard = 'typeof note === "object" && note !== null && "name" in note';
+    const body = `if (${guard}) return 2;`;
+    expect(runWithNote(body, "name")).toBe(1);
+    expect(runWithNote(body, { name: 1 })).toBe(2);
+    const claim = 'typeof args[0] !== "string" || (exit.ok && exit.value === 1)';
+    expect(compileContract(body, claim)).toMatch(PROVED);
+  });
+
+  it.each([
+    [
+      "{ length: 2, 0: 1, 1: 2, [Symbol.isConcatSpreadable]: note }",
+      2,
+      "!!args[0] || exit.value === 2",
+    ],
+    [
+      "Object.assign([2, 3], { [Symbol.isConcatSpreadable]: note })",
+      1,
+      "!args[0] || exit.value === 1",
+    ],
+  ])("asks what an unknown symbol says about a concat of %s", (item, missing, claim) => {
+    const body = `if ([1].concat(${item} as never).length === 2) return 2;`;
+    // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
+    expect(runWithNote(body, true)).toBe(1);
+    expect(runWithNote(body, 0)).toBe(2);
+    expect(runWithNote(body, undefined)).toBe(missing);
+    expect(compileContract(body, claim)).toMatch(PROVED);
+    expect(compileContract(body, `args[0] !== undefined || exit.value === ${missing}`)).toMatch(
+      PROVED,
+    );
+    expect(compileContract(body, `args[0] !== undefined || exit.value !== ${missing}`)).not.toMatch(
+      PROVED,
+    );
+    expect(compileContract(body, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileContract(body, "exit.value === 2")).not.toMatch(PROVED);
+  });
+
+  it.each([
+    [
+      "(first: Item, second: Item) => [first].concat(second)[1] === second",
+      "exit.value",
+      "!exit.value",
+    ],
+    [
+      "(first: Item, second: Item) => [first, second].reduce<Item[]>((all, item) => all.concat(item), [])[1] === second",
+      "exit.value",
+      "!exit.value",
+    ],
+    ["(shape: Shape) => [shape].concat(shape).length", "exit.value === 2", "exit.value === 3"],
+  ])("takes an object for one element of a concat: %s", (reader, right, wrong) => {
+    expect(compileReader(reader, right)).toMatch(PROVED);
+    expect(compileReader(reader, wrong)).not.toMatch(PROVED);
+  });
+
+  it.each([
+    ["Own", 2, 1],
+    ["OwnField", 2, 1],
+    ["Renamed", 1, 2],
+  ])("tells the symbol of a concat from the program's own: %s", (type, right, wrong) => {
+    const reader = `(item: ${type}) => [1].concat(item as never).length`;
+    expect(compileReader(reader, `exit.value === ${right}`)).toMatch(PROVED);
+    expect(compileReader(reader, `exit.value === ${wrong}`)).not.toMatch(PROVED);
+  });
+
+  it.each(["Hidden", "Indexed"])("doesn't guess the symbol of a concat for %s", (type) => {
+    const reader = `(item: ${type}) => [1].concat(item as never).length`;
+    expect(compileReader(reader, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileReader(reader, "exit.value === 2")).not.toMatch(PROVED);
+  });
+
+  it("asks the symbol of a concat if the type names it", () => {
+    expect(() =>
+      compileReader("(item: Marked) => [0].concat(item as never).length", "exit.value === 2"),
+    ).toThrow("tla-ts can't prove");
+  });
+
+  it("asks whether an unknown constructor of a pattern is RegExp", () => {
+    const body =
+      'const given = Object.defineProperty(/a/g, "constructor", { get: () => note }); if (RegExp(given) === given) return 2;';
+    expect(runWithNote(body, RegExp)).toBe(2);
+    expect(runWithNote(body, 1)).toBe(1);
+    expect(compileContract(body, "exit.ok")).toMatch(PROVED);
+    expect(compileContract(body, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileContract(body, "exit.value === 2")).not.toMatch(PROVED);
+    expect(compileContract(body, "args[0] === RegExp || exit.value === 1")).toMatch(PROVED);
+  });
+
+  it.each([
+    "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
+    "const Bare = Object.setPrototypeOf(function () {}, null); if (note instanceof Bare) new WeakSet().add(note);",
+  ])("trusts a class with the usual instanceof: %s", (body) => {
+    expect(runWithNote(body, 5)).toBe(1);
+    expect(compileContract(body, "exit.ok")).toMatch(PROVED);
+  });
+
+  it.each([
+    "class Odd { static [Symbol.hasInstance]() { return true; } } const Bound = Odd.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
+    "class Item {} if (note instanceof Item) return 1; Object.defineProperty(Item, Symbol.hasInstance, { value: () => true }); if (note instanceof Item) new WeakSet().add(note);",
+    "class Item {} const isItem = note instanceof Item; Object.defineProperty(Item, Symbol.hasInstance, { value: () => true }); if (note instanceof Item) new WeakSet().add(note as object); if (isItem) return 1;",
+    "const plain = {} as never; if (note instanceof plain) new WeakSet().add(note as object);",
+  ])("doesn't take a class's own instanceof for the usual one: %s", (body) => {
+    expect(() => runWithNote(body, 5)).toThrow(TypeError);
+    expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
+  });
+
+  it.each([
+    ["new Map([note as never]);", [1, 2]],
+    ["new WeakMap([note as never]);", [{}, 2]],
+    ["Object.fromEntries([note as never]);", ["a", 2]],
+    ["(() => 1).apply(undefined, note as never);", []],
+    ["Reflect.apply(() => 1, undefined, note as never);", []],
+    ["getBuiltinModule(note as never);", "ab"],
+    ["(Object.assign([1], { join: note }) as unknown[]).toString();", () => 1],
+    [
+      "for (const _item of { [Symbol.iterator]: () => note } as never) break;",
+      [][Symbol.iterator](),
+    ],
+    [
+      "for (const _item of { [Symbol.iterator]: () => ({ next: () => note }) } as never) break;",
+      { done: true },
+    ],
+  ])("refuses to say that %s throws", (body, note) => {
+    expect(runWithNote(body, note)).toBe(1);
+    expect(() => compileContract(body, "!exit.ok")).toThrow("whose type says nothing about it");
   });
 });

@@ -92,10 +92,12 @@ export const getCastKey = (start: number, end: number) => start * CAST_KEY_BASE 
 const isCast = (node: ts.Node): node is ts.AsExpression | ts.TypeAssertion =>
   ts.isAsExpression(node) || ts.isTypeAssertionExpression(node);
 
-const getCastExpression = (node: ts.Expression): ts.Expression =>
-  isCast(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)
-    ? getCastExpression(node.expression)
-    : node;
+const getCastExpression = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (isCast(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current))
+    current = current.expression;
+  return current;
+};
 
 const getOwnName = (node: ts.Node): string => {
   const name = ts.isFunctionLike(node) ? node.name : undefined;

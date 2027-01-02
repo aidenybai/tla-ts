@@ -448,6 +448,7 @@ const summarizeKey = (tracer: Tracer, key: Value) => {
   const index = findIndexOf(tracer.symbols, key);
   if (index === undefined) return undefined;
   assumeRange(tracer.symbols, index, INDICES, getIntervalTerm(INDICES));
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   return createSummary(true, { names: ["JsArrayKey"], definitions: ["JsKey"] });
 };
 

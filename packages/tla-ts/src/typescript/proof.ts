@@ -76,16 +76,23 @@ const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
     : undefined;
 };
 
-const getRootIdentifier = (node: ts.Expression): ts.Identifier | undefined =>
-  ts.isIdentifier(node)
-    ? node
-    : ts.isPropertyAccessExpression(node) ||
-        ts.isElementAccessExpression(node) ||
-        ts.isParenthesizedExpression(node) ||
-        ts.isNonNullExpression(node) ||
-        ts.isAsExpression(node)
-      ? getRootIdentifier(node.expression)
-      : undefined;
+const getRootIdentifier = (node: ts.Expression): ts.Identifier | undefined => {
+  let current = node;
+  for (;;) {
+    if (ts.isIdentifier(current)) return current;
+    if (
+      ts.isPropertyAccessExpression(current) ||
+      ts.isElementAccessExpression(current) ||
+      ts.isParenthesizedExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isAsExpression(current)
+    ) {
+      current = current.expression;
+      continue;
+    }
+    return undefined;
+  }
+};
 
 const isLiteralObject = (node: ts.Expression) =>
   ts.isArrayLiteralExpression(node) ||
@@ -111,7 +118,13 @@ const getModuleFiles = (entry: ts.SourceFile, checker: ts.TypeChecker, system: P
             : undefined;
       if (specifier === undefined || !ts.isStringLiteral(specifier)) continue;
       const declaration = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-      const path = resolveTypedModule(resolveModule, specifier, false, entry.fileName, system);
+      const path = resolveTypedModule(
+        resolveModule,
+        specifier,
+        { isRequire: false },
+        entry.fileName,
+        system,
+      );
       if (path === undefined && declaration?.getSourceFile().isDeclarationFile !== true) {
         throw new TlaTypeScriptError(`tla-ts can't load the module ${specifier.text}`, specifier);
       }

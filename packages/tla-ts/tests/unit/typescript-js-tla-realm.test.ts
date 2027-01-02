@@ -182,8 +182,9 @@ afterAll(() =>
   ]),
 );
 
-const getRecorded = (text: string, fileName: string, isModel = false) =>
-  recorded?.getOutcome(text, fileName, isModel) ?? Promise.reject(new Error("no recorded host"));
+const getRecorded = (text: string, fileName: string, options: { isModel?: boolean } = {}) =>
+  recorded?.getOutcome(text, fileName, options.isModel === true) ??
+  Promise.reject(new Error("no recorded host"));
 
 // What Node writes to stderr and the code it exits with as it runs a file.
 const runNode = (text: string, fileName: string) => {
@@ -221,13 +222,13 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       `let count = 0;\n\nexport const increment = () => {\n  if (count < ${limit}) count += 1;\n};\n\nexport const reset = () => {\n  count = 0;\n};\n\nexport const bounded = () => count <= 2;\n`;
 
     it("agrees with Node", async () => {
-      const outcome = await getRecorded(getSource(2), "counter.ts", true);
+      const outcome = await getRecorded(getSource(2), "counter.ts", { isModel: true });
       expect(outcome).toEqual(await live.getOutcome(getSource(2), "counter.ts", true));
       expect(outcome.status).toBe("success");
     });
 
     it("rejects another result", async () => {
-      const outcome = await getRecorded(getSource(3), "counter.ts", true);
+      const outcome = await getRecorded(getSource(3), "counter.ts", { isModel: true });
       expect(outcome).toEqual(await live.getOutcome(getSource(3), "counter.ts", true));
       expect(outcome).toMatchObject({
         status: "invariant-violation",

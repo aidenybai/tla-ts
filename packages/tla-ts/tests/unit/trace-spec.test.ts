@@ -19,7 +19,7 @@ const checkFixture = async (
   name: string,
   module: string,
   traceFile?: string,
-  isSanyReported?: boolean,
+  options: { isSanyReported?: boolean } = {},
 ) => {
   const written = new Map<string, string | Uint8Array>();
   const result = await check({
@@ -28,12 +28,17 @@ const checkFixture = async (
     onPrint: () => {},
     writeFile: (path, content) => written.set(path, content),
     traceSpec: { module, traceFile },
-    isSanyReported,
+    isSanyReported: options.isSanyReported,
   });
   return { ...result, written };
 };
 
-const simulateFixture = (name: string, module: string, traceDepth: number, isDiffTrace = false) => {
+const simulateFixture = (
+  name: string,
+  module: string,
+  traceDepth: number,
+  options: { isDiffTrace?: boolean } = {},
+) => {
   const traceSpecs: string[] = [];
   simulate({
     source: readFixture(`${name}.tla`),
@@ -45,7 +50,7 @@ const simulateFixture = (name: string, module: string, traceDepth: number, isDif
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isDiffTrace,
+    isDiffTrace: options.isDiffTrace === true,
     onSimulation: (output) => {
       if (output.kind === "trace-spec") traceSpecs.push(output.text);
     },
@@ -66,6 +71,33 @@ const searchDepthFirst = (source: string, config: string, module: string) => {
     },
   });
   return traceSpecs.map(stripDate);
+};
+
+const LEVEL_STEP = String.raw`\/ /\ j = i + 1
+              /\ i = TLCGet("level")`;
+const LASSO_STEP = String.raw`${LEVEL_STEP}
+           \/ /\ i = From
+              /\ j = To`;
+
+const exploreSteps = async (domain: string, steps: string, source: string, target: string) => {
+  const printed: string[] = [];
+  const result = await check({
+    source: String.raw`---- MODULE M ----
+EXTENDS Integers, TLC
+CONSTANTS From, To
+VARIABLE x
+Init == x = 1
+Next ==
+    /\ \E i,j \in ${domain}:
+        /\ ${steps}
+        /\ PrintT(<<i, j>>)
+        /\ x' = j
+====
+`,
+    config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANTS\n  From = ${source}\n  To = ${target}\n`,
+    onPrint: (text) => printed.push(text),
+  });
+  return [printed.join(" "), result.generatedStates, result.failure?.message];
 };
 
 describe("trace exploration spec", () => {
@@ -109,7 +141,7 @@ describe("trace exploration spec", () => {
   ])(
     "records the trace of %s through a _TLCTrace linked after SANY reported it",
     async (name, module) => {
-      const result = await checkFixture(name, module, `${module}.bin`, true);
+      const result = await checkFixture(name, module, `${module}.bin`, { isSanyReported: true });
       const binary = result.written.get(`${module}.bin`);
       expect(binary instanceof Uint8Array && gunzipSync(binary)[0]).toBe(RECORD_VALUE);
       expect(stripDate(result.traceSpec)).toBe(stripDate(readFixture(`${name}_TTrace.tla`)));
@@ -245,7 +277,7 @@ describe("trace exploration spec", () => {
   });
 
   it("leaves the states -difftrace omits under -simulate out of the spec, as TLC does", () => {
-    expect(simulateFixture("View", "te", 10, true)).toEqual([
+    expect(simulateFixture("View", "te", 10, { isDiffTrace: true })).toEqual([
       stripDate(readFixture("View_TTrace.tla")),
     ]);
   });
@@ -284,5 +316,116 @@ describe("trace exploration spec", () => {
         "M_TTrace",
       ),
     ).toEqual([]);
+  });
+
+  it("steps through a trace of 500 states", async () => {
+    const result = await check({
+      source: String.raw`---- MODULE M ----
+EXTENDS Naturals, TLC
+VARIABLE x
+Trace == [i \in 1 .. 500 |-> [x |-> i]]
+Init == x = Trace[1].x
+Next ==
+    /\ \E i,j \in DOMAIN Trace:
+        /\ ${LEVEL_STEP}
+        /\ x  = Trace[i].x
+        /\ x' = Trace[j].x
+====
+`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n",
+    });
+    expect(result.distinctStates).toBe(500);
+  });
+
+  it.each([
+    [
+      "goes to the next state",
+      "1 .. 4",
+      LEVEL_STEP,
+      "1",
+      "1",
+      ["<<1, 2>> <<2, 3>> <<3, 4>>", 4, undefined],
+    ],
+    [
+      "goes back through a lasso before it goes to the next state",
+      "1 .. 4",
+      LASSO_STEP,
+      "3",
+      "1",
+      ["<<3, 1>> <<1, 2>> <<3, 1>> <<2, 3>> <<3, 1>> <<3, 4>> <<3, 1>>", 8, undefined],
+    ],
+    [
+      "takes a step of two disjuncts twice",
+      "1 .. 4",
+      LASSO_STEP,
+      "1",
+      "2",
+      ["<<1, 2>> <<1, 2>> <<1, 2>> <<2, 3>> <<1, 2>> <<3, 4>> <<1, 2>>", 8, undefined],
+    ],
+    [
+      "takes no step out of the domain",
+      "1 .. 4",
+      LASSO_STEP,
+      "3",
+      "7",
+      ["<<1, 2>> <<2, 3>> <<3, 4>>", 4, undefined],
+    ],
+    ["takes no step from outside the domain", "2 .. 4", LEVEL_STEP, "1", "1", ["", 1, undefined]],
+    [
+      "takes a step that you add",
+      "1 .. 4",
+      String.raw`${LEVEL_STEP}
+           \/ /\ i = j + 1
+              /\ j = From`,
+      "1",
+      "1",
+      ["<<2, 1>> <<1, 2>> <<2, 1>> <<2, 3>> <<2, 1>> <<3, 4>> <<2, 1>>", 8, undefined],
+    ],
+    [
+      "fails on a sum of two that no step needs",
+      "2147483645 .. 2147483646",
+      LEVEL_STEP.replace("i + 1", "i + 2"),
+      "1",
+      "1",
+      ["", 1, "Overflow when computing 2147483646+2"],
+    ],
+    [
+      "reads a count that grows between two steps",
+      "1 .. 4",
+      LASSO_STEP.replace("level", "distinct"),
+      "3",
+      "1",
+      ["<<3, 1>> <<1, 2>> <<2, 3>> <<3, 4>> <<3, 1>> <<3, 1>> <<3, 1>>", 8, undefined],
+    ],
+    [
+      "steps through an enumerated set",
+      "{3, 1, 2}",
+      LASSO_STEP,
+      "3",
+      "1",
+      ["<<3, 1>> <<1, 2>> <<3, 1>> <<2, 3>> <<3, 1>>", 6, undefined],
+    ],
+    [
+      "fails on a sum that no step needs",
+      "2147483646 .. 2147483647",
+      LEVEL_STEP,
+      "1",
+      "1",
+      ["", 1, "Overflow when computing 2147483647+1"],
+    ],
+    [
+      "fails on a constant that isn't a number",
+      "1 .. 3",
+      LASSO_STEP,
+      '"a"',
+      "1",
+      [
+        "",
+        1,
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 1 with non-integer:\n"a"',
+      ],
+    ],
+  ])("%s, as TLC does", async (_name, domain, steps, source, target, expected) => {
+    expect(await exploreSteps(domain, steps, source, target)).toEqual(expected);
   });
 });

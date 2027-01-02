@@ -104,7 +104,6 @@ import {
 } from "./liveness";
 import { getLiveExpressions } from "./liveness-checker";
 import { prettyPrint, prettyPrintT } from "./pretty-print";
-import { prettyFormat } from "./pretty-value";
 import type { LiteralCalls } from "./literals";
 import { parenthesizedRanges } from "./parser";
 import {
@@ -166,7 +165,6 @@ import type { GraphState } from "./state-graph";
 import {
   ALIAS_EVAL_ERROR,
   createModelValue,
-  formatState,
   formatValue,
   freezeStringOrder,
   getModelValues,
@@ -194,6 +192,12 @@ import {
   toFiniteFunction,
   type Value,
 } from "./values";
+
+const SHOULD_SHARE_INT_BUFFERS = true;
+const IS_NOT_PROPERTY = false;
+const IS_PROPERTY = true;
+const IS_NOT_DEFINED = false;
+const IS_STRICT = true;
 
 export interface CliSettings {
   readLine?: () => string | undefined;
@@ -542,7 +546,7 @@ export const reportStartup = (
           const decoded =
             createStateDecoder(
               totalWidth,
-              true,
+              SHOULD_SHARE_INT_BUFFERS,
             )({
               words: image.words,
               strings: image.strings,
@@ -582,7 +586,7 @@ export const reportStartup = (
             loadedFromCache = true;
           }
         } catch {
-          // Corrupt or incompatible startup snapshot; fall back to normal evaluation.
+          // HACK: a damaged startup snapshot falls back to evaluating the initial states
         }
       }
     }
@@ -873,7 +877,12 @@ const getSpecification = (
   const definition = getConfigOperator("name", config.specification, environment);
   const property = config.properties.length === 1 ? config.properties[0] : undefined;
   let isUntaggedFound = false;
-  for (const item of expandTemporal(getOpDefBody(definition), undefined, environment, false)) {
+  for (const item of expandTemporal(
+    getOpDefBody(definition),
+    undefined,
+    environment,
+    IS_NOT_PROPERTY,
+  )) {
     const conjunct = item.expression;
     if (item.theorem) throw createTheoremError(item.theorem, "spec");
     // TLC's SpecProcessor#processConfigSpec rejects <<>> and {} as $Tuple and $SetEnumerate, whose arity isn't 0.
@@ -1033,7 +1042,7 @@ const getProperties = (
       onProgress?.({ kind: "state-level-property", name });
     }
     const bodyFrames = substitutionFrames.get(body) ?? [];
-    for (const item of expandTemporal(body, undefined, environment, true)) {
+    for (const item of expandTemporal(body, undefined, environment, IS_PROPERTY)) {
       const conjunct = item.expression;
       if (item.theorem) throw createTheoremError(item.theorem, "property");
       if (isConstantTrue(item, environment, "property")) continue;
@@ -1287,7 +1296,7 @@ export interface Search {
     next: State | undefined,
     aliasEnvironment?: Environment,
   ) => Record<string, Value>;
-  getGraphState: (state: Value[], level: number, fingerprint?: bigint) => GraphState;
+  getGraphState: (state: Value[], level: number, getFingerprint?: () => bigint) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[]) => Value[];
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
@@ -1751,7 +1760,7 @@ export const reportAssumptionViolation = (
   message(
     MESSAGE_CODE.assumptionEvaluationError,
     text,
-    formatInnerMessage(MESSAGE_CODE.assumptionEvaluationError, text, true),
+    formatInnerMessage(MESSAGE_CODE.assumptionEvaluationError, text, { isTool: true }),
   );
   return EXIT_STATUS.assumptionViolation;
 };
@@ -1767,7 +1776,7 @@ export const reportPostconditionViolation = (
   message(
     postcondition.code,
     postcondition.message,
-    formatInnerMessage(postcondition.code, postcondition.message, true),
+    formatInnerMessage(postcondition.code, postcondition.message, { isTool: true }),
   );
   return postcondition;
 };
@@ -1895,13 +1904,21 @@ export const createSearch = (
   };
   const coveredInvariants = [
     ...getCoveredChecks("invariant", configInvariants),
-    ...getCoveredChecks("invariant", properties.invariants, false),
+    ...getCoveredChecks("invariant", properties.invariants, IS_NOT_DEFINED),
   ];
   // Deviation from TLC: CostModelCreator replaces the tool object of a constraint's definition with an Action, so under -coverage TLC reports any other use of the operator as undefined, and crashes on the cast when one operator is both kinds of constraint.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
-  const coveredInitialPredicates = getCoveredChecks("implied", properties.initialPredicates, false);
-  const coveredActionProperties = getCoveredChecks("implied", properties.actionProperties, false);
+  const coveredInitialPredicates = getCoveredChecks(
+    "implied",
+    properties.initialPredicates,
+    IS_NOT_DEFINED,
+  );
+  const coveredActionProperties = getCoveredChecks(
+    "implied",
+    properties.actionProperties,
+    IS_NOT_DEFINED,
+  );
   const evaluateCovered = (
     covered: Coverage,
     check: CoveredCheck,
@@ -2035,7 +2052,11 @@ export const createSearch = (
   const isViewRepeated =
     view !== undefined &&
     (coverage !== undefined || isExpressionImpure([view.expression], environment, "any"));
-  const getGraphFingerprint = (state: Value[], level: number, fingerprint: bigint | undefined) => {
+  const getGraphFingerprint = (
+    state: Value[],
+    level: number,
+    getFingerprint: (() => bigint) | undefined,
+  ) => {
     if (isViewRepeated) {
       return () => {
         const representative = getRepresentativeState(state);
@@ -2044,8 +2065,11 @@ export const createSearch = (
         return BigInt.asIntN(64, getViewFingerprint([viewValue]));
       };
     }
-    const known = BigInt.asIntN(64, fingerprint ?? getTlcStateFingerprint(state));
-    return () => known;
+    let known: bigint | undefined;
+    return () => {
+      known ??= BigInt.asIntN(64, getFingerprint?.() ?? getTlcStateFingerprint(state));
+      return known;
+    };
   };
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find(
@@ -2139,7 +2163,7 @@ export const createSearch = (
       name: unwitnessed.name,
       code: MESSAGE_CODE.possibleUnwitnessed,
       message: `The _POSSIBLE predicate ${name}${location} was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.`,
-      counts: prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile),
+      counts: prettyPrintT(formatValue(getPossibleCounts(runtime), IS_STRICT), runtime.hasUserFile),
     };
   };
   // Deviation from TLC: a tuple VIEW prints as a state only when its elements are distinct variables, since TLC mislabels <<y, x>> and <<x + 1>>.
@@ -2183,14 +2207,6 @@ export const createSearch = (
       : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
-  const formatPlainState = (state: Value[]) => {
-    if (view !== undefined) return formatState(toRecord(state));
-    const order = getTlcOrder();
-    const bullet = order.length === 1 ? "" : "/\\ ";
-    return order
-      .map((index) => `${bullet}${environment.variables[index]} = ${prettyFormat(state[index])}\n`)
-      .join("");
-  };
   const getAliasRecord = (
     alias: string,
     state: State,
@@ -2210,7 +2226,7 @@ export const createSearch = (
       const failure = toProgramError(error, environment.runtimeModules);
       return {
         ...toRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, runtime.isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, { isTool: runtime.isTool }),
       };
     }
   };
@@ -2225,13 +2241,12 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, level, fingerprint) => ({
-      getFingerprint: getGraphFingerprint(state, level, fingerprint),
+    getGraphState: (state, level, getFingerprint) => ({
+      getFingerprint: getGraphFingerprint(state, level, getFingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
-      getText: () => formatPlainState(state),
       getView: () => (view === undefined ? undefined : getViewValue(view.expression, state)),
     }),
     isSymmetric: symmetryGroup !== undefined,
@@ -2565,6 +2580,7 @@ export const createSearch = (
     },
     findFalsePeriodic: () =>
       periodic !== undefined &&
+      // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
       isEqualLikeTlc(false, evaluate(periodic, getContext(environment, PERIODIC_STATE, undefined)))
         ? periodic
         : undefined,

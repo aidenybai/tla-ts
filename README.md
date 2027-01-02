@@ -103,71 +103,71 @@ The [docs](https://tla-ts.com/docs) cover everything TLA-ts does:
 
 ## Benchmarks
 
-Wall time on one worker, including JVM and Node startup. Each time is the median of 3 runs on an Apple M5 Max, and a run that took more than 90 s counts as a timeout. Every run that finished found the same number of distinct states.
+Wall time on one worker, including JVM and Node startup. Each time is the median of 3 runs on a MacBook Pro with an Apple M5 Max and 64 GB of memory. Every run found the same number of distinct states.
 
-| Spec                                                                                              | Distinct states |      TLC |   TLA-ts | Speedup |
-| ------------------------------------------------------------------------------------------------- | --------------: | -------: | -------: | ------: |
-| [Queue](packages/tla-ts/benchmarks/queue)                                                         |          44,044 |  0.466 s |  0.142 s |   3.28× |
-| [Philosophers](packages/tla-ts/benchmarks/philosophers)                                           |         128,889 |  1.377 s |  0.184 s |   7.48× |
-| [Commit](packages/tla-ts/benchmarks/commit)                                                       |         282,251 |  5.460 s |  0.251 s |   21.8× |
-| [FastPaxos](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/SimplifiedFastPaxos)  |          25,617 | 29.950 s |  1.006 s |   29.8× |
-| [GameOfLife](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/GameOfLife)          |          65,536 |  8.498 s |  0.557 s |   15.3× |
-| [EWD840](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/ewd840)                  |         172,286 | 38.581 s |  2.087 s |   18.5× |
-| [MCbtree](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/btree)                  |         374,727 | 32.085 s |  1.673 s |   19.2× |
-| [MCBakery](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/Bakery-Boulangerie)    |         655,200 |  7.241 s |  1.685 s |   4.30× |
-| [MCLamportMutex](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/lamport_mutex)   |         724,274 | 11.367 s |  1.842 s |   6.17× |
-| [PaxosCommit](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/transaction_commit) |       1,321,761 |   > 90 s | 10.232 s | > 8.80× |
+| Spec                                                                                              | Distinct states |      TLC |  TLA-ts |   sTLA+ | TLA-ts vs TLC | sTLA+ vs TLC |
+| ------------------------------------------------------------------------------------------------- | --------------: | -------: | ------: | ------: | ------------: | -----------: |
+| [Queue](packages/tla-ts/benchmarks/queue)                                                         |          44,044 |  0.334 s | 0.127 s | 0.035 s |         2.63× |        9.55× |
+| [Philosophers](packages/tla-ts/benchmarks/philosophers)                                           |         128,889 |  0.934 s | 0.156 s | 0.048 s |         5.98× |        19.4× |
+| [Commit](packages/tla-ts/benchmarks/commit)                                                       |         282,251 |  3.645 s | 0.202 s | 0.054 s |         18.0× |        67.1× |
+| [FastPaxos](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/SimplifiedFastPaxos)  |          25,617 | 20.424 s | 0.705 s | 0.116 s |         29.0× |         177× |
+| [GameOfLife](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/GameOfLife)          |          65,536 |  5.389 s | 0.399 s | 0.038 s |         13.5× |         140× |
+| [EWD840](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/ewd840)                  |         172,286 | 27.190 s | 1.492 s | 0.326 s |         18.2× |        83.3× |
+| [MCbtree](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/btree)                  |         374,727 | 21.054 s | 1.169 s | 0.159 s |         18.0× |         132× |
+| [MCBakery](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/Bakery-Boulangerie)    |         655,200 |  5.085 s | 1.083 s | 0.094 s |         4.69× |        53.9× |
+| [MCLamportMutex](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/lamport_mutex)   |         724,274 |  8.029 s | 1.362 s | 0.121 s |         5.89× |        66.2× |
+| [PaxosCommit](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/transaction_commit) |       1,321,761 | 88.812 s | 6.815 s | 0.334 s |         13.0× |         266× |
 
 Wall time on 4 workers, measured the same way.
 
-| Spec                                                                                              | Distinct states |      TLC |  TLA-ts | Speedup |
-| ------------------------------------------------------------------------------------------------- | --------------: | -------: | ------: | ------: |
-| [Queue](packages/tla-ts/benchmarks/queue)                                                         |          44,044 |  0.461 s | 0.142 s |   3.25× |
-| [Philosophers](packages/tla-ts/benchmarks/philosophers)                                           |         128,889 |  0.868 s | 0.192 s |   4.52× |
-| [Commit](packages/tla-ts/benchmarks/commit)                                                       |         282,251 |  2.135 s | 0.209 s |   10.2× |
-| [FastPaxos](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/SimplifiedFastPaxos)  |          25,617 |  7.917 s | 0.952 s |   8.32× |
-| [GameOfLife](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/GameOfLife)          |          65,536 |  2.653 s | 0.291 s |   9.12× |
-| [EWD840](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/ewd840)                  |         172,286 | 12.343 s | 2.066 s |   5.97× |
-| [MCbtree](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/btree)                  |         374,727 |  9.475 s | 1.152 s |   8.22× |
-| [MCBakery](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/Bakery-Boulangerie)    |         655,200 |  4.875 s | 1.210 s |   4.03× |
-| [MCLamportMutex](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/lamport_mutex)   |         724,274 |  3.995 s | 0.800 s |   4.99× |
-| [PaxosCommit](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/transaction_commit) |       1,321,761 | 34.531 s | 3.187 s |   10.8× |
+| Spec                                                                                              | Distinct states |      TLC |  TLA-ts |   sTLA+ | TLA-ts vs TLC | sTLA+ vs TLC |
+| ------------------------------------------------------------------------------------------------- | --------------: | -------: | ------: | ------: | ------------: | -----------: |
+| [Queue](packages/tla-ts/benchmarks/queue)                                                         |          44,044 |  0.349 s | 0.130 s | 0.038 s |         2.70× |        9.22× |
+| [Philosophers](packages/tla-ts/benchmarks/philosophers)                                           |         128,889 |  0.620 s | 0.164 s | 0.051 s |         3.78× |        12.2× |
+| [Commit](packages/tla-ts/benchmarks/commit)                                                       |         282,251 |  1.471 s | 0.171 s | 0.059 s |         8.59× |        24.8× |
+| [FastPaxos](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/SimplifiedFastPaxos)  |          25,617 |  5.483 s | 0.671 s | 0.104 s |         8.17× |        52.9× |
+| [GameOfLife](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/GameOfLife)          |          65,536 |  1.852 s | 0.228 s | 0.047 s |         8.11× |        39.3× |
+| [EWD840](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/ewd840)                  |         172,286 |  8.934 s | 1.434 s | 0.258 s |         6.23× |        34.7× |
+| [MCbtree](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/btree)                  |         374,727 |  6.099 s | 0.751 s | 0.099 s |         8.12× |        61.4× |
+| [MCBakery](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/Bakery-Boulangerie)    |         655,200 |  3.424 s | 0.863 s | 0.096 s |         3.97× |        35.6× |
+| [MCLamportMutex](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/lamport_mutex)   |         724,274 |  2.868 s | 0.552 s | 0.094 s |         5.20× |        30.5× |
+| [PaxosCommit](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/transaction_commit) |       1,321,761 | 23.764 s | 2.201 s | 0.176 s |         10.8× |         135× |
 
-tlx, EveryState, Manyan and warpspec are faster than TLA-ts on some of these models. [Benchmarks](https://tla-ts.com/docs/benchmarks) compares all six checkers, with peak memory and versions.
+sTLA+ is faster than TLA-ts on all of these models. tlx, EveryState, Manyan and warpspec are faster on some of them. [Benchmarks](https://tla-ts.com/docs/benchmarks) compares all seven checkers, with peak memory and versions.
 
 ## Development
 
-The toolchain needs Node 26. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
+The toolchain needs Node 26 and Bun 1.5.0 or later. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
 
 ```shell
-pnpm install
-pnpm test
-pnpm dev
+bun install
+bun run test
+bun run dev
 ```
 
-`pnpm dev` starts the website in `packages/website`.
+`bun run dev` starts the website in `packages/website`.
 
 Run the conformance suite against TLC's recorded results:
 
 ```shell
-pnpm --filter tla conformance:fetch
-pnpm --filter tla conformance
+bun run --cwd packages/tla-ts conformance:fetch
+bun run --cwd packages/tla-ts conformance
 ```
 
 Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
 
 ```shell
-pnpm build
-pnpm --filter @tla-ts/conformance fetch-tlc
-pnpm --filter @tla-ts/conformance fetch-tlapm
-pnpm --filter @tla-ts/conformance conformance
+bun run build
+bun run --cwd packages/conformance fetch-tlc
+bun run --cwd packages/conformance fetch-tlapm
+bun run --cwd packages/conformance conformance
 ```
 
 Run every tracked JavaScript and TypeScript source/test file from the 100 selected npm packages at pinned upstream revisions:
 
 ```shell
-pnpm --filter @tla-ts/conformance fetch-npm
-pnpm --filter @tla-ts/conformance conformance:npm
+bun run --cwd packages/conformance fetch-npm
+bun run --cwd packages/conformance conformance:npm
 ```
 
 Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
@@ -175,15 +175,15 @@ Both commands accept `--package <name>`. Install each upstream project's depende
 Check tla-ts's own source with tla-ts. Name files to check only those:
 
 ```shell
-pnpm --filter tla self-check
-pnpm --filter tla self-check src/tlc/summary.ts
+bun run --cwd packages/tla-ts self-check
+bun run --cwd packages/tla-ts self-check src/tlc/summary.ts
 ```
 
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 
 ```shell
-pnpm --filter tla bench
-pnpm --filter tla bench:corpus
+bun run --cwd packages/tla-ts bench
+bun run --cwd packages/tla-ts bench:corpus
 ```
 
 ## License
