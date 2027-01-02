@@ -189,7 +189,7 @@ NavGot(s, task) ==
       flags == task.aim.flags \cup CspFlags(csp)
       isTorn == isGiven /\ flags # {} /\ SealIsTop(s, s.realmId) /\ (IF isGiven THEN SealOpener(r.list, NetIsSafeOrigin(there)).value # SealNone.value ELSE FALSE)
       shown == IF framed.isBlocked \/ isTorn THEN NavError ELSE source
-      told == WebFold(LAMBDA t, policy : CspRefuse(t, policy, url, task.r.list), IF isDownload THEN s ELSE NavTimed(framed.s, task), refusals)
+      told == WebFold(LAMBDA t, policy : CspRefuse(t, policy, url, task.r.list), IF isDownload THEN (IF "downloads" \in flags THEN NetGone(s, WebFieldOr(r, "rest", Absent)) ELSE s) ELSE NavTimed(framed.s, task), refusals)
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF WebPage(s).portalled # "none" /\ (source \in {Absent, NavError} \/ ~NetIsHttp(url)) THEN PortalStay(told) ELSE IF source = Absent THEN NavStay(told) ELSE PortalShown(NavShow(HeldSave(told, TRUE), [task EXCEPT !.how.directive = directive], url, shown))
 
 \* What a response shows (§7.4.5), as [kind, type, charset, text], or Absent for a response that shows nothing.
