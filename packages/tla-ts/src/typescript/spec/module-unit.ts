@@ -1272,7 +1272,6 @@ const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => 
     envValues,
     [image.config],
     treeNameIndex?.cPrefixNames ?? [],
-    treeNameIndex?.moduleNodeNames ?? [],
   ];
   const encodedStrings = encodeStringGroupsIndexed(stringGroups);
 
@@ -1556,16 +1555,17 @@ const decodeCompiledProgramHeader = (
   pos = align4(pos + hdr.stringModuleByteLength);
 
   pos = align4(pos);
-  const groupCounts = readInt32Slice(headerBuf, pos, 12);
-  pos += 12 * 4;
+  const groupCounts = readInt32Slice(headerBuf, pos, 11);
+  pos += 11 * 4;
   const strOffsets = readInt32Slice(headerBuf, pos, hdr.totalStrings + 1);
   pos += (hdr.totalStrings + 1) * 4;
   const strBig = hdr.isUtf16
     ? decodeUtf16Le(headerBuf, pos, hdr.blobByteLength)
     : decodeUtf8(headerBuf, pos, hdr.blobByteLength);
 
-  const groupBases = new Int32Array(12);
-  for (let g = 1; g < 12; g++) groupBases[g] = groupBases[g - 1] + groupCounts[g - 1];
+  const groupBases = new Int32Array(11);
+  for (let group = 1; group < 11; group++)
+    groupBases[group] = groupBases[group - 1] + groupCounts[group - 1];
   const sliceGroup = (g: number): string[] => {
     const base = groupBases[g];
     const count = groupCounts[g];
@@ -1585,7 +1585,6 @@ const decodeCompiledProgramHeader = (
   const envValues = sliceGroup(8);
   const configGroup = sliceGroup(9);
   const cPrefixNames = sliceGroup(10);
-  const moduleNodeNames = sliceGroup(11);
 
   const treeNameIndex: TreeNameIndex | undefined =
     treeNameSlots !== undefined
@@ -1595,7 +1594,6 @@ const decodeCompiledProgramHeader = (
           hasNonIdentifierName: (hdr.treeNameMeta & 0x10000000) !== 0,
           hasBang: (hdr.treeNameMeta & 0x20000000) !== 0,
           cPrefixNames,
-          moduleNodeNames,
           extraDefsDisjoint: hdr.extraDefsDisjoint,
         }
       : undefined;

@@ -3653,7 +3653,6 @@ interface LayoutPrefixSnapshot {
   readonly treeHasNonIdent: boolean;
   readonly treeHasBang: boolean;
   readonly treeCPrefixNames: readonly string[];
-  readonly treeModuleNodeNames: readonly string[];
   readonly prefixSeenBitsBase: Uint32Array;
   readonly prefixSpecialIds: Int32Array;
   readonly prefixSpecialTexts: readonly string[];
@@ -4068,7 +4067,6 @@ export const layOutStoredModule = (
         readonly hasNonIdent: boolean;
         readonly hasBang: boolean;
         readonly cPrefixNames: readonly string[];
-        readonly moduleNodeNames: readonly string[];
       }
     | undefined;
   let recordingPrefix = false;
@@ -4210,7 +4208,6 @@ export const layOutStoredModule = (
             hasNonIdent: cached.treeHasNonIdent,
             hasBang: cached.treeHasBang,
             cPrefixNames: cached.treeCPrefixNames,
-            moduleNodeNames: cached.treeModuleNodeNames,
           };
         }
         tracker.seenFixedMask |= cached.parsedTextFixedMask;
@@ -4352,7 +4349,6 @@ export const layOutStoredModule = (
       let treeHasNonIdent = false;
       let treeHasBang = false;
       const treeCPrefixNames: string[] = [];
-      const treeModuleNodeNames: string[] = [];
       if (tCount >= 256) {
         let tCap = 16;
         const tNeeded = tCount * 2 + 4096;
@@ -4378,8 +4374,6 @@ export const layOutStoredModule = (
                 name.startsWith("Construct"))
             ) {
               treeCPrefixNames.push(name);
-            } else if (first === 77 && name.startsWith("ModuleNode")) {
-              treeModuleNodeNames.push(name);
             }
           }
           let slot = hashDefName(name) & tMask;
@@ -4404,7 +4398,6 @@ export const layOutStoredModule = (
           hasNonIdent: treeHasNonIdent,
           hasBang: treeHasBang,
           cPrefixNames: treeCPrefixNames,
-          moduleNodeNames: treeModuleNodeNames,
         };
       }
       saveLayoutPrefixSnapshot(prefixHint.key, {
@@ -4438,7 +4431,6 @@ export const layOutStoredModule = (
         treeHasNonIdent,
         treeHasBang,
         treeCPrefixNames,
-        treeModuleNodeNames,
         prefixSeenBitsBase,
         prefixSpecialIds: Int32Array.from(specIdsList),
         prefixSpecialTexts: specTextsList,
@@ -4689,7 +4681,6 @@ export const layOutStoredModule = (
       let hasNonIdentifierName = baseTreeNameSnap.hasNonIdent;
       let hasBang = baseTreeNameSnap.hasBang;
       const cPrefixNames = baseTreeNameSnap.cPrefixNames.slice();
-      const moduleNodeNames = baseTreeNameSnap.moduleNodeNames.slice();
       for (let ti = prefixTreeCount; ti < treeCount; ti++) {
         const name = storeTexts[storeNames[definitionNodes[ti]]];
         if (name.length === 0) {
@@ -4705,8 +4696,6 @@ export const layOutStoredModule = (
             (name.startsWith("Convert") || name.startsWith("Check") || name.startsWith("Construct"))
           ) {
             cPrefixNames.push(name);
-          } else if (first === 77 && name.startsWith("ModuleNode")) {
-            moduleNodeNames.push(name);
           }
         }
         let slot = hashDefName(name) & tMask;
@@ -4730,7 +4719,6 @@ export const layOutStoredModule = (
         hasNonIdentifierName,
         hasBang,
         cPrefixNames,
-        moduleNodeNames,
       };
       if (lazyBodies.stored !== undefined) {
         (lazyBodies.stored as { treeNameIndex?: TreeNameIndex }).treeNameIndex = builtTreeNameIndex;
