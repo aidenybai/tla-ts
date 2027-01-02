@@ -101,6 +101,16 @@ export const check = () => {
     expect(run).toMatchObject({ node: 0, status: 0 });
   });
 
+  it.each(["globalThis", "(global as any)"])("doesn't see the module's var on %s", (root) => {
+    const run = runModel(`${GROW}var held = 0;
+export const check = () =>
+  ([] as any).filter.constructor("target", "return target[['he', 'ld'].join('')]")(${root}) === undefined
+    ? count
+    : (undefined as any).x;
+`);
+    expect(run).toMatchObject({ node: 0, status: 0 });
+  });
+
   it("finds a function of the module missing from the global object", () => {
     const run = runModel(`${GROW}export const check = () => {
   const root = ([] as any).filter.constructor("return this")();

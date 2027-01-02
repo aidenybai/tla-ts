@@ -4569,7 +4569,7 @@ const tryPlanModel = (
             ],
           },
     finish,
-    isModuleAsScript: isModuleFormat && !isModuleFile,
+    isModuleAsScript: isModuleFormat && !isModule && !isDriven,
   };
 };
 
