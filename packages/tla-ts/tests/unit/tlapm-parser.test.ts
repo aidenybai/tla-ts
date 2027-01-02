@@ -51,6 +51,34 @@ describe("tlapm prints unexpected string tokens", () => {
   });
 });
 
+describe("tlapm reads an \\in in a set enumeration before other operators", () => {
+  it.each([
+    [String.raw`{x \in S /\ T}`, String.raw`{x \in S /\ T}`],
+    [String.raw`{x \in S => T, x \in S \/ T}`, String.raw`{x \in S => T, x \in S \/ T}`],
+    [String.raw`{x \in (S /\ T)}`, String.raw`{x \in (S /\ T)}`],
+    [String.raw`{y \in S /\ T : y = x}`, String.raw`{y \in S /\ T : y = x}`],
+  ])("prints %s as %s", (set, printed) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nCONSTANTS x, S, T\nTHEOREM ${set} = S OBVIOUS\n====\n`,
+    );
+    const result = runTlapmIn(directory, [...PRINT_OBLIGATIONS, "Test.tla"]);
+    expect(result.stderr).toContain(`PROVE  ${printed} = S\n`);
+  });
+
+  it("rejects {x \\in S = T}, whose operators conflict", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nCONSTANTS x, S, T\nTHEOREM {x \\in S = T} = S OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      'File "./Test.tla", line 3, character 9\nambiguous expression: operators \\in and = have conflicting precedence; use parentheses\n',
+    );
+  });
+});
+
 describe("tlapm reads a proof up to the next declaration", () => {
   it.each([
     [
