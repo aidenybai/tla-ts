@@ -53,7 +53,9 @@ export const LiveCheck = (props: LiveCheckProps) => {
       onPointerDown={worker.start}
       onFocus={worker.start}
       onKeyDown={(event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !isRunning) run();
+        if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
+        event.preventDefault();
+        if (!isRunning) run();
       }}
       className="w-full"
     >

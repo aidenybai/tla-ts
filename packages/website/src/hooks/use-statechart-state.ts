@@ -418,11 +418,13 @@ export const useStatechartState = (options: StatechartOptions) => {
     const cell = getTarget(event.target, "cell");
     const isAdding = event.shiftKey || event.metaKey || event.ctrlKey;
     gestureRef.current =
-      cell !== undefined
-        ? { kind: "move", cell, travel: 0, isAdding }
-        : event.shiftKey
-          ? { kind: "box", startX: event.clientX, startY: event.clientY }
-          : { kind: "pan", travel: 0 };
+      pointersRef.current.size > 1
+        ? { kind: "none" }
+        : cell !== undefined
+          ? { kind: "move", cell, travel: 0, isAdding }
+          : event.shiftKey
+            ? { kind: "box", startX: event.clientX, startY: event.clientY }
+            : { kind: "pan", travel: 0 };
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const pointers = pointersRef.current;

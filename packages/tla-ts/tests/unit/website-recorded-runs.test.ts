@@ -155,6 +155,7 @@ describe("run a built-in playground example", () => {
         results.emit("result");
       },
       loadRun,
+      () => {},
     );
     return { worker, shown, results };
   };

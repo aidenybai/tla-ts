@@ -113,6 +113,7 @@ describe("compile the program that the playground's editor shows", () => {
       { typescript: getProgram("ab") },
       (result) => results.push(result),
       undefined,
+      () => {},
     );
     answer(getProgram("ab"));
     send(RESULT);
@@ -154,7 +155,12 @@ describe("compile the program that the playground's editor shows", () => {
     const opened = open();
     opened.playground.compile(getProgram("a"));
     answer(getProgram("a"));
-    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
+    opened.playground.run(
+      { typescript: getProgram("a") },
+      () => {},
+      undefined,
+      () => {},
+    );
     send({ failed: "The checker failed" });
     expect(getPosted()).toEqual([["compile a", "run a"]]);
   });
@@ -163,7 +169,12 @@ describe("compile the program that the playground's editor shows", () => {
     const opened = open();
     opened.playground.compile(getProgram("a"));
     answer(getProgram("a"));
-    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
+    opened.playground.run(
+      { typescript: getProgram("a") },
+      () => {},
+      undefined,
+      () => {},
+    );
     opened.playground.stopRun();
     expect(getPosted()).toEqual([["compile a", "run a"]]);
     opened.playground.compile(getProgram("ab"));
@@ -175,7 +186,12 @@ describe("compile the program that the playground's editor shows", () => {
     opened.playground.compile(getProgram("a"));
     answer(getProgram("a"));
     for (const source of ["ab", "a"]) opened.playground.compile(getProgram(source));
-    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
+    opened.playground.run(
+      { typescript: getProgram("a") },
+      () => {},
+      undefined,
+      () => {},
+    );
     expect(getPosted()).toEqual([["compile a", "compile ab", "compile a", "run a"]]);
     answer(getProgram("ab"));
     answer(getProgram("a"));
@@ -191,6 +207,7 @@ describe("compile the program that the playground's editor shows", () => {
       { typescript: getProgram("ab") },
       (_result, status) => statuses.push(status),
       async () => RESULT,
+      () => {},
     );
     send({ isLoaded: true });
     await vi.waitFor(() => expect(getPosted()).toEqual([["compile a", "compile ab", "run ab"]]));
@@ -201,10 +218,70 @@ describe("compile the program that the playground's editor shows", () => {
   it("compiles only the newest text after an edit ends a run and the compile before it", () => {
     const opened = open();
     opened.playground.compile(getProgram("ab"));
-    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
+    opened.playground.run(
+      { typescript: getProgram("a") },
+      () => {},
+      undefined,
+      () => {},
+    );
     opened.playground.stopRun();
     expect(FakeWorker.started[0].isTerminated).toBe(true);
     opened.playground.compile(getProgram("abc"));
     expect(getPosted()).toEqual([["compile ab", "run a"], ["compile abc"]]);
+  });
+});
+
+describe("share one worker between the checks of a page", () => {
+  beforeEach(() => {
+    FakeWorker.started = [];
+  });
+
+  const startRun = (playground: ReturnType<typeof createJsTlaWorker>, name: string) => {
+    const events: string[] = [];
+    const stop = playground.run(
+      { typescript: getProgram(name) },
+      () => events.push("result"),
+      undefined,
+      () => events.push("stopped"),
+    );
+    return { events, stop };
+  };
+
+  it("tells a check that a second one ended it", () => {
+    const opened = open();
+    const first = startRun(opened.playground, "a");
+    const second = startRun(opened.playground, "b");
+    expect(first.events).toEqual(["stopped"]);
+    expect(FakeWorker.started[0].isTerminated).toBe(true);
+    send(RESULT);
+    expect(first.events).toEqual(["stopped"]);
+    expect(second.events).toEqual(["result"]);
+    expect(getPosted()).toEqual([["run a"], ["run b"]]);
+  });
+
+  it("tells a check whose recorded result still loads that a second one ended it", async () => {
+    const opened = open();
+    const recorded = Promise.withResolvers<RunResult>();
+    const events: string[] = [];
+    opened.playground.run(
+      { typescript: getProgram("a") },
+      () => events.push("result"),
+      () => recorded.promise,
+      () => events.push("stopped"),
+    );
+    startRun(opened.playground, "b");
+    recorded.resolve(RESULT);
+    await recorded.promise;
+    expect(events).toEqual(["stopped"]);
+    expect(getPosted()).toEqual([["run b"]]);
+  });
+
+  it("keeps a second check when the first one's owner stops late", () => {
+    const opened = open();
+    const first = startRun(opened.playground, "a");
+    const second = startRun(opened.playground, "b");
+    first.stop();
+    send(RESULT);
+    expect(second.events).toEqual(["result"]);
   });
 });
