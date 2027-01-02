@@ -159,7 +159,10 @@ const isEveryKept = (changed: Value[], values: Value[]) => {
   return true;
 };
 
-const mapRange = (value: Value, change: (inner: Value, key: Value) => Value): FunctionValue => {
+export const mapRange = (
+  value: Value,
+  change: (inner: Value, key: Value) => Value,
+): FunctionValue => {
   const functionValue = toFiniteFunction(value);
   let range: Value[] | undefined;
   for (let index = 0; index < functionValue.range.length; index++) {
@@ -2896,6 +2899,7 @@ const createSuspendedChanges = (
       case "state":
       case "opaque":
       case "class":
+      case "index":
       case "plain":
       case "node":
       case "key":

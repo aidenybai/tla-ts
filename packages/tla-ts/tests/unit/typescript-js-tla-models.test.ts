@@ -152,7 +152,7 @@ const worker = new Worker(
           : line,
       ).replace("\\nEXTENDS ESRuntime, ESCanonical", spec.mode === "compared" ? "\\nEXTENDS ESRuntime, ESCanonical, ESCanonicalPlain" : "\\nEXTENDS ESRuntime, ESCanonical")
         .replace(/^(EXTENDS .*)$/m, (line) => (isOperators ? line + ", ESNativePlain" : line))
-        .replace(/\\n====\\n$/, isOperators ? "\\n" + spec.operators + "\\n====\\n" : "\\n====\\n");
+        .replace(/\\n====\\n$/, (end) => (isOperators ? "\\n" + spec.operators : spec.override ? "\\n" + spec.override.definition : "") + end);
       // The code's text where the test changes it, in place of its tree. The unprepared mode reads
       // ESCanonical and ESNative as the spec's texts rather than as the runtime prepared them.
       const isChanged = changed !== compiled.loadModule("ProgramCode");
@@ -166,7 +166,7 @@ const worker = new Worker(
         // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
         config: isCompared
           ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
-          : compiled.config,
+          : compiled.config + (spec.override ? "\\nCONSTANT " + spec.override.name + " <- Overriding\\n" : ""),
         preparedModules,
         loadModule: (name) =>
           name === "ProgramCode"
@@ -252,6 +252,7 @@ const checkModel = (
   operators?: string,
   options: { isStrict?: boolean } = {},
   calls?: number,
+  override?: OperatorOverride,
 ) =>
   Promise.race([
     died,
@@ -265,6 +266,7 @@ const checkModel = (
         operators,
         isStrict: options.isStrict !== false,
         calls,
+        override,
       });
       pending.push(resolve);
     }),
@@ -273,6 +275,23 @@ const checkModel = (
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
 
 const SERVICE = join(import.meta.dirname, "../fixtures/typescript/cli/service");
+
+interface OperatorOverride {
+  name: string;
+  definition: string;
+}
+
+const checkOverride = (source: string, override: OperatorOverride) =>
+  checkModel(
+    source,
+    "spec.ts",
+    "canonical",
+    undefined,
+    undefined,
+    { isStrict: true },
+    undefined,
+    override,
+  );
 
 interface ServiceOptions {
   calls?: number;
@@ -290,6 +309,23 @@ interface NodeRun {
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
 const expectCounts = (result: ModelResult) => expect(getCounts(result), result.message);
+
+describe("runs what a host puts in place of an operator", () => {
+  it("with a limit on how deep calls go", async () => {
+    const source = `const getDepth = (depth: number): number => {
+  try {
+    return getDepth(depth + 1) + 0;
+  } catch (error) {
+    if (!(error instanceof RangeError) || error.message !== "Maximum call stack size exceeded") throw error;
+    return depth;
+  }
+};
+export const isLimited = () => getDepth(1) > 40 && getDepth(1) <= 50;
+`;
+    const override = { name: "CallDepthLimit", definition: "Overriding == 50" };
+    expect((await checkOverride(source, override)).status).toBe("success");
+  });
+});
 
 const getNativeStep = (action: string) =>
   new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m");
@@ -1051,8 +1087,8 @@ export const isRight = () => sold + stock === 2;
 
     it("fails where the rename skips the environment of a binding that a call waits to initialize", async () => {
       const result = await checkModel(bindingSource, "spec.ts", "compared", [
-        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty, !.c.value = PlainRenameReference(@, number, r)]`,
-        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty]`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.c.value = PlainRenameReference(@, number, r)]`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> a`,
       ]);
       expect(result.message).toContain("the native canonical form differs");
     });
@@ -2108,12 +2144,6 @@ console.log(JSON.stringify([value, seen]));`),
 
     it.each([
       [
-        "index",
-        getArm("index", "[a EXCEPT !.s = Empty]"),
-        getArm("index", "a"),
-        "{ const [next = [...seen, yield seen.length]] = []; seen = next; }",
-      ],
-      [
         "list",
         "!.c.value = PlainRenameValues(@, number, r)]",
         "!.c.value = @]",
@@ -2176,10 +2206,9 @@ console.log(JSON.stringify([value, seen]));`),
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
 
-    it("merges the states that differ only in the state a paused statement list left behind", async () => {
+    it("keeps no state that a paused statement list left behind", async () => {
       const source = getSource("const [_sent = yield n] = [];");
-      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
-      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 6, 11]);
     });
   });
 

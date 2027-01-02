@@ -57,6 +57,8 @@ export interface JsTlaRuntime {
   resumableSteps: ReadonlySet<string>;
   globals: ReadonlySet<string>;
   realm: HostRealm;
+  /** The runtime's modules, of which ESRuntime is last and whole. */
+  whole: readonly PreparedModule[];
   getExtension: (name: string) => PreparedModule | undefined;
 }
 
@@ -117,6 +119,9 @@ EXTENDS Naturals, Integers, Sequences, FiniteSets, TLC, ESBigNat, ESNumber, ESRu
 RootOrder(r) == r.c.type = "throw"
 ====
 `;
+
+export const getRoot = (webModules: readonly string[]) =>
+  ROOT.replace("ProgramCode", () => [...webModules, "ProgramCode"].join(", "));
 
 export const getScriptSteps = (ended: string) => `VARIABLE programDone
 ${getClockRuns("ApplyTo(RunProgram, t)")}
@@ -491,6 +496,7 @@ export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTla
   const MAX_VIEW_CACHE = 16;
   return {
     modules: parts.modules.slice(0, -1),
+    whole: parts.modules,
     getView: (names, leaves) => {
       const sortedNames = names.length > 1 ? names.toSorted() : names;
       const sortedLeaves = leaves.length > 1 ? leaves.toSorted() : leaves;

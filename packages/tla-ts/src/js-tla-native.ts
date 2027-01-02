@@ -6,7 +6,12 @@ import {
   TlaInvariantError,
 } from "./errors";
 import { parse } from "./parser";
-import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import {
+  canonicalCounts,
+  isCheckKept,
+  JS_TLA_CANONICAL_OPERATORS,
+  mapRange,
+} from "./js-tla-canonical";
 import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
@@ -24,9 +29,11 @@ import {
   FIELDS,
   getField,
   isFunctionValue,
+  hasEnumerableDomain,
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
+import { MovedObject } from "./moved-object";
 import { getCachedDomTablesJson, recordCachedDomTablesJson } from "./step-engine/native-code";
 import { CODE_KINDS, getStoredBody, type StoredCodeView } from "./lazy-body";
 import {
@@ -69,6 +76,34 @@ import {
   valuesEqual,
 } from "./values";
 
+import { ARGON_HALVES, fillArgon, getBlake } from "./web-argon";
+import {
+  blendChannels,
+  convolveChannel,
+  filterChannel,
+  runOscillator,
+  scaleChannel,
+  transformSamples,
+  type BlendPart,
+  type Filter,
+  type Samples,
+} from "./web-audio";
+import { getHeapViewDigest } from "./step-engine/heap-view";
+import { getFractionalPower } from "./fractional-power";
+import { coverShape, type CanvasBox, type CanvasEdges } from "./web-canvas";
+import { colorFrame, decodeAlpha, decodeLossless } from "./web-lossless";
+import { getDigest, stretchDigest } from "./web-digests";
+import { runSponge } from "./web-sponge";
+import {
+  decodeVideo,
+  encodeVideo,
+  fitVideo,
+  shadeVideo,
+  type VideoMemory,
+  type VideoPlane,
+  type VideoTables,
+} from "./web-video";
+
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
 const getType = (value: Value | undefined) => {
@@ -77,7 +112,7 @@ const getType = (value: Value | undefined) => {
 };
 
 const getList = (value: Value | undefined) =>
-  value === undefined ? undefined : getSequenceElements(value);
+  value !== undefined && hasEnumerableDomain(value) ? getSequenceElements(value) : undefined;
 
 const getTuple = (value: Value | undefined) =>
   isFunctionValue(value) ? getSequenceElements(value) : undefined;
@@ -313,6 +348,11 @@ const createDefine =
 
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
+
+const getDetached = (value: Value): Value =>
+  typeof value === "object" && (value.kind === "Function" || value.kind === "LazyFunction")
+    ? mapRange(value, getDetached)
+    : value;
 
 const getQualifiedAnswer = (
   expression: Expression,
@@ -675,12 +715,13 @@ const createJsTlaProgramOperators = (
       return checkLowered("LowerModel", args, context, lowered.lowerModel(args[0], context));
     }),
     define("LearnEval", 2, (args) => {
-      throw new TlaEvalSourceError(String(args[1]), args[0]);
+      throw new TlaEvalSourceError(String(args[1]), getDetached(args[0]));
     }),
     define("ProgramHostLearn", 1, (args, context) => {
-      const text = learner?.answerHost(args[0]);
+      const key = getDetached(args[0]);
+      const text = learner?.answerHost(key);
       if (learner === undefined || text === undefined || context === undefined) return undefined;
-      learner.keys.push(args[0]);
+      learner.keys.push(key);
       return evaluate(getAnswer(text, context.environment.definitions), context);
     }),
     define("ProgramHostDomOwners", 3, (args, context) => {
@@ -771,8 +812,8 @@ const createJsTlaProgramOperators = (
     }),
     ...createEvalStubs(define, "Stub", "this program's spec"),
     define("KeyedValues", 2, (args) => {
-      const keys = getTuple(args[0]);
-      const values = getTuple(args[1]);
+      const keys = getList(args[0]);
+      const values = getList(args[1]);
       return keys === undefined || values === undefined
         ? undefined
         : createKeyedFunction(keys, values);
@@ -1481,7 +1522,7 @@ const getFinite = (value: Value | undefined): Finite | undefined => {
   const kind = getField(value, FIELDS.k);
   const isNegative = getField(value, FIELDS.neg);
   const integer = getField(value, FIELDS.i);
-  const limbs = getTuple(getField(value, FIELDS.m));
+  const limbs = getList(getField(value, FIELDS.m));
   const exponent = getField(value, FIELDS.e);
   if (typeof isNegative !== "boolean" || limbs === undefined || typeof exponent !== "number") {
     return undefined;
@@ -1517,7 +1558,7 @@ const getDoubleValue = (value: Value | undefined) => {
   const isNegative = getField(value, FIELDS.neg);
   const isZero =
     isNegative === (kind === "nzero") &&
-    getTuple(getField(value, FIELDS.m))?.length === 0 &&
+    getList(getField(value, FIELDS.m))?.length === 0 &&
     getField(value, FIELDS.e) === 0;
   return isZero ? (isNegative ? -0 : 0) : undefined;
 };
@@ -1622,7 +1663,7 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
       return integer === undefined ? undefined : stringToUnits(String(integer));
     }),
     define("StrToNum", 1, (args) => {
-      const units = getTuple(getValue(args[0]));
+      const units = getList(getValue(args[0]));
       if (units === undefined || units.length === 0 || units.length > 11) return undefined;
       const sign = units[0] === PLUS || units[0] === MINUS ? units[0] : undefined;
       const digits = sign === undefined ? units : units.slice(1);
@@ -1644,7 +1685,16 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
     define("NumExponentiate", 2, (args) => {
       const base = getFinite(getValue(args[0]));
       const power = getField(getValue(args[1]), FIELDS.i);
-      if (base === undefined || getField(getValue(args[1]), FIELDS.k) !== "int") return undefined;
+      if (base === undefined) return undefined;
+      if (getField(getValue(args[1]), FIELDS.k) === "fin") {
+        const fraction = getFinite(getValue(args[1]));
+        if (fraction === undefined || Number.isInteger(getDouble(fraction)) || base.isNegative) {
+          return undefined;
+        }
+        const result = getFractionalPower(base, fraction);
+        return result === undefined ? undefined : createNumberRecord(shapes, result);
+      }
+      if (getField(getValue(args[1]), FIELDS.k) !== "int") return undefined;
       if (typeof power !== "number" || power < 1 || power > 2200) return undefined;
       const isInt = getField(getValue(args[0]), FIELDS.k) === "int";
       const bitLength = getBitLength(base.mantissa) + (isInt ? base.exponent : 0);
@@ -1657,6 +1707,12 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
       return value === undefined || value.exponent >= 0
         ? undefined
         : createNumberRecord(shapes, Math.floor(getDouble(value)));
+    }),
+    define("MathSqrt", 1, (args) => {
+      const value = getFinite(getValue(args[0]));
+      return value === undefined || value.isNegative
+        ? undefined
+        : createNumberRecord(shapes, Math.sqrt(getDouble(value)));
     }),
     define("NumCompare", 2, (args) => {
       const left = getNumber(getValue(args[0]));
@@ -1679,7 +1735,7 @@ const isLimbs = (values: Value[]): values is number[] => {
 };
 
 const getLimbs = (value: Value | undefined) => {
-  const limbs = getTuple(value);
+  const limbs = getList(value);
   return limbs !== undefined && isLimbs(limbs) ? limbs : undefined;
 };
 
@@ -1852,7 +1908,7 @@ const getIndexUnits = (key: Value | undefined) => {
   const type = getType(key);
   if (type === undefined) return undefined;
   if (type !== "string") return [];
-  const units = getTuple(getField(key, FIELDS.value));
+  const units = getList(getField(key, FIELDS.value));
   if (units === undefined || !isIntegers(units)) return undefined;
   return units.length > 0 &&
     units.every((unit) => unit >= 48 && unit <= 57) &&
@@ -1992,7 +2048,7 @@ const isChainWritable = (
 
 const putNewProp = (record: Value, key: Value, units: number[], descriptor: Value) => {
   const props = getField(record, FIELDS.props);
-  const keys = getTuple(getField(record, FIELDS.keys));
+  const keys = getList(getField(record, FIELDS.keys));
   if (!isFunctionValue(props) || keys === undefined) return undefined;
   const bucket = getBucket(units);
   const pair = createFunction([[key, descriptor]]);
@@ -2159,13 +2215,13 @@ const getHasBinding = (
 };
 
 const getUnitsValue = (value: Value | undefined) => {
-  const units = getTuple(value);
+  const units = getList(value);
   return units !== undefined && isIntegers(units) ? value : undefined;
 };
 
 const getModuleRecord = (state: Value, module: Value | undefined) =>
   typeof module === "number" && module >= 1
-    ? getTuple(getField(state, FIELDS.modules))?.[module - 1]
+    ? getList(getField(state, FIELDS.modules))?.[module - 1]
     : undefined;
 
 const getModuleEnvironment = (state: Value, record: Value | undefined) => {
@@ -2345,7 +2401,7 @@ const createBindingOperator = (
   );
 
 const isSameUnits = (name: Value | undefined, units: number[]) => {
-  const elements = getTuple(name);
+  const elements = getList(name);
   if (elements === undefined) return undefined;
   if (elements.length !== units.length) return false;
   for (let index = 0; index < units.length; index++) {
@@ -2390,7 +2446,7 @@ const getExportValue = (
   }
   const record = getModuleRecord(state, getField(slots, FIELDS.module));
   const kind = getField(record, FIELDS.kind);
-  const localExports = getTuple(getField(record, FIELDS.localExports));
+  const localExports = getList(getField(record, FIELDS.localExports));
   if (typeof kind !== "string" || kind === "synthetic" || localExports === undefined) {
     return undefined;
   }
@@ -2415,7 +2471,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
         getField(namespace, FIELDS.id) ?? 0,
       );
       const slots = getField(object, FIELDS.slots);
-      const exports = getTuple(getField(slots, FIELDS.exports));
+      const exports = getList(getField(slots, FIELDS.exports));
       const constants = getBindingConstants(context);
       if (
         slots === undefined ||
@@ -2432,7 +2488,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
       if (exports.length === 0)
         return createOk(shapes, state, shapes.type(["undefined"]), constants.empty);
       const key = evaluate(args[2], context);
-      const units = getTuple(getField(key, FIELDS.value));
+      const units = getList(getField(key, FIELDS.value));
       const result =
         units === undefined || !isIntegers(units)
           ? undefined
@@ -2445,7 +2501,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
         getField(args[1], FIELDS.id) ?? 0,
       );
       const slots = getField(object, FIELDS.slots);
-      const exports = getTuple(getField(slots, FIELDS.exports));
+      const exports = getList(getField(slots, FIELDS.exports));
       const constants = getBindingConstants(context);
       if (
         slots === undefined ||
@@ -2457,7 +2513,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
       }
       if (exports.length === 0)
         return createOk(shapes, args[0], shapes.type(["undefined"]), constants.empty);
-      const units = getTuple(getField(args[2], FIELDS.value));
+      const units = getList(getField(args[2], FIELDS.value));
       return units === undefined || !isIntegers(units)
         ? undefined
         : getExportValue(shapes, args[0], slots, exports, units, constants);
@@ -2661,7 +2717,7 @@ const exportIndexCache = new WeakMap<object, Map<string, Value> | null>();
 const getUnitsText = (value: Value | undefined): string | undefined => {
   if (typeof value !== "object" || value.kind !== "Function") return undefined;
   if (value instanceof TextUnits) return value.text;
-  const elements = getTuple(value);
+  const elements = getList(value);
   if (elements === undefined) return undefined;
   const len = elements.length;
   if (len === 0) return "";
@@ -2678,7 +2734,7 @@ const getExportEntryMap = (listVal: Value | undefined): Map<string, Value> | nul
   if (typeof listVal !== "object" || listVal.kind !== "Function") return null;
   const cached = exportIndexCache.get(listVal);
   if (cached !== undefined) return cached;
-  const entries = getTuple(listVal);
+  const entries = getList(listVal);
   if (entries === undefined) {
     exportIndexCache.set(listVal, null);
     return null;
@@ -2701,7 +2757,7 @@ const getSyntheticExportNames = (record: Value): Value[] | undefined => {
   const node = getField(record, MOD_FIELDS.node);
   if (node === undefined) return undefined;
   if (isModelValue(node)) return [DEFAULT_EXPORT_UNITS];
-  return getTuple(getField(node, MOD_FIELDS.exportNames));
+  return getList(getField(node, MOD_FIELDS.exportNames));
 };
 
 const getLoadedModuleIndex = (record: Value, request: Value | undefined): number | undefined => {
@@ -2765,7 +2821,7 @@ const resolveExportNative = (
     return resolveExportNative(modules, target, importName, importKey, visitedPairs, trackSet);
   }
   if (nameKey === "default") return NO_RESOLUTION_VALUE;
-  const starExports = getTuple(getField(record, MOD_FIELDS.starExports));
+  const starExports = getList(getField(record, MOD_FIELDS.starExports));
   if (starExports === undefined) return undefined;
   let star: Value = NO_RESOLUTION_VALUE;
   for (let i = 0; i < starExports.length; i++) {
@@ -2796,9 +2852,9 @@ const getExportedNamesNative = (
   if (kind === "synthetic") return getSyntheticExportNames(record);
   if (visited.has(modIndex)) return [];
   visited.add(modIndex);
-  const localExports = getTuple(getField(record, FIELDS.localExports));
-  const indirectExports = getTuple(getField(record, MOD_FIELDS.indirectExports));
-  const starExports = getTuple(getField(record, MOD_FIELDS.starExports));
+  const localExports = getList(getField(record, FIELDS.localExports));
+  const indirectExports = getList(getField(record, MOD_FIELDS.indirectExports));
+  const starExports = getList(getField(record, MOD_FIELDS.starExports));
   if (localExports === undefined || indirectExports === undefined || starExports === undefined) {
     return undefined;
   }
@@ -2908,7 +2964,7 @@ const createEsRuntimeOperators = (
       return units === undefined ? undefined : units.length > 0;
     }),
     define("CanonicalNumericIndexString", 1, (args) => {
-      const units = getTuple(getValue(args[0]));
+      const units = getList(getValue(args[0]));
       if (units === undefined || !isIntegers(units)) return undefined;
       if (units.some((unit) => !NUMBER_STRING_UNITS.has(unit))) return shapes.type(["undefined"]);
       const integer = getCanonicalInteger(units);
@@ -2946,14 +3002,14 @@ const createEsRuntimeOperators = (
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);
       const size = getField(objects, FIELDS.size);
-      const pages = getTuple(getField(objects, FIELDS.pages));
+      const pages = getList(getField(objects, FIELDS.pages));
       const empty = getConstant(context, "Empty");
       if (state === undefined || typeof size !== "number" || pages === undefined) return undefined;
       if (empty === undefined) return undefined;
       for (let first = 0; first < size; first += HEAP_PAGE_SIZE) {
         const page = pages[first / HEAP_PAGE_SIZE];
         const canonical = page !== undefined && isCanonicalPage(page) ? page : undefined;
-        const records = canonical?.records ?? getTuple(page);
+        const records = canonical?.records ?? getList(page);
         if (records === undefined) return undefined;
         for (let slot = 0; slot < HEAP_PAGE_SIZE && first + slot < size; slot++) {
           if (canonical !== undefined) {
@@ -2981,7 +3037,7 @@ const createEsRuntimeOperators = (
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
     }),
     define("HostValueIn", 1, (args) => {
-      const values = getTuple(getValue(args[0]));
+      const values = getList(getValue(args[0]));
       if (values === undefined) return undefined;
       for (let index = 0; index < values.length; index++) {
         const value = values[index];
@@ -2994,7 +3050,7 @@ const createEsRuntimeOperators = (
       const state = getValue(args[0]);
       const end = getValue(args[1]);
       const from = getValue(args[2]);
-      const keys = getTuple(getValue(args[3]));
+      const keys = getList(getValue(args[3]));
       const constants = context === undefined ? undefined : getBindingConstants(context);
       if (
         state === undefined ||
@@ -3021,7 +3077,7 @@ const createEsRuntimeOperators = (
     createIdentifierValue(callReplaced, shapes),
     ...(IS_STEP_ENGINE_ON ? createStepEngineRuntimeOperators(callReplaced) : []),
     define("SortDistinctUnits", 1, (args) => {
-      const list = getTuple(getValue(args[0]));
+      const list = getList(getValue(args[0]));
       if (list === undefined) return undefined;
       if (list.length <= 1) {
         if (list.length === 1 && getUnitsText(list[0]) === undefined) return undefined;
@@ -3048,7 +3104,7 @@ const createEsRuntimeOperators = (
       const state = getValue(args[0]);
       const modIndex = getValue(args[1]);
       const starSetVal = getValue(args[2]);
-      const modules = getTuple(getField(state, FIELDS.modules));
+      const modules = getList(getField(state, FIELDS.modules));
       if (
         modules === undefined ||
         typeof modIndex !== "number" ||
@@ -3072,7 +3128,7 @@ const createEsRuntimeOperators = (
       const modIndex = getValue(args[1]);
       const nameVal = getValue(args[2]);
       const resolveSetVal = getValue(args[3]);
-      const modules = getTuple(getField(state, FIELDS.modules));
+      const modules = getList(getField(state, FIELDS.modules));
       const nameKey = getUnitsText(nameVal);
       if (
         modules === undefined ||
@@ -3086,7 +3142,7 @@ const createEsRuntimeOperators = (
       }
       const visitedPairs = new Map<string, Value | null>();
       for (let i = 0; i < resolveSetVal.elements.length; i++) {
-        const pair = getTuple(resolveSetVal.elements[i]);
+        const pair = getList(resolveSetVal.elements[i]);
         if (pair === undefined || pair.length !== 2 || typeof pair[0] !== "number") {
           return undefined;
         }
@@ -3107,7 +3163,7 @@ const createEsRuntimeOperators = (
       const state = getValue(args[0]);
       const modIndex = getValue(args[1]);
       const nameVal = getValue(args[2]);
-      const modules = getTuple(getField(state, FIELDS.modules));
+      const modules = getList(getField(state, FIELDS.modules));
       const nameKey = getUnitsText(nameVal);
       if (
         modules === undefined ||
@@ -3122,7 +3178,7 @@ const createEsRuntimeOperators = (
       return getField(result, FIELDS.kind) === "binding";
     }),
     define("KeyIndex", 2, (args, context) => {
-      const list = getTuple(getValue(args[0]));
+      const list = getList(getValue(args[0]));
       const value = getValue(args[1]);
       const empty = getConstant(context, "Empty");
       if (list === undefined || value === undefined || empty === undefined) return undefined;
@@ -3149,8 +3205,8 @@ const createEsRuntimeOperators = (
     define("RxInput", 2, getRegExpInput),
     define("RxSetPrefix", 4, getPropertyRun),
     define("CodeUnitsOfRuns", 2, (args) => {
-      const starts = getTuple(getValue(args[0]));
-      const ends = getTuple(getValue(args[1]));
+      const starts = getList(getValue(args[0]));
+      const ends = getList(getValue(args[1]));
       return starts === undefined || ends === undefined
         ? undefined
         : getCodeUnitsOfRuns(starts, ends);
@@ -3187,7 +3243,7 @@ const createEsRuntimeOperators = (
         : createTuple(getFloatBytes(round(value), precision, exponentBits));
     }),
     define("FloatFromBytes", 2, (args) => {
-      const bytes = getTuple(getValue(args[0]));
+      const bytes = getList(getValue(args[0]));
       const precision = getField(getValue(args[1]), FIELDS.precision);
       const exponentBits = getField(getValue(args[1]), FIELDS.exponentBits);
       if (bytes === undefined || !isIntegers(bytes)) return undefined;
@@ -3220,7 +3276,7 @@ const getRegExpInput = (args: Value[]) => {
       ["starts", createTuple([])],
     ]);
   }
-  const units = getTuple(input);
+  const units = getList(input);
   if (units === undefined || !isIntegers(units)) return undefined;
   let length = units.length;
   for (let index = 1; index < units.length; index++) {
@@ -3256,8 +3312,8 @@ const getPropertyRanges = (property: Value | undefined, context: Context | undef
   const environment = context.environment;
   const table = environment.definitions.get("RegExpPropertyRanges@ESRuntime");
   if (table === undefined) return undefined;
-  const properties = getTuple(getStartupValue(table, environment));
-  return getTuple(properties?.[id - 1]);
+  const properties = getList(getStartupValue(table, environment));
+  return getList(properties?.[id - 1]);
 };
 
 const isInRanges = (ranges: Value[], code: number) => {
@@ -3294,7 +3350,7 @@ const getPropertyRun = (args: Value[], context: Context | undefined) => {
   }
   const ranges = getPropertyRanges(isComplement ? getField(set, FIELDS.right) : set, context);
   if (ranges === undefined) return undefined;
-  const chars = getTuple(getField(getValue(args[0]), FIELDS.in));
+  const chars = getList(getField(getValue(args[0]), FIELDS.in));
   if (chars === undefined) return undefined;
 
   const shouldMatchMembers = isComplement === isInverted;
@@ -3348,6 +3404,769 @@ export interface HostLearner {
   keys: Value[];
 }
 
+const getOctets = (value: Value | undefined) => {
+  const items = getList(value);
+  if (items === undefined) return undefined;
+  const octets = new Uint8Array(items.length);
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    if (typeof item !== "number") return undefined;
+    octets[index] = item;
+    if (octets[index] !== item) return undefined;
+  }
+  return octets;
+};
+
+const getNatural = (value: Value | undefined) => {
+  const limbs = getLimbs(value);
+  if (limbs === undefined) return undefined;
+  let natural = 0n;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    natural = (natural << 15n) | BigInt(limbs[index]);
+  }
+  return natural;
+};
+
+const raisePower = (base: bigint, exponent: bigint, modulus: bigint) => {
+  let power = 1n;
+  let square = base % modulus;
+  for (let rest = exponent; rest > 0n; rest >>= 1n) {
+    if (rest & 1n) power = (power * square) % modulus;
+    square = (square * square) % modulus;
+  }
+  return power;
+};
+
+const createNatural = (natural: bigint) => {
+  const limbs: number[] = [];
+  for (let rest = natural; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
+  return createTuple(limbs);
+};
+
+const readBlock = (value: Value, memory: Uint32Array, start: number) => {
+  const words = getList(value);
+  if (words === undefined || words.length * 2 !== ARGON_HALVES) return false;
+  for (let index = 0; index < words.length; index++) {
+    const parts = getList(words[index]);
+    if (parts === undefined || parts.length !== 4) return false;
+    const top = parts[0];
+    const high = parts[1];
+    const middle = parts[2];
+    const low = parts[3];
+    if (
+      typeof top !== "number" ||
+      typeof high !== "number" ||
+      typeof middle !== "number" ||
+      typeof low !== "number"
+    ) {
+      return false;
+    }
+    memory[start + 2 * index] = middle * 65536 + low;
+    memory[start + 2 * index + 1] = top * 65536 + high;
+  }
+  return true;
+};
+
+const createBlock = (halves: Uint32Array) =>
+  createTuple(
+    Array.from({ length: halves.length / 2 }, (_value, index) => {
+      const low = halves[2 * index];
+      const high = halves[2 * index + 1];
+      return createTuple([high >>> 16, high & 0xffff, low >>> 16, low & 0xffff]);
+    }),
+  );
+
+const WAVE_FIELDS = {
+  real: createField("real"),
+  imag: createField("imag"),
+  peak: createField("peak"),
+};
+
+const FLOAT_PRECISION = 24;
+const FLOAT_EXPONENT_BITS = 8;
+
+const isSilent = (value: Value | undefined) =>
+  typeof value === "object" && value.kind === "ModelValue" && value.name === "Empty";
+
+const getSamples = (value: Value | undefined): Samples | undefined => {
+  const items = getList(value);
+  if (items === undefined) return undefined;
+  const samples = new Float64Array(items.length);
+  for (let index = 0; index < items.length; index++) {
+    const sample = getNumber(items[index]);
+    if (sample === undefined) return undefined;
+    samples[index] = sample;
+  }
+  return samples;
+};
+
+const createSample = (shapes: Shapes, value: number) =>
+  createNumberRecord(shapes, value) ??
+  shapes.number([Number.isNaN(value) ? "nan" : "inf", value < 0, 0, EMPTY_TUPLE_VALUE, 0]);
+
+const createSamples = (shapes: Shapes, samples: Samples) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const values = new Array<Value>(samples.length);
+  for (let index = 0; index < samples.length; index++) {
+    values[index] = createSample(shapes, samples[index]);
+  }
+  return createTuple(values);
+};
+
+const getFilters = (value: Value | undefined): Filter[] | undefined => {
+  const filters: Filter[] = [];
+  for (const item of getList(value) ?? []) {
+    const filter = getList(item);
+    const forward = getSamples(filter?.[0]);
+    const back = getSamples(filter?.[1]);
+    if (forward === undefined || back === undefined) return undefined;
+    filters.push({ forward, back });
+  }
+  return filters.length === 0 ? undefined : filters;
+};
+
+const createAudioOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const shapes = createShapes();
+  return [
+    define("WaveBytes", 1, (args) => {
+      const samples = getSamples(getValue(args[0]));
+      if (samples === undefined) return undefined;
+      const octets: number[] = [];
+      for (let index = 0; index < samples.length; index++) {
+        const bytes = getFloatBytes(
+          Math.fround(samples[index]),
+          FLOAT_PRECISION,
+          FLOAT_EXPONENT_BITS,
+        );
+        octets.push(bytes[0], bytes[1], bytes[2], bytes[3]);
+      }
+      return createTuple(octets);
+    }),
+    define("WaveOfBytes", 1, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      if (octets === undefined) return undefined;
+      const samples = new Float64Array(Math.floor(octets.length / 4));
+      const view = new DataView(octets.buffer);
+      for (let index = 0; index < samples.length; index++) {
+        samples[index] = view.getFloat32(4 * index, true);
+      }
+      return createSamples(shapes, samples);
+    }),
+    define("WaveBlend", 1, (args) => {
+      const parts: BlendPart[] = [];
+      for (const item of getList(getValue(args[0])) ?? []) {
+        const part = getList(item);
+        if (isSilent(part?.[1])) continue;
+        const gain = getNumber(part?.[0]);
+        const channel = getSamples(part?.[1]);
+        if (gain === undefined || channel === undefined) return undefined;
+        parts.push({ gain, channel });
+      }
+      return parts.length === 0 || (parts.length === 1 && parts[0].gain === 1)
+        ? undefined
+        : createSamples(shapes, blendChannels(parts));
+    }),
+    define("WaveScaled", 2, (args) => {
+      const gains = getSamples(getValue(args[1]));
+      if (gains === undefined || (gains.length === 1 && gains[0] === 1)) return undefined;
+      const channel = getSamples(getValue(args[0]));
+      return channel && createSamples(shapes, scaleChannel(channel, gains));
+    }),
+    define("WaveTurns", 2, (args) => {
+      const real = getSamples(getValue(args[0]));
+      const imag = getSamples(getValue(args[1]));
+      if (real === undefined || imag === undefined) return undefined;
+      const turned = transformSamples(real, imag);
+      return createTuple([createSamples(shapes, turned.real), createSamples(shapes, turned.imag)]);
+    }),
+    define("WaveSpun", 8, (args) => {
+      const wave = getValue(args[0]);
+      const real = getSamples(getField(wave, WAVE_FIELDS.real));
+      const imag = getSamples(getField(wave, WAVE_FIELDS.imag));
+      const peak = getNumber(getField(wave, WAVE_FIELDS.peak));
+      const frequencies = getSamples(getValue(args[1]));
+      const start = getNumber(getValue(args[2]));
+      const end = getNumber(getValue(args[3]));
+      const frame = getValue(args[4]);
+      const rate = getNumber(getValue(args[5]));
+      const count = getValue(args[6]);
+      const memory = getValue(args[7]);
+      const phase = getNumber(memory);
+      if (
+        real === undefined ||
+        imag === undefined ||
+        peak === undefined ||
+        frequencies === undefined ||
+        start === undefined ||
+        end === undefined ||
+        typeof frame !== "number" ||
+        rate === undefined ||
+        typeof count !== "number" ||
+        memory === undefined ||
+        (phase === undefined && !isSilent(memory))
+      ) {
+        return undefined;
+      }
+      const spun = runOscillator({
+        real,
+        imag,
+        peak,
+        frequencies,
+        start,
+        end,
+        frame,
+        rate,
+        count,
+        phase,
+      });
+      return createTuple([
+        createSamples(shapes, spun.channel),
+        spun.phase === undefined ? memory : createSample(shapes, spun.phase),
+      ]);
+    }),
+    define("WaveFiltered", 4, (args) => {
+      const input = getValue(args[0]);
+      const filters = getFilters(getValue(args[1]));
+      const count = getValue(args[2]);
+      const memory = getList(getValue(args[3]));
+      const inputs = getSamples(memory?.[0]);
+      const outputs = getSamples(memory?.[1]);
+      if (
+        filters === undefined ||
+        typeof count !== "number" ||
+        inputs === undefined ||
+        outputs === undefined
+      ) {
+        return undefined;
+      }
+      const isAtRest =
+        inputs.every((value) => value === 0) && outputs.every((value) => value === 0);
+      if (isSilent(input) && isAtRest) return undefined;
+      const channel = isSilent(input) ? new Float64Array(count) : getSamples(input);
+      if (channel === undefined) return undefined;
+      const filtered = filterChannel(channel, filters, { inputs, outputs });
+      return createTuple([
+        createSamples(shapes, filtered),
+        createTuple([createSamples(shapes, inputs), createSamples(shapes, outputs)]),
+      ]);
+    }),
+    define("WaveConvolved", 3, (args) => {
+      const past = getSamples(getValue(args[0]));
+      const response = getSamples(getValue(args[1]));
+      const count = getValue(args[2]);
+      return past === undefined || response === undefined || typeof count !== "number"
+        ? undefined
+        : createSamples(shapes, convolveChannel(past, response, count));
+    }),
+  ];
+};
+
+const VIDEO_PAGE = 256;
+
+const VIDEO_FIELDS = {
+  coefficients: createField("coefficients"),
+  coefficientUpdates: createField("coefficientUpdates"),
+  vectors: createField("vectors"),
+  vectorUpdates: createField("vectorUpdates"),
+  blockModes: createField("blockModes"),
+  steadyQuantizers: createField("steadyQuantizers"),
+  otherQuantizers: createField("otherQuantizers"),
+  width: createField("width"),
+  height: createField("height"),
+  lumaModes: createField("lumaModes"),
+  chromaModes: createField("chromaModes"),
+  isAbsolute: createField("isAbsolute"),
+  segmentQuantizers: createField("segmentQuantizers"),
+  segmentLevels: createField("segmentLevels"),
+  segments: createField("segments"),
+  deltas: createField("deltas"),
+  last: createField("last"),
+  golden: createField("golden"),
+  other: createField("other"),
+  pages: createField("pages"),
+  size: createField("size"),
+  quantizer: createField("quantizer"),
+  frame: createField("frame"),
+  isKept: createField("isKept"),
+  bytes: createField("bytes"),
+};
+
+const getIntegers = (value: Value | undefined) => {
+  const items = getList(value);
+  if (items === undefined) return undefined;
+  const integers = new Int16Array(items.length);
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    if (typeof item !== "number") return undefined;
+    integers[index] = item;
+  }
+  return integers;
+};
+
+const getBlockOctets = (block: Value | undefined) => {
+  const size = getField(block, VIDEO_FIELDS.size);
+  const pages = getList(getField(block, VIDEO_FIELDS.pages));
+  if (typeof size !== "number" || pages === undefined) return undefined;
+  const octets = new Uint8Array(size);
+  for (let index = 0; index < pages.length; index++) {
+    const page = getList(pages[index]);
+    if (page === undefined) return undefined;
+    const from = index * VIDEO_PAGE;
+    for (let place = 0; place < page.length; place++) {
+      const octet = page[place];
+      if (typeof octet !== "number") return undefined;
+      octets[from + place] = octet;
+    }
+  }
+  return octets;
+};
+
+const createOctetBlock = (shape: Shape, octets: Uint8Array) => {
+  const pages: Value[] = [];
+  for (let from = 0; from < octets.length; from += VIDEO_PAGE) {
+    pages.push(createTuple([...octets.subarray(from, from + VIDEO_PAGE)]));
+  }
+  return shape([octets.length, createTuple(pages)]);
+};
+
+const getVideoTables = (value: Value | undefined): VideoTables | undefined => {
+  const coefficients = getOctets(getField(value, VIDEO_FIELDS.coefficients));
+  const coefficientUpdates = getOctets(getField(value, VIDEO_FIELDS.coefficientUpdates));
+  const vectors = getOctets(getField(value, VIDEO_FIELDS.vectors));
+  const vectorUpdates = getOctets(getField(value, VIDEO_FIELDS.vectorUpdates));
+  const blockModes = getOctets(getField(value, VIDEO_FIELDS.blockModes));
+  const steadyQuantizers = getIntegers(getField(value, VIDEO_FIELDS.steadyQuantizers));
+  const otherQuantizers = getIntegers(getField(value, VIDEO_FIELDS.otherQuantizers));
+  return coefficients &&
+    coefficientUpdates &&
+    vectors &&
+    vectorUpdates &&
+    blockModes &&
+    steadyQuantizers &&
+    otherQuantizers
+    ? {
+        coefficients,
+        coefficientUpdates,
+        vectors,
+        vectorUpdates,
+        blockModes,
+        steadyQuantizers,
+        otherQuantizers,
+      }
+    : undefined;
+};
+
+const getVideoMemory = (value: Value | undefined): VideoMemory | undefined => {
+  const width = getField(value, VIDEO_FIELDS.width);
+  const height = getField(value, VIDEO_FIELDS.height);
+  const coefficients = getOctets(getField(value, VIDEO_FIELDS.coefficients));
+  const lumaModes = getOctets(getField(value, VIDEO_FIELDS.lumaModes));
+  const chromaModes = getOctets(getField(value, VIDEO_FIELDS.chromaModes));
+  const vectors = getOctets(getField(value, VIDEO_FIELDS.vectors));
+  const segmentQuantizers = getIntegers(getField(value, VIDEO_FIELDS.segmentQuantizers));
+  const segmentLevels = getIntegers(getField(value, VIDEO_FIELDS.segmentLevels));
+  const segments = getOctets(getField(value, VIDEO_FIELDS.segments));
+  const deltas = getIntegers(getField(value, VIDEO_FIELDS.deltas));
+  const lastBlock = getField(value, VIDEO_FIELDS.last);
+  const goldenBlock = getField(value, VIDEO_FIELDS.golden);
+  const otherBlock = getField(value, VIDEO_FIELDS.other);
+  const last = getBlockOctets(lastBlock);
+  const golden = goldenBlock === lastBlock ? last : getBlockOctets(goldenBlock);
+  const other = otherBlock === goldenBlock ? golden : getBlockOctets(otherBlock);
+  return typeof width === "number" &&
+    typeof height === "number" &&
+    coefficients &&
+    lumaModes &&
+    chromaModes &&
+    vectors &&
+    segmentQuantizers &&
+    segmentLevels &&
+    segments &&
+    deltas &&
+    last &&
+    golden &&
+    other
+    ? {
+        width,
+        height,
+        coefficients,
+        lumaModes,
+        chromaModes,
+        vectors,
+        isAbsolute: getField(value, VIDEO_FIELDS.isAbsolute) === true,
+        segmentQuantizers,
+        segmentLevels,
+        segments,
+        deltas,
+        last,
+        golden,
+        other,
+      }
+    : undefined;
+};
+
+const getVideoPlanes = (value: Value | undefined) => {
+  const items = getList(value);
+  if (items === undefined) return undefined;
+  const planes: VideoPlane[] = [];
+  for (let index = 0; index < items.length; index++) {
+    const width = getField(items[index], VIDEO_FIELDS.width);
+    const height = getField(items[index], VIDEO_FIELDS.height);
+    const octets = getOctets(getField(items[index], VIDEO_FIELDS.bytes));
+    if (typeof width !== "number" || typeof height !== "number" || octets === undefined) {
+      return undefined;
+    }
+    planes.push({ width, height, octets });
+  }
+  return planes;
+};
+
+const createVideoOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const blockShape = createShape(["size", "pages"]);
+  const decodedShape = createShape(["memory", "frame", "isShown"]);
+  const encodedShape = createShape(["bytes", "frame"]);
+  const planeShape = createShape(["width", "height", "bytes"]);
+  const memoryShape = createShape([
+    "width",
+    "height",
+    "coefficients",
+    "lumaModes",
+    "chromaModes",
+    "vectors",
+    "isAbsolute",
+    "segmentQuantizers",
+    "segmentLevels",
+    "segments",
+    "deltas",
+    "last",
+    "golden",
+    "other",
+  ]);
+  return [
+    define("VpRun", 3, (args) => {
+      const tables = getVideoTables(getValue(args[0]));
+      const old = getValue(args[1]);
+      const memory = getVideoMemory(old);
+      const octets = getOctets(getValue(args[2]));
+      if (tables === undefined || octets === undefined) return undefined;
+      const decoded = decodeVideo(tables, memory, octets);
+      if (decoded === undefined) return undefined;
+      const next = decoded.memory;
+      const frame = createOctetBlock(blockShape, decoded.frame);
+      const getBlock = (reference: Uint8Array) =>
+        reference === decoded.frame
+          ? frame
+          : (getField(
+              old,
+              reference === memory?.last
+                ? VIDEO_FIELDS.last
+                : reference === memory?.golden
+                  ? VIDEO_FIELDS.golden
+                  : VIDEO_FIELDS.other,
+            ) ?? frame);
+      return decodedShape([
+        memoryShape([
+          next.width,
+          next.height,
+          createTuple([...next.coefficients]),
+          createTuple([...next.lumaModes]),
+          createTuple([...next.chromaModes]),
+          createTuple([...next.vectors]),
+          next.isAbsolute,
+          createTuple([...next.segmentQuantizers]),
+          createTuple([...next.segmentLevels]),
+          createTuple([...next.segments]),
+          createTuple([...next.deltas]),
+          getBlock(next.last),
+          getBlock(next.golden),
+          getBlock(next.other),
+        ]),
+        frame,
+        decoded.isShown,
+      ]);
+    }),
+    define("VpPack", 3, (args) => {
+      const tables = getVideoTables(getValue(args[0]));
+      const lastBlock = getValue(args[1]);
+      const last = getBlockOctets(lastBlock);
+      const source = getValue(args[2]);
+      const width = getField(source, VIDEO_FIELDS.width);
+      const height = getField(source, VIDEO_FIELDS.height);
+      const quantizer = getField(source, VIDEO_FIELDS.quantizer);
+      const frame = getBlockOctets(getField(source, VIDEO_FIELDS.frame));
+      if (
+        tables === undefined ||
+        (last === undefined && isFunctionValue(lastBlock)) ||
+        typeof width !== "number" ||
+        typeof height !== "number" ||
+        typeof quantizer !== "number" ||
+        frame === undefined
+      ) {
+        return undefined;
+      }
+      const isKept = getField(source, VIDEO_FIELDS.isKept) === true;
+      const encoded = encodeVideo(tables, { width, height, quantizer, frame, isKept }, last);
+      return encodedShape([
+        createTuple(encoded.octets),
+        createOctetBlock(blockShape, encoded.frame),
+      ]);
+    }),
+    define("VpShaded", 3, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const width = getValue(args[1]);
+      const height = getValue(args[2]);
+      if (octets === undefined || typeof width !== "number" || typeof height !== "number") {
+        return undefined;
+      }
+      return createTuple(
+        shadeVideo(octets, width, height).map((plane) =>
+          planeShape([plane.width, plane.height, createTuple([...plane.octets])]),
+        ),
+      );
+    }),
+    define("VpFitted", 3, (args) => {
+      const planes = getVideoPlanes(getValue(args[0]));
+      const width = getValue(args[1]);
+      const height = getValue(args[2]);
+      return planes === undefined || typeof width !== "number" || typeof height !== "number"
+        ? undefined
+        : createOctetBlock(blockShape, fitVideo(planes, width, height));
+    }),
+  ];
+};
+
+const createPictureOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const blockShape = createShape(["size", "pages"]);
+  const defineDecoder = (name: string, decode: typeof decodeLossless) =>
+    define(name, 4, (args) => {
+      const offsets = getIntegers(getValue(args[0]));
+      const octets = getOctets(getValue(args[1]));
+      const width = getValue(args[2]);
+      const height = getValue(args[3]);
+      if (
+        offsets === undefined ||
+        octets === undefined ||
+        typeof width !== "number" ||
+        typeof height !== "number"
+      ) {
+        return undefined;
+      }
+      const decoded = decode(offsets, octets, width, height);
+      return decoded && createOctetBlock(blockShape, decoded);
+    });
+  return [
+    defineDecoder("WebpLossless", decodeLossless),
+    defineDecoder("WebpAlpha", decodeAlpha),
+    define("WebpColored", 4, (args) => {
+      const frame = getBlockOctets(getValue(args[0]));
+      const alphaBlock = getValue(args[1]);
+      const alphas = getBlockOctets(alphaBlock);
+      const width = getValue(args[2]);
+      const height = getValue(args[3]);
+      if (
+        frame === undefined ||
+        (alphas === undefined && isFunctionValue(alphaBlock)) ||
+        typeof width !== "number" ||
+        typeof height !== "number"
+      ) {
+        return undefined;
+      }
+      return createOctetBlock(blockShape, colorFrame(frame, alphas, width, height));
+    }),
+  ];
+};
+
+const CANVAS_FIELDS = {
+  edges: createField("edges"),
+  isEvenOdd: createField("isEvenOdd"),
+  box: createField("box"),
+  top: createField("top"),
+  bottom: createField("bottom"),
+  x: createField("x"),
+  run: createField("run"),
+  way: createField("way"),
+};
+
+const getCanvasBox = (value: Value | undefined): CanvasBox | undefined => {
+  const sides = getList(value);
+  if (sides?.length !== 4) return undefined;
+  const left = sides[0];
+  const top = sides[1];
+  const width = sides[2];
+  const height = sides[3];
+  return typeof left === "number" &&
+    typeof top === "number" &&
+    typeof width === "number" &&
+    typeof height === "number"
+    ? { left, top, width, height }
+    : undefined;
+};
+
+const getCanvasEdges = (value: Value | undefined): CanvasEdges | undefined => {
+  const items = getList(value);
+  if (items === undefined) return undefined;
+  const edges = {
+    tops: new Float64Array(items.length),
+    bottoms: new Float64Array(items.length),
+    places: new Float64Array(items.length),
+    runs: new Float64Array(items.length),
+    ways: new Int8Array(items.length),
+  };
+  for (let index = 0; index < items.length; index++) {
+    const top = getNumber(getField(items[index], CANVAS_FIELDS.top));
+    const bottom = getNumber(getField(items[index], CANVAS_FIELDS.bottom));
+    const place = getNumber(getField(items[index], CANVAS_FIELDS.x));
+    const run = getNumber(getField(items[index], CANVAS_FIELDS.run));
+    const way = getField(items[index], CANVAS_FIELDS.way);
+    if (
+      top === undefined ||
+      bottom === undefined ||
+      place === undefined ||
+      run === undefined ||
+      typeof way !== "number"
+    ) {
+      return undefined;
+    }
+    edges.tops[index] = top;
+    edges.bottoms[index] = bottom;
+    edges.places[index] = place;
+    edges.runs[index] = run;
+    edges.ways[index] = way;
+  }
+  return edges;
+};
+
+const createCanvasOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  return [
+    define("CanvasCover", 2, (args) => {
+      const shape = getValue(args[0]);
+      const box = getCanvasBox(getValue(args[1]));
+      const reach = getCanvasBox(getField(shape, CANVAS_FIELDS.box));
+      const edges = getCanvasEdges(getField(shape, CANVAS_FIELDS.edges));
+      if (box === undefined || reach === undefined || edges === undefined) return undefined;
+      const isEvenOdd = getField(shape, CANVAS_FIELDS.isEvenOdd) === true;
+      return createTuple([...coverShape(edges, isEvenOdd, reach, box)]);
+    }),
+  ];
+};
+
+const findUnits = (units: Value[], sought: Value[], from: number) => {
+  const last = units.length - sought.length;
+  for (let index = from; index <= last; index++) {
+    let count = 0;
+    while (count < sought.length && units[index + count] === sought[count]) count++;
+    if (count === sought.length) return index + 1;
+  }
+  return 0;
+};
+
+const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  return [
+    ...createAudioOperators(callReplaced),
+    ...createVideoOperators(callReplaced),
+    ...createPictureOperators(callReplaced),
+    ...createCanvasOperators(callReplaced),
+    define("TourSeen", 3, (args) => {
+      const state = getValue(args[0]);
+      const start = getValue(args[1]);
+      const names = getValue(args[2]);
+      return state === undefined || start === undefined || names === undefined
+        ? undefined
+        : getHeapViewDigest(state, start, names);
+    }),
+    define("WebMoveObject", 3, (args) => {
+      const source = getValue(args[0]);
+      const offset = getValue(args[1]);
+      const page = getValue(args[2]);
+      return isFunctionValue(source) && typeof offset === "number" && typeof page === "number"
+        ? new MovedObject(source, offset, page)
+        : undefined;
+    }),
+    define("FetchFind", 3, (args) => {
+      const units = getList(getValue(args[0]));
+      const sought = getList(getValue(args[1]));
+      const from = getValue(args[2]);
+      return units === undefined || sought === undefined || typeof from !== "number" || from < 1
+        ? undefined
+        : findUnits(units, sought, from - 1);
+    }),
+    define("DigestOf", 2, (args) => {
+      const name = getValue(args[0]);
+      const octets = getOctets(getValue(args[1]));
+      const digest =
+        typeof name === "string" && octets !== undefined ? getDigest(name, octets) : undefined;
+      return digest && createTuple([...digest]);
+    }),
+    define("StretchFrom", 5, (args) => {
+      const name = getValue(args[0]);
+      const padded = getOctets(getValue(args[1]));
+      const last = getOctets(getValue(args[2]));
+      const sum = getOctets(getValue(args[3]));
+      const count = getValue(args[4]);
+      if (typeof name !== "string" || typeof count !== "number") return undefined;
+      if (padded === undefined || last === undefined || sum === undefined) return undefined;
+      const stretched = stretchDigest(name, padded, last, sum, count);
+      return stretched && createTuple([...stretched]);
+    }),
+    define("SpongeRun", 5, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const rate = getValue(args[1]);
+      const suffix = getValue(args[2]);
+      const rounds = getValue(args[3]);
+      const size = getValue(args[4]);
+      return octets === undefined ||
+        typeof rate !== "number" ||
+        typeof suffix !== "number" ||
+        typeof rounds !== "number" ||
+        typeof size !== "number"
+        ? undefined
+        : createTuple([...runSponge(octets, rate, suffix, rounds, size)]);
+    }),
+    define("BlakeOf", 2, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const size = getValue(args[1]);
+      return octets === undefined || typeof size !== "number"
+        ? undefined
+        : createTuple([...getBlake(octets, size)]);
+    }),
+    define("ArgonFill", 5, (args) => {
+      const starts = getList(getValue(args[0]));
+      const lanes = getValue(args[1]);
+      const columns = getValue(args[2]);
+      const passes = getValue(args[3]);
+      const type = getValue(args[4]);
+      if (
+        starts === undefined ||
+        typeof lanes !== "number" ||
+        typeof columns !== "number" ||
+        typeof passes !== "number" ||
+        typeof type !== "number"
+      ) {
+        return undefined;
+      }
+      const memory = new Uint32Array(starts.length * ARGON_HALVES);
+      for (let block = 0; block < starts.length; block++) {
+        if (block % columns < 2 && !readBlock(starts[block], memory, block * ARGON_HALVES)) {
+          return undefined;
+        }
+      }
+      return createBlock(fillArgon(memory, { lanes, columns, passes, type }));
+    }),
+    define("BigPower", 3, (args) => {
+      const base = getNatural(getValue(args[0]));
+      const exponent = getNatural(getValue(args[1]));
+      const modulus = getNatural(getValue(args[2]));
+      if (base === undefined || exponent === undefined || !modulus) return undefined;
+      return createNatural(raisePower(base, exponent, modulus));
+    }),
+  ];
+};
+
 export interface Natives {
   getOverrides: (
     name: string,
@@ -3377,6 +4196,7 @@ export const natives: Natives = {
     if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
     if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced, maxHeapObjects);
+    if (name === "ESDom") return createWebOperators(callReplaced);
     if (name === "ProgramCode") {
       return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
     }

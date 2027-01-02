@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Field notes</title>
+    <script src="observe.js"></script>
+    <style>
+      body {
+        margin: 0;
+        color: #222;
+        line-height: 1.5;
+      }
+      header {
+        background: #0a5;
+        color: white;
+        padding: 16px 24px;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 28px;
+      }
+      nav ul {
+        display: flex;
+        gap: 16px;
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      nav a {
+        color: white;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 200px;
+        gap: 24px;
+        max-width: 720px;
+        margin: 24px auto;
+        padding: 0 16px;
+      }
+      aside {
+        background: #eee;
+        padding: 12px;
+        align-self: start;
+        border-radius: 0;
+      }
+      blockquote {
+        border-left: 4px solid #0a5;
+        margin: 16px 0;
+        padding: 4px 16px;
+        font-style: italic;
+      }
+      figure {
+        float: right;
+        width: 120px;
+        margin: 0 0 8px 16px;
+        border: 1px solid #999;
+      }
+      figure div {
+        height: 60px;
+        background: #8cf;
+      }
+      figcaption {
+        font-size: 12px;
+        padding: 4px;
+      }
+      code {
+        background: #f4f4f4;
+        padding: 2px 4px;
+      }
+      footer {
+        clear: both;
+        border-top: 1px solid #ccc;
+        text-align: center;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Field notes</h1>
+      <nav>
+        <ul>
+          <li><a href="#a">Latest</a></li>
+          <li><a href="#b">Archive</a></li>
+          <li><a href="#c">About the site</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <article>
+        <h2 id="a">Rain on the ridge</h2>
+        <figure>
+          <div></div>
+          <figcaption>The ridge at noon, from the south</figcaption>
+        </figure>
+        <p>
+          The path climbs for two hours before the trees thin out. By then the <em>wind</em> has
+          usually turned, and the first drops reach the <strong>upper hut</strong> while the valley
+          is still dry.
+        </p>
+        <blockquote>Bring a second pair of socks and leave before nine.</blockquote>
+        <ol>
+          <li>Cross the bridge.</li>
+          <li>
+            Keep left at the <code>km 4</code> stone.
+            <ul>
+              <li>In fog, wait.</li>
+            </ul>
+          </li>
+          <li>Follow the wall.</li>
+        </ol>
+        <hr />
+        <p>Most of the walls here are older than the maps that show them.</p>
+      </article>
+      <aside>
+        <h3>Nearby</h3>
+        <dl>
+          <dt>Hut</dt>
+          <dd>1.2 km</dd>
+          <dt>Bus stop</dt>
+          <dd>4 km</dd>
+        </dl>
+      </aside>
+    </main>
+    <footer><p>Written on a train.</p></footer>
+  </body>
+</html>

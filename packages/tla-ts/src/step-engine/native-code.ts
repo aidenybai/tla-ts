@@ -10765,6 +10765,17 @@ const isSafeMemConst = (val: unknown): boolean => {
   return isPlainValue(val) && !hasLazyPart(val);
 };
 
+const isEagerValue = (value: unknown): boolean => {
+  if (typeof value !== "object" || value === null) return true;
+  if (Array.isArray(value)) return value.every(isEagerValue);
+  if (!("kind" in value)) return true;
+  if (value.kind === "Function" && "range" in value) return isEagerValue(value.range);
+  if (value.kind === "Set" && "elements" in value) return isEagerValue(value.elements);
+  return value.kind === "ModelValue" || value.kind === "Interval";
+};
+
+const isSharedSlot = (slot: MemRefSlot) => slot.kind !== "const" || isEagerValue(slot.value);
+
 const encodeMemRefs = (
   refs: readonly unknown[],
   natives: NativePorts,
@@ -11562,7 +11573,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
             readonly contentKey: string;
           }[]
         | undefined;
-      let canSaveContent = contentCacheKey !== undefined && !compiledHasUnsymbolicBase;
+      let canSaveContent =
+        contentCacheKey !== undefined && !compiledHasUnsymbolicBase && encoded.every(isSharedSlot);
       let posKeyToIdx: Map<string, number> | undefined;
       if (
         canSaveContent &&

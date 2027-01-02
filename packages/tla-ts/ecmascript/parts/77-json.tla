@@ -276,7 +276,7 @@ SerializeJSONProperty(s, state, key, holder) ==
 
 \* QuoteJSONString (§25.5.2.3).
 QuoteJSONString(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   <<34>> \o FoldLeftSeq([i \in DOMAIN cps |->
     LET cp == cps[i] IN
     CASE cp = 8 -> <<92, 98>> [] cp = 9 -> <<92, 116>> [] cp = 10 -> <<92, 110>> [] cp = 12 -> <<92, 102>>

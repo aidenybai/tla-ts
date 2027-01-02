@@ -147,6 +147,8 @@ AllocateTypedArray(s, name, newTarget, length) ==
        IN IF length = Empty THEN Ok(a.s, a.v)
           ELSE LET r == AllocateTypedArrayBuffer(a.s, a.v, length) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, a.v)
 
+\* The buffer that a TypedArray shows, which a host may tell from the one that holds its block.
+ViewedBuffer(s, ta) == O(s, ta).slots.buffer
 \* Sets a TypedArray's buffer and its view of it.
 SetView(s, ta, buffer, byteLength, byteOffset, arrayLength) ==
   SetO(s, ta, [O(s, ta) EXCEPT !.slots.buffer = buffer, !.slots.byteLength = byteLength,
@@ -329,10 +331,10 @@ TypedArraySubarray(s, ta, start, end) ==
           LET slots == O(first.s, ta).slots
               begin == IntV(slots.byteOffset + Val(first) * TypedArraySize(first.s, ta))
           IN IF slots.arrayLength = Empty /\ end = Undefined
-             THEN TypedArraySpeciesCreate(first.s, ta, <<slots.buffer, begin>>, FALSE)
+             THEN TypedArraySpeciesCreate(first.s, ta, <<ViewedBuffer(first.s, ta), begin>>, FALSE)
              ELSE LET final == IF end = Undefined THEN Ok(first.s, sourceLength) ELSE ToClampedIndex(first.s, end, sourceLength) IN
                   IF IsAbrupt(final) THEN final
-                  ELSE TypedArraySpeciesCreate(final.s, ta, <<slots.buffer, begin, IntV(IntegerMax(Val(final) - Val(first), 0))>>, FALSE)
+                  ELSE TypedArraySpeciesCreate(final.s, ta, <<ViewedBuffer(first.s, ta), begin, IntV(IntegerMax(Val(final) - Val(first), 0))>>, FALSE)
 
 \* The loops of every, some, forEach, find, findIndex, findLast, and findLastIndex (§23.2.3), which
 \* visit k upward or, for findLast and findLastIndex, downward.
@@ -640,7 +642,7 @@ TypedArrayBuiltin(s, f, m, this, args, nt) ==
     [] m = "toStringTag" -> Ok(s, IF IsTypedArray(s, this) THEN Str(TypedArrayNameUnits(O(s, this).slots.name)) ELSE Undefined)
     [] m \in {"buffer", "byteLength", "byteOffset", "length"} ->
          IF ~IsTypedArray(s, this) THEN ThrowTypeError(s)
-         ELSE Ok(s, CASE m = "buffer" -> O(s, this).slots.buffer
+         ELSE Ok(s, CASE m = "buffer" -> ViewedBuffer(s, this)
                       [] IsTypedArrayOutOfBounds(s, this) -> IntV(0)
                       [] m = "byteLength" -> IntV(TypedArrayByteLength(s, this))
                       [] m = "byteOffset" -> IntV(O(s, this).slots.byteOffset)

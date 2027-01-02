@@ -1,0 +1,17 @@
+<!doctype html>
+<title>Slow search</title>
+<button id="ask">Ask</button>
+<output id="answer">None</output>
+<script type="module">
+  const answer = document.getElementById("answer");
+  let asked = 0;
+  document.getElementById("ask").onclick = async () => {
+    asked = (asked + 1) % 3;
+    const number = asked;
+    answer.value = "Waiting";
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    answer.value = String(number);
+  };
+  export const isLast = () =>
+    ["None", "Waiting"].includes(answer.value) || answer.value === String(asked);
+</script>

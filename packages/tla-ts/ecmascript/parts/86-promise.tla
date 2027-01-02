@@ -26,7 +26,7 @@ ResolvePromiseWith(s, promise, resolution) ==
   ELSE LET then == Get(s, resolution, SV("then")) IN
   IF IsAbrupt(then) THEN Ok(RejectPromise(then.s, promise, then.c.value), Undefined)
   ELSE IF ~IsCallable(then.s, Val(then)) THEN Ok(FulfillPromise(then.s, promise, resolution), Undefined)
-  ELSE Ok(EnqueueJob(then.s, [kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)]), Undefined)
+  ELSE Ok(EnqueueJob(then.s, HostMakeJob(then.s, [kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)])), Undefined)
 
 EnqueueJob(s, job) == [s EXCEPT !.jobs = Append(@, job)]
 
@@ -36,7 +36,15 @@ SettlePromise(s, promise, state, value) ==
       s1 == SetSlots(s, promise, [state |-> state, result |-> value, fulfillReactions |-> <<>>, rejectReactions |-> <<>>])
   IN [s1 EXCEPT !.jobs = @ \o [i \in DOMAIN reactions |-> [kind |-> "reaction", reaction |-> reactions[i], argument |-> value]]]
 FulfillPromise(s, promise, value) == SettlePromise(s, promise, "fulfilled", value)
-RejectPromise(s, promise, reason) == SettlePromise(s, promise, "rejected", reason)
+RejectPromise(s, promise, reason) ==
+  LET r == SettlePromise(s, promise, "rejected", reason) IN IF Slots(s, promise).isHandled THEN r ELSE HostTrackRejection(r, promise)
+\* HostPromiseRejectionTracker (§27.2.1.9) for a page, whose checkpoint tells its global of the promises that are still unhandled.
+HostTrackRejection(s, promise) ==
+  IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
+
+HostTrackHandled(s, promise) == s
+\* What a host adds to a callback for a job (HostMakeJobCallback §9.5.2).
+HostMakeJob(s, job) == job
 
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
@@ -62,8 +70,8 @@ PromiseResolve(s, c, x) ==
 
 \* PerformPromiseThen (§27.2.5.4.1) with a capability or Empty.
 AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
-  LET reaction(type, handler) == [capability |-> cap, type |-> type,
-                                  handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty]
+  LET reaction(type, handler) == HostMakeJob(s, [capability |-> cap, type |-> type,
+                                  handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty])
       slots == Slots(s, promise)
       s1 == CASE slots.state = "pending" ->
                    SetSlots(s, promise, [fulfillReactions |-> Append(slots.fulfillReactions, reaction("fulfill", onFulfilled)),
@@ -71,17 +79,18 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
               [] slots.state = "fulfilled" ->
                    EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("fulfill", onFulfilled), argument |-> slots.result])
               [] OTHER ->
-                   EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
+                   EnqueueJob(IF slots.isHandled THEN s ELSE HostTrackHandled(s, promise), [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
 
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
-RunJobs(s) ==
+RunJobs(s) == RunJobsFrom(s, HeapMark(s))
+RunJobsFrom(s, mark) ==
   IF IsExiting(s) THEN Exited(s)
   ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
-  ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
+  ELSE IF s.jobs = <<>> THEN RunJobsFrom(TimeOutWaiter(s), mark)
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
-       IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)
+       IF IsAbrupt(r) THEN r ELSE RunJobsFrom(HeapSwept(r.s, mark), HeapMarked(r.s, mark))
 RunJob(s, job) ==
   IF job.kind = "thenable" THEN
     LET fns == CreateResolvingFunctions(s, job.promise)

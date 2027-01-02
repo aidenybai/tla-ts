@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Skipped contents</title>
+    <script src="observe.js"></script>
+    <style>
+      body {
+        margin: 8px;
+        line-height: 20px;
+      }
+      article {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 300px;
+        border: 1px solid #999;
+      }
+      article div {
+        height: 120px;
+      }
+      dialog p {
+        height: 2000px;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="ask">Ask</button>
+    <dialog id="dialog">
+      <button id="close">Close</button>
+      <p>Long</p>
+    </dialog>
+    <details id="more">
+      <summary>More</summary>
+      <p>Hidden until it opens.</p>
+    </details>
+    <div id="shut" style="content-visibility: hidden"><p tabindex="0">Never shown</p></div>
+    <article id="near"><div>Near the viewport</div></article>
+    <div style="height: 5000px"></div>
+    <article id="far"><div>Far from it</div></article>
+    <output id="out"></output>
+    <script>
+      const out = document.getElementById("out");
+      const shown = (id) =>
+        document
+          .getElementById(id)
+          .firstElementChild.checkVisibility({ contentVisibilityAuto: true });
+      const tell = () => {
+        out.value = `${shown("near")} ${shown("far")} ${shown("shut")} ${document.getElementById("shut").innerText}`;
+      };
+      for (const id of ["near", "far"]) {
+        document
+          .getElementById(id)
+          .addEventListener("contentvisibilityautostatechange", (event) => {
+            if (id === "far") observed.push(`${id} skipped ${event.skipped}`);
+            tell();
+          });
+      }
+      document.getElementById("ask").onclick = () => document.getElementById("dialog").showModal();
+      document.getElementById("close").onclick = () => document.getElementById("dialog").close();
+      document.getElementById("more").addEventListener("toggle", tell);
+    </script>
+  </body>
+</html>

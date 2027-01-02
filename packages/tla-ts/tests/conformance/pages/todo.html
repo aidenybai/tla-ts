@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Todo</title>
+    <script src="observe.js"></script>
+    <style>
+      #app {
+        width: 320px;
+        margin: 24px auto;
+      }
+      #list {
+        list-style: none;
+        padding: 0;
+      }
+      #list li {
+        display: flex;
+        gap: 8px;
+        border-bottom: 1px solid #ddd;
+        padding: 6px 0;
+      }
+      #list li.done span {
+        text-decoration: line-through;
+        color: #999;
+      }
+      #list span {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <form id="add"><input id="what" value="Water the plants" /><button>Add</button></form>
+      <ul id="list"></ul>
+      <p id="left"></p>
+    </div>
+    <script>
+      const items = [
+        { text: "Call the bank", isDone: true },
+        { text: "Fix the gate", isDone: false },
+      ];
+      const list = document.getElementById("list");
+      const render = () => {
+        list.replaceChildren(
+          ...items.map((item, index) => {
+            const row = document.createElement("li");
+            row.className = item.isDone ? "done" : "";
+            const box = Object.assign(document.createElement("input"), {
+              type: "checkbox",
+              checked: item.isDone,
+            });
+            box.addEventListener("change", () => {
+              item.isDone = box.checked;
+              render();
+            });
+            const text = document.createElement("span");
+            text.append(item.text);
+            const drop = document.createElement("button");
+            drop.textContent = "Drop";
+            drop.onclick = () => {
+              items.splice(index, 1);
+              render();
+            };
+            row.append(box, text, drop);
+            return row;
+          }),
+        );
+        document.getElementById("left").textContent =
+          `${items.filter((item) => !item.isDone).length} left`;
+      };
+      document.getElementById("add").addEventListener("submit", (event) => {
+        event.preventDefault();
+        items.push({ text: document.getElementById("what").value, isDone: false });
+        render();
+      });
+      render();
+    </script>
+  </body>
+</html>

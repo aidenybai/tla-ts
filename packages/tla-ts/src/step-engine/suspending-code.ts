@@ -117,6 +117,14 @@ const getNormalResult = (result: Slot) => {
 const getSavingJs = (slot: number) =>
   `${getLocalSlotJs(slot)}===H.A&&(${getLocalSlotJs(slot + 1)}=H.hc())`;
 
+const getCapturedResult = (capture: Expression) => {
+  const completion =
+    capture.kind === "Record"
+      ? capture.fields.find((field) => field.name === "c")?.value
+      : undefined;
+  return completion?.kind === "FieldAccess" ? completion.record : capture;
+};
+
 const isSupported = (kinds: readonly FrameArg[]) => kinds.every((kind) => ARG_REPS.has(kind));
 
 interface Resumption {
@@ -201,7 +209,10 @@ export const createSuspendingCode = (
   };
   const getPassedCode = (unit: Unit, scope: Map<string, Local>, args: Expression) => {
     if (args.kind === "Tuple" && args.elements[0].kind === "Number") {
-      return { id: Number(args.elements[0].value), captures: args.elements.slice(1) };
+      return {
+        id: Number(args.elements[0].value),
+        captures: args.elements.slice(1).map(getCapturedResult),
+      };
     }
     const constant = compileExpression(unit, scope, args).constant;
     if (constant === undefined || getList(constant).length !== 1) {

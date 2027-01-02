@@ -940,6 +940,53 @@ const createRuntimeHook = (
   };
 };
 
+const releaseHeap = (engine: EngineProgram, state: Value, objects: Value, environments: Value) => {
+  const heap = engine.heap;
+  if (heap === undefined || typeof state !== "object" || state.kind !== "Function") return state;
+  const savedHeap = registers.nativeHeap;
+  const savedConstants = registers.constants;
+  try {
+    registers.constants = engine.constants;
+    if (savedHeap === heap) heap.rebase(state);
+    else heap.restart(state);
+    registers.nativeHeap = heap;
+    return heap.release(getNumber(objects), getNumber(environments));
+  } catch (error) {
+    if (!(error instanceof TlaStepEngineFallback)) throw error;
+    addCount(counts.fallbacks, `release: ${error.message}`);
+    return state;
+  } finally {
+    registers.nativeHeap = savedHeap;
+    registers.constants = savedConstants;
+  }
+};
+
+const createReleaseHook = (
+  replaced: (name: string, args: Value[], context: Context | undefined) => Value,
+): Builtin => {
+  const stepEngine: StepEngine = {
+    programs: sharedEnginePrograms,
+    hookDepth: 0,
+    fallbacks: 0,
+    conversions: new ConversionTable(),
+    finishedCall: undefined,
+  };
+  return {
+    kind: "Builtin",
+    name: "ReleaseHeap",
+    arity: 3,
+    evaluate: (args, context) =>
+      STEP_ENGINE_MODE !== "on" ||
+      context === undefined ||
+      context.environment.callStack !== undefined
+        ? replaced("ReleaseHeap", args, context)
+        : releaseHeap(getProgram(stepEngine, context), args[0], args[1], args[2]),
+    evaluateUnary: undefined,
+    evaluateBinary: undefined,
+    isReplacedBodyAnalyzed: false,
+  };
+};
+
 const CONVERTER = /^Convert\d+$/;
 
 const isConverter = (name: string) => CONVERTER.test(name);
@@ -994,6 +1041,7 @@ export const createStepEngineRuntimeOperators = (
   createRuntimeHook("RunModuleNode", 2, runModuleNode, replaced),
   createRuntimeHook("LoopFrom", 5, runWholeLoop, replaced),
   createRuntimeHook("AwaitBuiltin", 6, runAwait, replaced),
+  createReleaseHook(replaced),
 ];
 
 export const createStepEngineOperators = (

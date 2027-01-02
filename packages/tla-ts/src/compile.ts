@@ -7,6 +7,7 @@ import { getSlashPath } from "./paths";
 import type { ProveOptions } from "./prover/prove";
 import type { ExportCounts } from "./typescript/spec/export-lines";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
+import type { WebProgramRuntime } from "./typescript/spec/web-program";
 
 export interface CompileOptions {
   source: string;
@@ -143,6 +144,12 @@ export const getJsTlaRuntime = async () => {
       ? (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals)
       : fast.startBuiltRuntime(host, globals);
   return jsTlaRuntime;
+};
+
+export const prepareWebRuntime = async (): Promise<WebProgramRuntime> => {
+  const path = globalThis.process.getBuiltinModule("node:path");
+  const program = await import("./typescript/spec/web-program");
+  return program.createWebRuntime(path.join(import.meta.dirname, "../ecmascript"));
 };
 
 export const compileProgram = async (

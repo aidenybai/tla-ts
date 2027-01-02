@@ -95,6 +95,10 @@ RECURSIVE IsDataDescriptor(_)
 RECURSIVE IsGenericDescriptor(_)
 RECURSIVE Truthy(_)
 RECURSIVE MakeObject(_, _, _)
+RECURSIVE HeapMark(_)
+RECURSIVE HeapSwept(_, _)
+RECURSIVE HeapMarked(_, _)
+RECURSIVE ReleaseHeap(_, _, _)
 RECURSIVE Alloc(_, _)
 RECURSIVE UnitsValue(_)
 RECURSIVE PropBucket(_)
@@ -118,6 +122,7 @@ RECURSIVE ValidateAndApply(_, _, _, _, _)
 RECURSIVE OrdinaryDefineOwnProperty(_, _, _, _)
 RECURSIVE GetPrototypeOf(_, _)
 RECURSIVE SetPrototypeOf(_, _, _)
+RECURSIVE AnswersPrototype(_)
 RECURSIVE PrototypeChainHas(_, _, _)
 RECURSIVE IsExtensible(_, _)
 RECURSIVE PreventExtensions(_, _)
@@ -749,7 +754,7 @@ RECURSIVE RepeatUnits(_, _)
 RECURSIVE TrimString(_, _, _)
 RECURSIVE CodePointAt(_, _)
 RECURSIVE UTF16EncodeCodePoint(_)
-RECURSIVE StringToCodePoints(_, _, _)
+RECURSIVE StringToCodePoints(_)
 RECURSIVE CodePointsToUnits(_)
 RECURSIVE IsStringWellFormedUnicode(_, _)
 RECURSIVE ToWellFormed(_, _, _)
@@ -1259,6 +1264,7 @@ RECURSIVE RxHex(_, _)
 RECURSIVE RxEscapeCodePoints(_, _, _)
 RECURSIVE EncodeForRegExpEscape(_)
 RECURSIVE RegExpBuiltin(_, _, _, _, _, _)
+RECURSIVE AgentCanSuspend(_)
 RECURSIVE ValidateIntegerTypedArray(_, _, _, _)
 RECURSIVE ValidateAtomicAccess(_, _, _, _)
 RECURSIVE ValidateAtomicAccessOnIntegerTypedArray(_, _, _, _)
@@ -1306,6 +1312,7 @@ RECURSIVE BufferBlock(_, _)
 RECURSIVE SetBufferBlock(_, _, _)
 RECURSIVE ArrayBufferByteLength(_, _)
 RECURSIVE CopyBufferBytes(_, _, _, _, _, _)
+RECURSIVE HostResizeArrayBuffer(_, _, _)
 RECURSIVE ResizeBuffer(_, _, _)
 RECURSIVE BufferBytes(_, _, _, _)
 RECURSIVE SetBufferBytes(_, _, _, _)
@@ -1314,6 +1321,7 @@ RECURSIVE SetValueInBuffer(_, _, _, _, _, _)
 RECURSIVE AllocateBuffer(_, _, _, _, _)
 RECURSIVE AllocateImmutableArrayBuffer(_, _, _)
 RECURSIVE CloneArrayBuffer(_, _, _, _)
+RECURSIVE HasDetachKey(_, _)
 RECURSIVE DetachArrayBuffer(_, _)
 RECURSIVE GetArrayBufferMaxByteLengthOption(_, _)
 RECURSIVE BufferConstructor(_, _, _, _)
@@ -1357,6 +1365,7 @@ RECURSIVE TypedArrayCreateFromConstructor(_, _, _, _)
 RECURSIVE TypedArrayCreateSameType(_, _, _)
 RECURSIVE TypedArraySpeciesCreate(_, _, _, _)
 RECURSIVE AllocateTypedArray(_, _, _, _)
+RECURSIVE ViewedBuffer(_, _)
 RECURSIVE SetView(_, _, _, _, _, _)
 RECURSIVE AllocateTypedArrayBuffer(_, _, _)
 RECURSIVE CopyConverted(_, _, _, _, _, _, _, _)
@@ -1460,10 +1469,14 @@ RECURSIVE EnqueueJob(_, _)
 RECURSIVE SettlePromise(_, _, _, _)
 RECURSIVE FulfillPromise(_, _, _)
 RECURSIVE RejectPromise(_, _, _)
+RECURSIVE HostTrackRejection(_, _)
+RECURSIVE HostTrackHandled(_, _)
+RECURSIVE HostMakeJob(_, _)
 RECURSIVE NewPromiseCapability(_, _)
 RECURSIVE PromiseResolve(_, _, _)
 RECURSIVE AddPromiseReactions(_, _, _, _, _)
 RECURSIVE RunJobs(_)
+RECURSIVE RunJobsFrom(_, _)
 RECURSIVE RunJob(_, _)
 RECURSIVE GetPromiseResolve(_, _)
 RECURSIVE PromiseCombinator(_, _, _, _)
@@ -1509,11 +1522,12 @@ RECURSIVE ModuleRecord(_, _, _, _, _, _, _, _, _, _)
 RECURSIVE SourceTextModule(_)
 RECURSIVE HostLoadModule(_, _)
 RECURSIVE LoadRequestedModules(_, _)
-RECURSIVE InnerModuleLoading(_, _, _)
+RECURSIVE IsSourceRequest(_, _)
+RECURSIVE InnerModuleLoading(_, _, _, _)
 RECURSIVE LoadRequests(_, _, _, _)
 RECURSIVE MarkUnlinked(_, _)
 RECURSIVE FinishLoadingImportedModule(_, _, _, _)
-RECURSIVE ContinueModuleLoading(_, _, _)
+RECURSIVE ContinueModuleLoading(_, _, _, _)
 RECURSIVE GetExportedNames(_, _, _)
 RECURSIVE StarExportedNames(_, _, _, _, _)
 RECURSIVE AppendNewNames(_, _)
@@ -1550,6 +1564,8 @@ RECURSIVE InnerModuleLinking(_, _, _, _)
 RECURSIVE LinkRequests(_, _, _, _, _)
 RECURSIVE PopComponent(_, _, _, _)
 RECURSIVE ModuleContext(_)
+RECURSIVE HostInitializeEnvironment(_, _)
+RECURSIVE HostExecuteModule(_, _)
 RECURSIVE InitializeEnvironment(_, _)
 RECURSIVE BindImports(_, _, _, _)
 RECURSIVE InitializeModuleFunctions(_, _, _, _)
@@ -2035,6 +2051,10 @@ RECURSIVE DurationUnitOptionsFrom(_, _, _, _, _, _)
 RECURSIVE DurationFormatConstruct(_, _, _, _)
 RECURSIVE DurationFormatMethod(_, _, _, _)
 RECURSIVE IntlCompare(_, _, _, _)
+RECURSIVE IntlIsPlainOrder(_)
+RECURSIVE IntlIsPrintable(_)
+RECURSIVE IntlWeight(_)
+RECURSIVE IntlOrder(_, _, _, _)
 RECURSIVE IntlLocaleCompare(_, _, _, _, _)
 RECURSIVE IntlTransformCase(_, _, _, _, _)
 RECURSIVE IntlFallbackSymbol(_)
@@ -5694,6 +5714,7 @@ DurationUnits ==
     DurationUnit("nanoseconds", SV("nanoseconds"), SV("nanosecondsDisplay"), DurationDateStyles \cup {N("numeric")}, N("numeric"))>>
 DurationFormatMethods ==
   {"DurationFormat.resolvedOptions", "DurationFormat.format", "DurationFormat.formatToParts"}
+IntlSignOrder == <<32, 95, 45, 44, 59, 58, 33, 63, 46, 39, 34, 40, 41, 91, 93, 123, 125, 64, 42, 47, 92, 38, 35, 37, 96, 94, 43, 60, 61, 62, 124, 126, 36>>
 
 \* ECMAScript language values (§6.1). A JS string is a sequence of UTF-16 code units, a Number is
 \* the record that ESNumber defines, and an object or symbol is an index into the state.
@@ -5953,6 +5974,12 @@ Truthy(b) == b = True
 MakeObject(proto, class, slots) ==
   [proto |-> proto, ext |-> TRUE, props |-> <<>>, keys |-> <<>>, class |-> class, slots |-> slots,
    privs |-> <<>>]
+\* What a loop's callers may hold, the objects and environments from before it. A host may free the rest that its state
+\* can't reach, whose ids no later object gets.
+HeapMark(s) == [objects |-> s.objs.size, environments |-> s.envs.size, next |-> s.objs.size + s.envs.size + 65536]
+HeapSwept(s, mark) == IF s.objs.size + s.envs.size < mark.next THEN s ELSE ReleaseHeap(s, mark.objects, mark.environments)
+HeapMarked(s, mark) == IF s.objs.size + s.envs.size < mark.next THEN mark ELSE [mark EXCEPT !.next = s.objs.size + s.envs.size + 65536]
+ReleaseHeap(s, objects, environments) == s
 \* Allocates an object, and returns the new state and the object.
 Alloc(s, o) == [s |-> [s EXCEPT !.objs = HeapAppend(@, o), !.envsHeld = s.envs.size], v |-> Obj(s.objs.size + 1)]
 \* props maps a bucket to a function from key to descriptor. An array index i is in bucket
@@ -6053,28 +6080,36 @@ OrdinaryDefineOwnProperty(s, v, k, d) ==
   LET o == O(s, v)
       r == ValidateAndApply(o, k, o.ext, d, OrdinaryGetOwnProperty(o, k))
   IN Ok(SetO(s, v, r.o), Bool(r.ok))
-\* The exotic objects' internal methods, chosen by class. Each returns a result [s, c].
+\* The exotic objects' internal methods, chosen by class. Each returns a result [s, c]. Those of class
+\* "exotic" are the web's legacy platform objects, whose internal methods are built-ins.
 GetPrototypeOf(s, v) ==
-  IF O(s, v).class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, O(s, v).proto)
+  LET class == O(s, v).class IN
+  CASE class = "proxy" -> ProxyGetPrototypeOf(s, v)
+    [] class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "proto">>, v, <<>>, Undefined)
+    [] OTHER -> Ok(s, O(s, v).proto)
 SetPrototypeOf(s, v, proto) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxySetPrototypeOf(s, v, proto)
+  ELSE IF o.class = "exotic" THEN CallBuiltin(s, v, <<"WebExotic", "setProto">>, v, <<proto>>, Undefined)
   ELSE IF SameValue(proto, o.proto) THEN Ok(s, True)
   ELSE IF ~o.ext \/ o.class = "immutableProto" THEN Ok(s, False)
   ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.proto = proto]), True)
+\* Whether an object has a [[GetPrototypeOf]] of its own, as a proxy, a window and a Location do.
+AnswersPrototype(o) ==
+  o.class = "proxy" \/ (o.class \in {"exotic", "immutableProto"} /\ (IF "iface" \in DOMAIN o.slots THEN o.slots.iface \in {"Window", "Location"} ELSE FALSE))
 \* Whether setting v's prototype to proto would make a cycle (§10.1.2.1 step 8).
 PrototypeChainHas(s, p, v) ==
   IF p = Null THEN FALSE
   ELSE IF SameValue(p, v) THEN TRUE
-  ELSE IF O(s, p).class = "proxy" THEN FALSE
+  ELSE IF AnswersPrototype(O(s, p)) THEN FALSE
   ELSE PrototypeChainHas(s, O(s, p).proto, v)
 IsExtensible(s, v) ==
   IF O(s, v).class = "proxy" THEN ProxyIsExtensible(s, v) ELSE Ok(s, Bool(O(s, v).ext))
 PreventExtensions(s, v) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxyPreventExtensions(s, v)
-  ELSE IF o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v) THEN Ok(s, False)
+  ELSE IF o.class = "exotic" \/ (o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v)) \/ (IF o.class = "immutableProto" /\ "iface" \in DOMAIN o.slots THEN o.slots.iface \in {"Window", "Location"} ELSE FALSE) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.ext = FALSE]), True)
 GetOwnProperty(s, v, k) ==
   LET o == O(s, v) IN
@@ -6083,6 +6118,7 @@ GetOwnProperty(s, v, k) ==
     [] o.class = "arguments" -> Ok(s, ArgumentsGetOwnProperty(s, v, k))
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, TypedArrayGetOwnProperty(s, v, k))
     [] o.class = "namespace" -> NamespaceGetOwnProperty(s, v, k)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "getOwn">>, v, <<k>>, Undefined)
     [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))
 DefineOwnProperty(s, v, k, d) ==
   LET o == O(s, v) IN
@@ -6092,6 +6128,7 @@ DefineOwnProperty(s, v, k, d) ==
     [] o.class = "arguments" -> ArgumentsDefineOwnProperty(s, v, k, d)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> TypedArrayDefineOwnProperty(s, v, k, d)
     [] o.class = "namespace" -> NamespaceDefineOwnProperty(s, v, k, d)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "define">>, v, <<k, d>>, Undefined)
     [] OTHER -> OrdinaryDefineOwnProperty(s, v, k, d)
 HasProperty(s, v, k) ==
   LET o == O(s, v) IN
@@ -6115,7 +6152,7 @@ GetV(s, v, k, receiver) ==
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceGet(s, v, k)
     [] OTHER -> OrdinaryGet(s, v, k, receiver)
 OrdinaryGet(s, v, k, receiver) ==
-  LET r == GetOwnProperty(s, v, k) IN
+  LET r == IF O(s, v).class = "exotic" THEN CallBuiltin(s, v, <<"WebExotic", "getOwn">>, v, <<k, receiver>>, Undefined) ELSE GetOwnProperty(s, v, k) IN
   IF IsAbrupt(r) THEN r
   ELSE LET d == Val(r) IN
   IF d = Absent THEN
@@ -6124,14 +6161,16 @@ OrdinaryGet(s, v, k, receiver) ==
     ELSE IF Val(p) = Null THEN Ok(p.s, Undefined)
     ELSE GetV(p.s, Val(p), k, receiver)
   ELSE IF IsDataDescriptor(d) THEN Ok(r.s, d.value)
-  ELSE IF d.get = Undefined THEN Ok(r.s, Undefined)
-  ELSE Call(r.s, d.get, receiver, <<>>)
+  ELSE IF d.get # Undefined THEN Call(r.s, d.get, receiver, <<>>)
+  ELSE IF O(s, v).class = "exotic" THEN CallBuiltin(r.s, v, <<"WebExotic", "unreadable">>, v, <<>>, Undefined)
+  ELSE Ok(r.s, Undefined)
 SetV(s, v, k, value, receiver) ==
   LET o == O(s, v) IN
   CASE o.class = "proxy" -> ProxySet(s, v, k, value, receiver)
     [] o.class = "arguments" -> ArgumentsSet(s, v, k, value, receiver)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> TypedArraySet(s, v, k, value, receiver)
     [] o.class = "namespace" -> Ok(s, False)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "set">>, v, <<k, value, receiver>>, Undefined)
     [] OTHER -> OrdinarySet(s, v, k, value, receiver)
 OrdinarySet(s, v, k, value, receiver) ==
   LET r == GetOwnProperty(s, v, k) IN
@@ -6163,6 +6202,7 @@ Delete(s, v, k) ==
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) ->
          Ok(s, Bool(~IsValidIntegerIndex(s, v, CanonicalIndex(k))))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceDelete(s, v, k)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "delete">>, v, <<k>>, Undefined)
     [] OTHER -> OrdinaryDelete(s, v, k)
 OrdinaryDelete(s, v, k) ==
   LET r == GetOwnProperty(s, v, k) IN
@@ -6176,6 +6216,7 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "string" -> Ok(s, StringOwnPropertyKeys(o))
     [] o.class = "typedArray" -> Ok(s, TypedArrayOwnPropertyKeys(s, v))
     [] o.class = "namespace" -> NamespaceOwnPropertyKeys(s, v)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "keys">>, v, <<>>, Undefined)
     [] OTHER -> Ok(s, OwnKeysOf(o))
 \* V8 can't make an array longer than 2^27 dense while it holds at most 2^23 elements (js-objects.cc:5477).
 MayPassElementsLimit(o, n) == 100 * Cardinality(DOMAIN o.props) + n > 8388608
@@ -6306,7 +6347,7 @@ ToBooleanValue(v) ==
     [] v.type = "bigint" -> ~BigIntIsZero(v.value)
     [] OTHER -> ~IsHTMLDDA(v)
 ToBoolean(v) == Bool(ToBooleanValue(v))
-\* Whether v is the test262 host's $262.IsHTMLDDA, the only object with an [[IsHTMLDDA]] slot (§B.3.6).
+\* Whether v is the only object with an [[IsHTMLDDA]] slot (§B.3.6): the test262 host's $262.IsHTMLDDA, or a page's document.all.
 IsHTMLDDA(v) == v = Obj(IntrinsicIndex["IsHTMLDDA"])
 \* ToNumber of a primitive that isn't a symbol or a BigInt, which can't throw.
 PrimitiveToNumber(v) ==
@@ -6398,7 +6439,7 @@ CanonicalNumericIndexString(units) ==
        IF NumToString(n) = units THEN Num(n) ELSE Undefined
 \* Testing and comparison (§7.2).
 RequireObjectCoercible(s, v) == IF IsNullish(v) THEN ThrowTypeError(s) ELSE Ok(s, v)
-IsCallable(s, v) == IsObject(v) /\ O(s, v).class \in CallableClasses /\ IsCallableObject(O(s, v))
+IsCallable(s, v) == IsObject(v) /\ (IF O(s, v).class \in CallableClasses THEN IsCallableObject(O(s, v)) ELSE O(s, v).class = "exotic" /\ IsHTMLDDA(v))
 IsCallableObject(o) == o.class # "proxy" \/ o.slots.callable
 IsConstructor(s, v) ==
   IsObject(v) /\ O(s, v).class \in CallableClasses /\ O(s, v).slots.constructor
@@ -7047,6 +7088,7 @@ CallObject(s, f, this, args) ==
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
+    [] o.class = "exotic" -> CallBuiltin(s, f, <<"WebExotic", "call">>, f, args, Undefined)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
@@ -10255,7 +10297,7 @@ SerializeJSONProperty(s, state, key, holder) ==
        [] OTHER -> Ok(t, Undefined)
 \* QuoteJSONString (§25.5.2.3).
 QuoteJSONString(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   <<34>> \o FoldLeftSeq([i \in DOMAIN cps |->
     LET cp == cps[i] IN
     CASE cp = 8 -> <<92, 98>> [] cp = 9 -> <<92, 116>> [] cp = 10 -> <<92, 110>> [] cp = 12 -> <<92, 102>>
@@ -10520,10 +10562,11 @@ CodePointAt(units, pos) ==
 \* UTF16EncodeCodePoint (§11.1.1).
 UTF16EncodeCodePoint(cp) ==
   IF cp < 65536 THEN <<cp>> ELSE <<(cp - 65536) \div 1024 + 55296, ((cp - 65536) % 1024) + 56320>>
-\* StringToCodePoints (§11.1.5), from the 0-based position i, with lone surrogates as themselves.
-StringToCodePoints(units, i, acc) ==
-  IF i >= Len(units) THEN acc
-  ELSE LET cp == CodePointAt(units, i) IN StringToCodePoints(units, i + cp.count, Append(acc, cp.cp))
+\* StringToCodePoints (§11.1.5), with lone surrogates as themselves.
+StringToCodePoints(units) ==
+  LET IsPair(k) == units[k] \in 55296..56319 /\ units[k + 1] \in 56320..57343
+      starts == SelectSeq([k \in DOMAIN units |-> k], LAMBDA k : IF k = 1 THEN TRUE ELSE ~IsPair(k - 1))
+  IN IF \A k \in DOMAIN units : units[k] \notin 55296..57343 THEN units ELSE [k \in DOMAIN starts |-> CodePointAt(units, starts[k] - 1).cp]
 CodePointsToUnits(cps) == FoldLeftSeq([i \in DOMAIN cps |-> UTF16EncodeCodePoint(cps[i])])
 \* IsStringWellFormedUnicode (§6.1.4.2), from the 0-based position i.
 IsStringWellFormedUnicode(units, i) ==
@@ -10666,7 +10709,7 @@ StringIteratorBuiltin(s, f, m, this, args, nt) ==
 \* Unicode normalization (UAX #15) into form "NFC", "NFD", "NFKC", or "NFKD", as engine262's host
 \* does for String.prototype.normalize (§22.1.3.15).
 Normalize(units, form) ==
-  LET decomposed == CanonicalOrder(DecomposeAll(StringToCodePoints(units, 0, <<>>), form \in {"NFKC", "NFKD"}), 1, <<>>)
+  LET decomposed == CanonicalOrder(DecomposeAll(StringToCodePoints(units), form \in {"NFKC", "NFKD"}), 1, <<>>)
   IN CodePointsToUnits(IF form \in {"NFC", "NFKC"} THEN Compose(decomposed, 1, <<>>, 0, 256) ELSE decomposed)
 \* The index of the last row of a sorted table whose first field is at most key, or 0.
 UnicodeFloor(table, key, low, high) ==
@@ -10734,13 +10777,13 @@ CompositionFloor(a, b, low, high) ==
 \* Full case mapping, as engine262's host does for String.prototype.toLowerCase (§22.1.3.28) and
 \* toUpperCase (§22.1.3.30), with the Final_Sigma condition for U+03A3.
 ToLowercase(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   CodePointsToUnits(FoldLeftSeq([i \in DOMAIN cps |->
     IF cps[i] = 931 THEN <<IF IsCasedBefore(cps, i - 1) /\ ~IsCasedAfter(cps, i + 1) THEN 962 ELSE 963>>
     ELSE LET mapped == UnicodeMapping(UnicodeLowercaseRuns, UnicodeLowercaseSpecial, cps[i]) IN
          IF mapped = <<>> THEN <<cps[i]>> ELSE mapped]))
 ToUppercase(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   CodePointsToUnits(FoldLeftSeq([i \in DOMAIN cps |->
     LET mapped == UnicodeMapping(UnicodeUppercaseRuns, UnicodeUppercaseSpecial, cps[i]) IN
     IF mapped = <<>> THEN <<cps[i]>> ELSE mapped]))
@@ -11571,7 +11614,7 @@ CompareArrayElements(s, x, y, comparefn) ==
 IndexCandidate(s, o, k, bound, dir, own) ==
   IF HasProp(O(s, o), Index(k)) THEN k
   ELSE LET objs == IF own THEN <<o>> ELSE PrototypeChainObjects(s, o) IN
-       IF \E i \in DOMAIN objs : O(s, objs[i]).class \in {"proxy", "typedArray", "namespace"} THEN k
+       IF \E i \in DOMAIN objs : O(s, objs[i]).class \in {"proxy", "typedArray", "namespace", "exotic"} THEN k
        ELSE LET c == NearestIndexIn(s, objs, k, dir, Absent) IN
             IF c # Absent /\ IndexInRange(c, bound, dir) THEN c ELSE bound
 IndexInRange(k, bound, dir) == IF dir = 1 THEN NumLess(k, bound) ELSE NumLess(bound, k)
@@ -11729,11 +11772,12 @@ ArrayIteratorBuiltin(s, f, m, this, args, nt) == ArrayIteratorNext(s, this)
 \*   target, handler  [[ProxyTarget]] and [[ProxyHandler]], both Null once revoked
 \*   callable         whether it has [[Call]], which is whether its target was callable
 \*   constructor      whether it has [[Construct]]
+\*   realm            the index of the realm that made it, which Web IDL needs once it's revoked
 \* ProxyCreate (§10.5.14).
 ProxyCreate(s, target, handler) ==
   IF ~IsObject(target) \/ ~IsObject(handler) THEN ThrowTypeError(s)
   ELSE LET a == Alloc(s, MakeObject(Null, "proxy",
-                        [target |-> target, handler |-> handler,
+                        [target |-> target, handler |-> handler, realm |-> s.realmId,
                          callable |-> IsCallable(s, target), constructor |-> IsConstructor(s, target)]))
        IN Ok(a.s, a.v)
 \* Steps 1 to 6 of each internal method: throws if the proxy is revoked, else returns the trap of
@@ -15114,7 +15158,7 @@ RegExpBuiltin(s, f, m, this, args, nt) ==
              d == O(v.s, C).slots.data
          IN Ok(SetO(v.s, C, [O(v.s, C) EXCEPT !.slots.data = [(IF d = Empty THEN LegacyRegExpNone ELSE d) EXCEPT !.input = Val(v).value]]),
                Undefined)
-    [] m = "escape" -> IF ~IsString(a1) THEN ThrowTypeError(s) ELSE Ok(s, Str(RxEscapeCodePoints(StringToCodePoints(a1.value, 0, <<>>), 1, <<>>)))
+    [] m = "escape" -> IF ~IsString(a1) THEN ThrowTypeError(s) ELSE Ok(s, Str(RxEscapeCodePoints(StringToCodePoints(a1.value), 1, <<>>)))
     \* RegExp.prototype.exec (§22.2.6.2).
     [] m = "exec" ->
          IF ~IsRegExpObject(s, this) THEN ThrowTypeError(s)
@@ -15219,7 +15263,8 @@ RegExpBuiltin(s, f, m, this, args, nt) ==
     [] m = "iteratorNext" -> RegExpStringIteratorNext(s, this)
 \* The Atomics object (§25.4) for a single agent. No other agent shares a block, so every
 \* operation is atomic as it stands, and only this agent's asynchronous waits wait on a waiter
-\* list. The state's canSuspend is AgentCanSuspend().
+\* list.
+AgentCanSuspend(s) == s.canSuspend
 \* ValidateIntegerTypedArray (§25.4.3.1), with the length as the value, for an access that writes
 \* or only reads.
 ValidateIntegerTypedArray(s, ta, waitable, isWrite) ==
@@ -15286,7 +15331,7 @@ DoWait(s, mode, ta, index, value, timeout) ==
       expected == IF type = "bigint64" THEN ToBigInt(byteIndex.s, value) ELSE ToInt32(byteIndex.s, value)
   IN IF IsAbrupt(expected) THEN expected ELSE
      LET t == ToNumber(expected.s, timeout) IN IF IsAbrupt(t) THEN t
-     ELSE IF mode = "sync" /\ ~t.s.canSuspend THEN ThrowTypeError(t.s) ELSE
+     ELSE IF mode = "sync" /\ ~AgentCanSuspend(t.s) THEN ThrowTypeError(t.s) ELSE
      LET timeoutNumber == Val(t).value
          isInfinite == NumIsNaN(timeoutNumber) \/ timeoutNumber = PosInf
          isZero == timeoutNumber.neg \/ NumIsZero(timeoutNumber)
@@ -15394,8 +15439,7 @@ AtomicsOperation(s, m, args) ==
 \*   immutable whether it has [[ArrayBufferIsImmutable]] (proposal-immutable-arraybuffer)
 \*   max       its [[ArrayBufferMaxByteLength]] as a Number, or Empty when it is fixed-length
 \*   shared    whether it is a SharedArrayBuffer
-\* Its byte length is the length of its block. No host gives a buffer a detach key, so
-\* [[ArrayBufferDetachKey]] is always empty and isn't kept. With a single agent no other buffer can
+\* Its byte length is the length of its block. With a single agent no other buffer can
 \* hold a SharedArrayBuffer's block, so two buffers share a block exactly when they are the same
 \* buffer, and a growable one's block grows with its byte length.
 \* The agent's [[LittleEndian]].
@@ -15528,6 +15572,8 @@ SetBufferBlock(s, b, block) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])
 ArrayBufferByteLength(s, b) == BufferBlock(s, b).size
 CopyBufferBytes(s, to, toIndex, from, fromIndex, count) ==
   SetBufferBlock(s, to, BlockCopy(BufferBlock(s, to), toIndex, BufferBlock(s, from), fromIndex, count))
+\* HostResizeArrayBuffer (§25.1.3.9): a completion with Empty where the host hasn't resized the buffer.
+HostResizeArrayBuffer(s, b, size) == Ok(s, Empty)
 ResizeBuffer(s, b, size) ==
   LET block == BufferBlock(s, b)
   IN SetBufferBlock(s, b, BlockCopy(ZeroBlock(size), 0, block, 0, IntegerMin(block.size, size)))
@@ -15563,6 +15609,8 @@ CloneArrayBuffer(s, b, byteOffset, length) ==
   IF IsAbrupt(a) THEN a
   ELSE Ok(CopyBufferBytes(a.s, Val(a), 0, b, byteOffset, length), Val(a))
 \* DetachArrayBuffer (§25.1.3.5) without a key.
+\* Whether a buffer has an [[ArrayBufferDetachKey]], which only the buffer of a host's memory has, in the slot memory.
+HasDetachKey(s, b) == "memory" \in DOMAIN O(s, b).slots
 DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = ZeroBlock(0), !.slots.detached = TRUE])
 \* GetArrayBufferMaxByteLengthOption (§25.1.3.7): a Number or Empty.
 GetArrayBufferMaxByteLengthOption(s, options) ==
@@ -15582,7 +15630,7 @@ BufferConstructor(s, args, nt, shared) ==
 ArrayBufferCopyAndDetach(s, b, newLength, preserveResizability) ==
   LET n == IF newLength = Undefined THEN Ok(s, IntV(ArrayBufferByteLength(s, b))) ELSE ToIndex(s, newLength) IN
   IF IsAbrupt(n) THEN n
-  ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) THEN ThrowTypeError(n.s)
+  ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) \/ HasDetachKey(n.s, b) THEN ThrowTypeError(n.s)
   ELSE LET max == IF preserveResizability = "preserve-resizability" /\ ~IsFixedLengthArrayBuffer(n.s, b)
                   THEN O(n.s, b).slots.max ELSE Empty
            new == AllocateBuffer(n.s, Intrinsic(n.s, "ArrayBuffer"), Val(n).value, max, FALSE)
@@ -15639,7 +15687,10 @@ ArrayBufferBuiltin(s, f, m, this, args, nt) ==
          ELSE IF IsDetachedBuffer(n.s, this) THEN ThrowTypeError(n.s)
          ELSE IF NumLess(O(n.s, this).slots.max, Val(n).value) THEN ThrowError(n.s, "RangeError")
          ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
-         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
+         ELSE LET handled == HostResizeArrayBuffer(n.s, this, NumToSmallInt(Val(n).value)) IN
+              IF IsAbrupt(handled) THEN handled
+              ELSE IF Val(handled) # Empty THEN handled
+              ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, a1, Arg(args, 2), FALSE)
     \* ArrayBuffer.prototype.sliceToImmutable (proposal-immutable-arraybuffer).
     [] m = "sliceToImmutable" ->
@@ -15675,7 +15726,10 @@ SharedArrayBufferBuiltin(s, f, m, this, args, nt) ==
          ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(O(n.s, this).slots.max, Val(n).value)
          THEN ThrowError(n.s, "RangeError")
          ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
-         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
+         \* HostGrowSharedArrayBuffer (§25.2.2.4), which a host that knows the buffer answers as it does for an ArrayBuffer.
+         ELSE LET handled == HostResizeArrayBuffer(n.s, this, NumToSmallInt(Val(n).value)) IN
+              IF IsAbrupt(handled) THEN handled ELSE IF Val(handled) # Empty THEN Ok(handled.s, Undefined)
+              ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, Arg(args, 1), Arg(args, 2), TRUE)
 \* DataView objects (§25.3). A DataView has class "dataView" and slots:
 \*   buffer      [[ViewedArrayBuffer]]
@@ -15880,6 +15934,8 @@ AllocateTypedArray(s, name, newTarget, length) ==
                         [buffer |-> Undefined, name |-> name, byteLength |-> 0, byteOffset |-> 0, arrayLength |-> 0]))
        IN IF length = Empty THEN Ok(a.s, a.v)
           ELSE LET r == AllocateTypedArrayBuffer(a.s, a.v, length) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, a.v)
+\* The buffer that a TypedArray shows, which a host may tell from the one that holds its block.
+ViewedBuffer(s, ta) == O(s, ta).slots.buffer
 \* Sets a TypedArray's buffer and its view of it.
 SetView(s, ta, buffer, byteLength, byteOffset, arrayLength) ==
   SetO(s, ta, [O(s, ta) EXCEPT !.slots.buffer = buffer, !.slots.byteLength = byteLength,
@@ -16051,10 +16107,10 @@ TypedArraySubarray(s, ta, start, end) ==
           LET slots == O(first.s, ta).slots
               begin == IntV(slots.byteOffset + Val(first) * TypedArraySize(first.s, ta))
           IN IF slots.arrayLength = Empty /\ end = Undefined
-             THEN TypedArraySpeciesCreate(first.s, ta, <<slots.buffer, begin>>, FALSE)
+             THEN TypedArraySpeciesCreate(first.s, ta, <<ViewedBuffer(first.s, ta), begin>>, FALSE)
              ELSE LET final == IF end = Undefined THEN Ok(first.s, sourceLength) ELSE ToClampedIndex(first.s, end, sourceLength) IN
                   IF IsAbrupt(final) THEN final
-                  ELSE TypedArraySpeciesCreate(final.s, ta, <<slots.buffer, begin, IntV(IntegerMax(Val(final) - Val(first), 0))>>, FALSE)
+                  ELSE TypedArraySpeciesCreate(final.s, ta, <<ViewedBuffer(first.s, ta), begin, IntV(IntegerMax(Val(final) - Val(first), 0))>>, FALSE)
 \* The loops of every, some, forEach, find, findIndex, findLast, and findLastIndex (§23.2.3), which
 \* visit k upward or, for findLast and findLastIndex, downward.
 TypedArrayVisit(s, ta, len, k, m, callback, thisArg) ==
@@ -16289,7 +16345,7 @@ TypedArrayBuiltin(s, f, m, this, args, nt) ==
     [] m = "toStringTag" -> Ok(s, IF IsTypedArray(s, this) THEN Str(TypedArrayNameUnits(O(s, this).slots.name)) ELSE Undefined)
     [] m \in {"buffer", "byteLength", "byteOffset", "length"} ->
          IF ~IsTypedArray(s, this) THEN ThrowTypeError(s)
-         ELSE Ok(s, CASE m = "buffer" -> O(s, this).slots.buffer
+         ELSE Ok(s, CASE m = "buffer" -> ViewedBuffer(s, this)
                       [] IsTypedArrayOutOfBounds(s, this) -> IntV(0)
                       [] m = "byteLength" -> IntV(TypedArrayByteLength(s, this))
                       [] m = "byteOffset" -> IntV(O(s, this).slots.byteOffset)
@@ -16789,7 +16845,7 @@ ResolvePromiseWith(s, promise, resolution) ==
   ELSE LET then == Get(s, resolution, SV("then")) IN
   IF IsAbrupt(then) THEN Ok(RejectPromise(then.s, promise, then.c.value), Undefined)
   ELSE IF ~IsCallable(then.s, Val(then)) THEN Ok(FulfillPromise(then.s, promise, resolution), Undefined)
-  ELSE Ok(EnqueueJob(then.s, [kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)]), Undefined)
+  ELSE Ok(EnqueueJob(then.s, HostMakeJob(then.s, [kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)])), Undefined)
 EnqueueJob(s, job) == [s EXCEPT !.jobs = Append(@, job)]
 \* FulfillPromise (§27.2.1.4) and RejectPromise (§27.2.1.7), returning the state.
 SettlePromise(s, promise, state, value) ==
@@ -16797,7 +16853,14 @@ SettlePromise(s, promise, state, value) ==
       s1 == SetSlots(s, promise, [state |-> state, result |-> value, fulfillReactions |-> <<>>, rejectReactions |-> <<>>])
   IN [s1 EXCEPT !.jobs = @ \o [i \in DOMAIN reactions |-> [kind |-> "reaction", reaction |-> reactions[i], argument |-> value]]]
 FulfillPromise(s, promise, value) == SettlePromise(s, promise, "fulfilled", value)
-RejectPromise(s, promise, reason) == SettlePromise(s, promise, "rejected", reason)
+RejectPromise(s, promise, reason) ==
+  LET r == SettlePromise(s, promise, "rejected", reason) IN IF Slots(s, promise).isHandled THEN r ELSE HostTrackRejection(r, promise)
+\* HostPromiseRejectionTracker (§27.2.1.9) for a page, whose checkpoint tells its global of the promises that are still unhandled.
+HostTrackRejection(s, promise) ==
+  IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
+HostTrackHandled(s, promise) == s
+\* What a host adds to a callback for a job (HostMakeJobCallback §9.5.2).
+HostMakeJob(s, job) == job
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
   IF ~IsConstructor(s, c) THEN ThrowTypeError(s) ELSE
@@ -16820,8 +16883,8 @@ PromiseResolve(s, c, x) ==
        IF IsAbrupt(r) THEN r ELSE Ok(r.s, Val(cap).promise)
 \* PerformPromiseThen (§27.2.5.4.1) with a capability or Empty.
 AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
-  LET reaction(type, handler) == [capability |-> cap, type |-> type,
-                                  handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty]
+  LET reaction(type, handler) == HostMakeJob(s, [capability |-> cap, type |-> type,
+                                  handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty])
       slots == Slots(s, promise)
       s1 == CASE slots.state = "pending" ->
                    SetSlots(s, promise, [fulfillReactions |-> Append(slots.fulfillReactions, reaction("fulfill", onFulfilled)),
@@ -16829,16 +16892,17 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
               [] slots.state = "fulfilled" ->
                    EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("fulfill", onFulfilled), argument |-> slots.result])
               [] OTHER ->
-                   EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
+                   EnqueueJob(IF slots.isHandled THEN s ELSE HostTrackHandled(s, promise), [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
-RunJobs(s) ==
+RunJobs(s) == RunJobsFrom(s, HeapMark(s))
+RunJobsFrom(s, mark) ==
   IF IsExiting(s) THEN Exited(s)
   ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
-  ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
+  ELSE IF s.jobs = <<>> THEN RunJobsFrom(TimeOutWaiter(s), mark)
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
-       IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)
+       IF IsAbrupt(r) THEN r ELSE RunJobsFrom(HeapSwept(r.s, mark), HeapMarked(r.s, mark))
 RunJob(s, job) ==
   IF job.kind = "thenable" THEN
     LET fns == CreateResolvingFunctions(s, job.promise)
@@ -17188,8 +17252,8 @@ JoinWithCommas(strings) ==
 \* (§16.2.1.8), module namespace objects (§10.4.6), import() (§13.3.10), and import.meta
 \* (§13.3.12). The state's modules holds the module records by index, and moduleIds maps a realm
 \* and the host's name for each module it loaded in that realm to the index. A module record has:
-\*   kind              "source", or "synthetic" for a JSON, text or bytes module, whose value is its
-\*                     default export
+\*   kind              "source", "synthetic" for a JSON, text or bytes module, whose value is its
+\*                     default export, or "host" for a cyclic module that the host links and runs
 \*   moduleSource      its [[ModuleSource]] object of the source-phase-imports proposal, or Empty
 \*   node              a source module's Module parse node
 \*   status            "new", "unlinked", "linking", "linked", "evaluating", "evaluating-async", or
@@ -17346,12 +17410,14 @@ HostLoadModule(s, request) ==
 LoadRequestedModules(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN PromiseResolve(s, Intrinsic(s, "Promise"), Undefined) ELSE
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-      r == InnerModuleLoading(cap.s, [loading |-> TRUE, pending |-> 1, visited |-> <<>>, capability |-> Val(cap)], m)
+      r == InnerModuleLoading(cap.s, [loading |-> TRUE, pending |-> 1, visited |-> <<>>, capability |-> Val(cap)], m, FALSE)
   IN Ok(r.s, Val(cap).promise)
+\* Whether a module imports only another's source, which loads and links nothing of the other.
+IsSourceRequest(rec, request) == \A i \in DOMAIN rec.phases : rec.phases[i].request # request \/ rec.phases[i].phase = "source"
 \* InnerModuleLoading (§16.2.1.6.1.1.1), returning [s, state].
-InnerModuleLoading(s, state, m) ==
+InnerModuleLoading(s, state, m, isSource) ==
   LET rec == ModuleAt(s, m)
-      loaded == IF rec.kind = "source" /\ rec.status = "new" /\ m \notin Range(state.visited)
+      loaded == IF rec.kind # "synthetic" /\ ~isSource /\ rec.status = "new" /\ m \notin Range(state.visited)
                 THEN LoadRequests(s, [state EXCEPT !.visited = Append(@, m), !.pending = @ + Len(rec.requests)], m, rec.requests)
                 ELSE [s |-> s, state |-> state]
       left == [loaded.state EXCEPT !.pending = @ - 1]
@@ -17362,9 +17428,10 @@ InnerModuleLoading(s, state, m) ==
 LoadRequests(s, state, m, requests) ==
   IF requests = <<>> \/ ~state.loading THEN [s |-> s, state |-> state] ELSE
   LET request == Head(requests)
+      isSource == IsSourceRequest(ModuleAt(s, m), request)
       next == CASE ~(DOMAIN request.attributes \subseteq {N("type")}) ->
-                     LET e == ThrowError(s, "SyntaxError") IN ContinueModuleLoading(e.s, state, e)
-                [] request \in DOMAIN ModuleAt(s, m).loaded -> InnerModuleLoading(s, state, ModuleAt(s, m).loaded[request])
+                     LET e == ThrowError(s, "SyntaxError") IN ContinueModuleLoading(e.s, state, e, isSource)
+                [] request \in DOMAIN ModuleAt(s, m).loaded -> InnerModuleLoading(s, state, ModuleAt(s, m).loaded[request], isSource)
                 [] OTHER -> FinishLoadingImportedModule(m, request, state, HostLoadModule(s, request))
   IN LoadRequests(next.s, next.state, m, Tail(requests))
 MarkUnlinked(s, visited) ==
@@ -17376,11 +17443,11 @@ FinishLoadingImportedModule(referrer, request, state, r) ==
   ContinueModuleLoading(IF ~IsAbrupt(r) /\ request \notin DOMAIN ModuleAt(r.s, referrer).loaded
                         THEN SetModule(r.s, referrer, [loaded |-> (request :> Val(r)) @@ ModuleAt(r.s, referrer).loaded])
                         ELSE r.s,
-                        state, r)
+                        state, r, IsSourceRequest(ModuleAt(r.s, referrer), request))
 \* ContinueModuleLoading (§16.2.1.6.1.1.2).
-ContinueModuleLoading(s, state, r) ==
+ContinueModuleLoading(s, state, r, isSource) ==
   IF ~state.loading THEN [s |-> s, state |-> state]
-  ELSE IF ~IsAbrupt(r) THEN InnerModuleLoading(s, state, Val(r))
+  ELSE IF ~IsAbrupt(r) THEN InnerModuleLoading(s, state, Val(r), isSource)
   ELSE LET rejected == Call(s, state.capability.reject, Undefined, <<r.c.value>>)
        IN [s |-> rejected.s, state |-> [state EXCEPT !.loading = FALSE]]
 \* GetExportedNames (§16.2.1.7.2.1, §16.2.1.8.4.2), returning [names, set] with set the
@@ -17548,9 +17615,9 @@ ModuleLink(s, m) ==
 SetStatuses(s, from, outer, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind = "source" /\ modules[m].status = from /\ m \notin outer
+                           IF modules[m].kind # "synthetic" /\ modules[m].status = from /\ m \notin outer
                            THEN fields @@ modules[m] ELSE modules[m]]]
-ModulesWith(s, status) == {m \in DOMAIN s.modules : s.modules[m].status = status}
+ModulesWith(s, status) == {m \in DOMAIN s.modules : IF s.modules[m].kind = "synthetic" THEN FALSE ELSE s.modules[m].status = status}
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -17573,8 +17640,9 @@ LinkRequests(s, m, requests, stack, index) ==
   IF requests = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == ModuleAt(s, m).loaded[Head(requests)]
       r == InnerModuleLinking(s, required, stack, index)
-  IN IF IsAbrupt(r) THEN r
-     ELSE LinkRequests(IF ModuleAt(r.s, required).kind = "source" /\ ModuleAt(r.s, required).status = "linking"
+  IN IF IsSourceRequest(ModuleAt(s, m), Head(requests)) THEN LinkRequests(s, m, Tail(requests), stack, index)
+     ELSE IF IsAbrupt(r) THEN r
+     ELSE LinkRequests(IF ModuleAt(r.s, required).kind # "synthetic" /\ ModuleAt(r.s, required).status = "linking"
                        THEN SetModule(r.s, m, [dfsAncestorIndex |-> Lesser(ModuleAt(r.s, m).dfsAncestorIndex, ModuleAt(r.s, required).dfsAncestorIndex)])
                        ELSE r.s,
                        m, Tail(requests), Val(r).stack, Val(r).index)
@@ -17590,8 +17658,11 @@ PopComponent(s, stack, m, isEvaluated) ==
   IN IF top = m THEN [s |-> s1, stack |-> rest] ELSE PopComponent(s1, rest, m, isEvaluated)
 \* InitializeEnvironment (§16.2.1.7.3.1).
 ModuleContext(env) == Context(env, env, NoPrivateEnvironment, Null)
+HostInitializeEnvironment(s, m) == Ok(s, Empty)
+HostExecuteModule(s, m) == Ok(s, Empty)
 InitializeEnvironment(s, m) ==
   LET rec == ModuleAt(s, m) IN
+  IF rec.kind = "host" THEN HostInitializeEnvironment(s, m) ELSE
   IF \E i \in DOMAIN rec.indirectExports : ~IsResolvable(s, m, rec.indirectExports[i].exportName)
   THEN ThrowError(s, "SyntaxError") ELSE
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
@@ -17696,6 +17767,7 @@ EvaluateRequests(s, m, modules, stack, index) ==
        [] OTHER -> EvaluateRequests(waiting, m, Tail(modules), Val(r).stack, Val(r).index)
 \* ExecuteModule (§16.2.1.7.3.2) for a module without top-level await.
 ExecuteModule(s, m) ==
+  IF ModuleAt(s, m).kind = "host" THEN HostExecuteModule(s, m) ELSE
   LET r == EvaluateDisposing(s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node)) IN
   IF IsAbrupt(r) THEN r ELSE Ok(r.s, Empty)
 \* ExecuteAsyncModule (§16.2.1.6.1.3.2), with ExecuteModule's AsyncBlockStart, returning the state.
@@ -21643,9 +21715,23 @@ DurationFormatMethod(s, m, df, args) ==
 \* units: the sign of the difference of their ranks in the host's order of the strings the program
 \* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
 IntlCompare(s, config, x, y) ==
+  IF IntlIsPlainOrder(config) /\ IntlIsPrintable(x) /\ IntlIsPrintable(y) THEN Ok(s, IntV(IntlOrder(x, y, 1, 0))) ELSE
   LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
   LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
   ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))
+\* The order of printable ASCII strings in English with a collator's default options, as CLDR's root collation gives it: first by
+\* their characters without case, then a lowercase letter before its uppercase one.
+IntlIsPlainOrder(config) ==
+  LET tags == config[1]
+      isEnglish == IF tags = <<>> THEN FALSE ELSE tags[1] \in {N("en"), N("en-US"), N("en-GB")}
+  IN isEnglish /\ \A i \in DOMAIN config[2] : config[2][i] = Empty
+IntlIsPrintable(units) == \A i \in DOMAIN units : units[i] \in 32..126
+IntlWeight(c) == CASE c \in 97..122 -> c [] c \in 65..90 -> c + 32 [] c \in 48..57 -> c [] OTHER -> CHOOSE i \in DOMAIN IntlSignOrder : IntlSignOrder[i] = c
+IntlOrder(x, y, i, tie) ==
+  IF i > Len(x) \/ i > Len(y) THEN IF Len(x) < Len(y) THEN -1 ELSE IF Len(x) > Len(y) THEN 1 ELSE tie ELSE
+  LET left == IntlWeight(x[i])
+      right == IntlWeight(y[i])
+  IN IF left < right THEN -1 ELSE IF left > right THEN 1 ELSE IntlOrder(x, y, i + 1, IF tie # 0 \/ x[i] = y[i] THEN tie ELSE IF x[i] > y[i] THEN -1 ELSE 1)
 \* String.prototype.localeCompare (ECMA-402 §19.1.1): the compare of a new Intl.Collator.
 IntlLocaleCompare(s, x, y, locales, options) ==
   LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c

@@ -1,0 +1,2900 @@
+{
+  "ANGLE_instanced_arrays": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "CSP": {
+    "members": 13,
+    "implemented": 13,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_blend_minmax": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_clip_control": {
+    "members": 7,
+    "implemented": 6,
+    "missing": ["EXT_clip_control.clipControlEXT"],
+    "unreachable": []
+  },
+  "EXT_color_buffer_half_float": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_depth_clamp": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_disjoint_timer_query": {
+    "members": 15,
+    "implemented": 7,
+    "missing": [
+      "EXT_disjoint_timer_query.createQueryEXT",
+      "EXT_disjoint_timer_query.deleteQueryEXT",
+      "EXT_disjoint_timer_query.isQueryEXT",
+      "EXT_disjoint_timer_query.beginQueryEXT",
+      "EXT_disjoint_timer_query.endQueryEXT",
+      "EXT_disjoint_timer_query.queryCounterEXT",
+      "EXT_disjoint_timer_query.getQueryEXT",
+      "EXT_disjoint_timer_query.getQueryObjectEXT"
+    ],
+    "unreachable": []
+  },
+  "EXT_disjoint_timer_query_webgl2": {
+    "members": 5,
+    "implemented": 4,
+    "missing": ["EXT_disjoint_timer_query_webgl2.queryCounterEXT"],
+    "unreachable": []
+  },
+  "EXT_polygon_offset_clamp": {
+    "members": 2,
+    "implemented": 1,
+    "missing": ["EXT_polygon_offset_clamp.polygonOffsetClampEXT"],
+    "unreachable": []
+  },
+  "EXT_sRGB": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_texture_compression_bptc": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_texture_compression_rgtc": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_texture_filter_anisotropic": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_texture_mirror_clamp_to_edge": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "EXT_texture_norm16": {
+    "members": 8,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": []
+  },
+  "FileAPI": {
+    "members": 39,
+    "implemented": 39,
+    "missing": [],
+    "unreachable": []
+  },
+  "IndexedDB": {
+    "members": 95,
+    "implemented": 95,
+    "missing": [],
+    "unreachable": []
+  },
+  "KHR_parallel_shader_compile": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "OES_draw_buffers_indexed": {
+    "members": 7,
+    "implemented": 0,
+    "missing": [
+      "OES_draw_buffers_indexed.enableiOES",
+      "OES_draw_buffers_indexed.disableiOES",
+      "OES_draw_buffers_indexed.blendEquationiOES",
+      "OES_draw_buffers_indexed.blendEquationSeparateiOES",
+      "OES_draw_buffers_indexed.blendFunciOES",
+      "OES_draw_buffers_indexed.blendFuncSeparateiOES",
+      "OES_draw_buffers_indexed.colorMaskiOES"
+    ],
+    "unreachable": []
+  },
+  "OES_shader_multisample_interpolation": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "OES_standard_derivatives": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "OES_texture_half_float": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "OES_vertex_array_object": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "OVR_multiview2": {
+    "members": 5,
+    "implemented": 4,
+    "missing": ["OVR_multiview2.framebufferTextureMultiviewOVR"],
+    "unreachable": []
+  },
+  "SVG": {
+    "members": 306,
+    "implemented": 303,
+    "missing": ["ShadowAnimation.constructor", "ShadowAnimation.sourceAnimation"],
+    "unreachable": ["GetSVGDocument.getSVGDocument: no interface includes the mixin"]
+  },
+  "WEBGL_blend_equation_advanced_coherent": {
+    "members": 15,
+    "implemented": 15,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_blend_func_extended": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_clip_cull_distance": {
+    "members": 11,
+    "implemented": 11,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_color_buffer_float": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_compressed_texture_astc": {
+    "members": 29,
+    "implemented": 28,
+    "missing": ["WEBGL_compressed_texture_astc.getSupportedProfiles"],
+    "unreachable": []
+  },
+  "WEBGL_compressed_texture_etc": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_compressed_texture_etc1": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_compressed_texture_pvrtc": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_compressed_texture_s3tc": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_compressed_texture_s3tc_srgb": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_debug_renderer_info": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_debug_shaders": {
+    "members": 1,
+    "implemented": 0,
+    "missing": ["WEBGL_debug_shaders.getTranslatedShaderSource"],
+    "unreachable": []
+  },
+  "WEBGL_depth_texture": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_draw_buffers": {
+    "members": 35,
+    "implemented": 34,
+    "missing": ["WEBGL_draw_buffers.drawBuffersWEBGL"],
+    "unreachable": []
+  },
+  "WEBGL_draw_instanced_base_vertex_base_instance": {
+    "members": 2,
+    "implemented": 0,
+    "missing": [
+      "WEBGL_draw_instanced_base_vertex_base_instance.drawArraysInstancedBaseInstanceWEBGL",
+      "WEBGL_draw_instanced_base_vertex_base_instance.drawElementsInstancedBaseVertexBaseInstanceWEBGL"
+    ],
+    "unreachable": []
+  },
+  "WEBGL_lose_context": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "WEBGL_multi_draw": {
+    "members": 4,
+    "implemented": 0,
+    "missing": [
+      "WEBGL_multi_draw.multiDrawArraysWEBGL",
+      "WEBGL_multi_draw.multiDrawElementsWEBGL",
+      "WEBGL_multi_draw.multiDrawArraysInstancedWEBGL",
+      "WEBGL_multi_draw.multiDrawElementsInstancedWEBGL"
+    ],
+    "unreachable": []
+  },
+  "WEBGL_multi_draw_instanced_base_vertex_base_instance": {
+    "members": 2,
+    "implemented": 0,
+    "missing": [
+      "WEBGL_multi_draw_instanced_base_vertex_base_instance.multiDrawArraysInstancedBaseInstanceWEBGL",
+      "WEBGL_multi_draw_instanced_base_vertex_base_instance.multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL"
+    ],
+    "unreachable": []
+  },
+  "WEBGL_polygon_mode": {
+    "members": 5,
+    "implemented": 4,
+    "missing": ["WEBGL_polygon_mode.polygonModeWEBGL"],
+    "unreachable": []
+  },
+  "WEBGL_provoking_vertex": {
+    "members": 4,
+    "implemented": 3,
+    "missing": ["WEBGL_provoking_vertex.provokingVertexWEBGL"],
+    "unreachable": []
+  },
+  "WEBGL_shader_pixel_local_storage": {
+    "members": 25,
+    "implemented": 16,
+    "missing": [
+      "WEBGL_shader_pixel_local_storage.isCoherent",
+      "WEBGL_shader_pixel_local_storage.framebufferTexturePixelLocalStorageWEBGL",
+      "WEBGL_shader_pixel_local_storage.framebufferPixelLocalClearValuefvWEBGL",
+      "WEBGL_shader_pixel_local_storage.framebufferPixelLocalClearValueivWEBGL",
+      "WEBGL_shader_pixel_local_storage.framebufferPixelLocalClearValueuivWEBGL",
+      "WEBGL_shader_pixel_local_storage.beginPixelLocalStorageWEBGL",
+      "WEBGL_shader_pixel_local_storage.endPixelLocalStorageWEBGL",
+      "WEBGL_shader_pixel_local_storage.pixelLocalStorageBarrierWEBGL",
+      "WEBGL_shader_pixel_local_storage.getFramebufferPixelLocalStorageParameterWEBGL"
+    ],
+    "unreachable": []
+  },
+  "WEBGL_stencil_texturing": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "accelerometer": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "ambient-light": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "anchors": {
+    "members": 10,
+    "implemented": 1,
+    "missing": [
+      "XRAnchor.anchorSpace",
+      "XRAnchor.requestPersistentHandle",
+      "XRAnchor.delete",
+      "XRFrame.createAnchor",
+      "XRSession.persistentAnchors",
+      "XRSession.restorePersistentAnchor",
+      "XRSession.deletePersistentAnchor",
+      "XRHitTestResult.createAnchor",
+      "XRFrame.trackedAnchors"
+    ],
+    "unreachable": []
+  },
+  "animation-triggers": {
+    "members": 13,
+    "implemented": 0,
+    "missing": [
+      "AnimationTrigger.constructor",
+      "AnimationTrigger.timeline",
+      "AnimationTrigger.behavior",
+      "AnimationTrigger.activationRangeStart",
+      "AnimationTrigger.activationRangeEnd",
+      "AnimationTrigger.activeRangeStart",
+      "AnimationTrigger.activeRangeEnd",
+      "TimelineTriggerRange.constructor",
+      "TimelineTriggerRange.timeline",
+      "TimelineTriggerRange.activationRangeStart",
+      "TimelineTriggerRange.activationRangeEnd",
+      "TimelineTriggerRange.activeRangeStart",
+      "TimelineTriggerRange.activeRangeEnd"
+    ],
+    "unreachable": []
+  },
+  "anonymous-iframe": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "attribution": {
+    "members": 5,
+    "implemented": 1,
+    "missing": [
+      "Navigator.attribution",
+      "Attribution.aggregationServices",
+      "Attribution.saveImpression",
+      "Attribution.measureConversion"
+    ],
+    "unreachable": []
+  },
+  "audio-output": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "audio-session": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "autofill-event": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "autoplay-detection": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "background-fetch": {
+    "members": 26,
+    "implemented": 26,
+    "missing": [],
+    "unreachable": []
+  },
+  "background-sync": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "badging": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "battery-status": {
+    "members": 9,
+    "implemented": 9,
+    "missing": [],
+    "unreachable": []
+  },
+  "beacon": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "bluetooth-scanning": {
+    "members": 20,
+    "implemented": 15,
+    "missing": [
+      "BluetoothLEScan.filters",
+      "BluetoothLEScan.keepRepeatedDevices",
+      "BluetoothLEScan.acceptAllAdvertisements",
+      "BluetoothLEScan.active",
+      "BluetoothLEScan.stop"
+    ],
+    "unreachable": []
+  },
+  "bluetooth": {
+    "members": 75,
+    "implemented": 29,
+    "missing": [
+      "BluetoothDevice.id",
+      "BluetoothDevice.name",
+      "BluetoothDevice.gatt",
+      "BluetoothDevice.forget",
+      "BluetoothDevice.watchAdvertisements",
+      "BluetoothDevice.watchingAdvertisements",
+      "BluetoothAdvertisingEvent.uuids",
+      "BluetoothRemoteGATTServer.device",
+      "BluetoothRemoteGATTServer.connected",
+      "BluetoothRemoteGATTServer.connect",
+      "BluetoothRemoteGATTServer.disconnect",
+      "BluetoothRemoteGATTServer.getPrimaryService",
+      "BluetoothRemoteGATTServer.getPrimaryServices",
+      "BluetoothRemoteGATTService.device",
+      "BluetoothRemoteGATTService.uuid",
+      "BluetoothRemoteGATTService.isPrimary",
+      "BluetoothRemoteGATTService.getCharacteristic",
+      "BluetoothRemoteGATTService.getCharacteristics",
+      "BluetoothRemoteGATTService.getIncludedService",
+      "BluetoothRemoteGATTService.getIncludedServices",
+      "BluetoothRemoteGATTCharacteristic.service",
+      "BluetoothRemoteGATTCharacteristic.uuid",
+      "BluetoothRemoteGATTCharacteristic.properties",
+      "BluetoothRemoteGATTCharacteristic.value",
+      "BluetoothRemoteGATTCharacteristic.getDescriptor",
+      "BluetoothRemoteGATTCharacteristic.getDescriptors",
+      "BluetoothRemoteGATTCharacteristic.readValue",
+      "BluetoothRemoteGATTCharacteristic.writeValue",
+      "BluetoothRemoteGATTCharacteristic.writeValueWithResponse",
+      "BluetoothRemoteGATTCharacteristic.writeValueWithoutResponse",
+      "BluetoothRemoteGATTCharacteristic.startNotifications",
+      "BluetoothRemoteGATTCharacteristic.stopNotifications",
+      "BluetoothCharacteristicProperties.broadcast",
+      "BluetoothCharacteristicProperties.read",
+      "BluetoothCharacteristicProperties.writeWithoutResponse",
+      "BluetoothCharacteristicProperties.write",
+      "BluetoothCharacteristicProperties.notify",
+      "BluetoothCharacteristicProperties.indicate",
+      "BluetoothCharacteristicProperties.authenticatedSignedWrites",
+      "BluetoothCharacteristicProperties.reliableWrite",
+      "BluetoothCharacteristicProperties.writableAuxiliaries",
+      "BluetoothRemoteGATTDescriptor.characteristic",
+      "BluetoothRemoteGATTDescriptor.uuid",
+      "BluetoothRemoteGATTDescriptor.value",
+      "BluetoothRemoteGATTDescriptor.readValue",
+      "BluetoothRemoteGATTDescriptor.writeValue"
+    ],
+    "unreachable": []
+  },
+  "body-tracking": {
+    "members": 5,
+    "implemented": 0,
+    "missing": [
+      "XRFrame.body",
+      "XRBody.iterable",
+      "XRBody.size",
+      "XRBody.get",
+      "XRBodySpace.jointName"
+    ],
+    "unreachable": []
+  },
+  "capture-handle-identity": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "captured-mouse-events": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "clipboard-apis": {
+    "members": 15,
+    "implemented": 15,
+    "missing": [],
+    "unreachable": []
+  },
+  "compression": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "compute-pressure": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "connection-allowlists": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "console": {
+    "members": 19,
+    "implemented": 19,
+    "missing": [],
+    "unreachable": []
+  },
+  "contact-picker": {
+    "members": 14,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": [
+      "ContactAddress.city: the host has no contacts",
+      "ContactAddress.country: the host has no contacts",
+      "ContactAddress.dependentLocality: the host has no contacts",
+      "ContactAddress.organization: the host has no contacts",
+      "ContactAddress.phone: the host has no contacts",
+      "ContactAddress.postalCode: the host has no contacts",
+      "ContactAddress.recipient: the host has no contacts",
+      "ContactAddress.region: the host has no contacts",
+      "ContactAddress.sortingCode: the host has no contacts",
+      "ContactAddress.addressLine: the host has no contacts"
+    ]
+  },
+  "container-timing": {
+    "members": 18,
+    "implemented": 18,
+    "missing": [],
+    "unreachable": []
+  },
+  "content-index": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "cookiestore": {
+    "members": 22,
+    "implemented": 22,
+    "missing": [],
+    "unreachable": []
+  },
+  "cpu-performance": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "crash-reporting": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "credential-management": {
+    "members": 16,
+    "implemented": 16,
+    "missing": [],
+    "unreachable": []
+  },
+  "cross-origin-storage": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "csp-embedded-enforcement": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-anchor-position": {
+    "members": 72,
+    "implemented": 72,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-animation-worklet": {
+    "members": 8,
+    "implemented": 1,
+    "missing": [
+      "AnimationWorkletGlobalScope.registerAnimator",
+      "WorkletAnimationEffect.getTiming",
+      "WorkletAnimationEffect.getComputedTiming",
+      "WorkletAnimationEffect.localTime",
+      "WorkletAnimation.constructor",
+      "WorkletAnimation.animatorName",
+      "WorkletGroupEffect.getChildren"
+    ],
+    "unreachable": []
+  },
+  "css-animations-2": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-animations": {
+    "members": 19,
+    "implemented": 19,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-cascade-6": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-cascade": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-color-5": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-conditional-5": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-conditional": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-contain": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-counter-styles": {
+    "members": 12,
+    "implemented": 12,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-font-loading": {
+    "members": 50,
+    "implemented": 50,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-fonts-5": {
+    "members": 42,
+    "implemented": 42,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-fonts": {
+    "members": 14,
+    "implemented": 14,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-highlight-api": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-images-4": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-layout-api": {
+    "members": 35,
+    "implemented": 1,
+    "missing": [
+      "LayoutWorkletGlobalScope.registerLayout",
+      "LayoutChild.styleMap",
+      "LayoutChild.intrinsicSizes",
+      "LayoutChild.layoutNextFragment",
+      "LayoutFragment.inlineSize",
+      "LayoutFragment.blockSize",
+      "LayoutFragment.inlineOffset",
+      "LayoutFragment.blockOffset",
+      "LayoutFragment.data",
+      "LayoutFragment.breakToken",
+      "IntrinsicSizes.minContentSize",
+      "IntrinsicSizes.maxContentSize",
+      "LayoutConstraints.availableInlineSize",
+      "LayoutConstraints.availableBlockSize",
+      "LayoutConstraints.fixedInlineSize",
+      "LayoutConstraints.fixedBlockSize",
+      "LayoutConstraints.percentageInlineSize",
+      "LayoutConstraints.percentageBlockSize",
+      "LayoutConstraints.blockFragmentationOffset",
+      "LayoutConstraints.blockFragmentationType",
+      "LayoutConstraints.data",
+      "ChildBreakToken.breakType",
+      "ChildBreakToken.child",
+      "BreakToken.childBreakTokens",
+      "BreakToken.data",
+      "LayoutEdges.inlineStart",
+      "LayoutEdges.inlineEnd",
+      "LayoutEdges.blockStart",
+      "LayoutEdges.blockEnd",
+      "LayoutEdges.inline",
+      "LayoutEdges.block",
+      "FragmentResult.constructor",
+      "FragmentResult.inlineSize",
+      "FragmentResult.blockSize"
+    ],
+    "unreachable": []
+  },
+  "css-masking": {
+    "members": 8,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-mixins": {
+    "members": 12,
+    "implemented": 12,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-nav": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-nesting": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-overscroll": {
+    "members": 9,
+    "implemented": 9,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-paint-api": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-parser-api": {
+    "members": 29,
+    "implemented": 29,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-properties-values-api": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-pseudo": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-regions": {
+    "members": 10,
+    "implemented": 1,
+    "missing": [
+      "Document.namedFlows",
+      "NamedFlow.name",
+      "NamedFlow.overset",
+      "NamedFlow.getRegions",
+      "NamedFlow.firstEmptyRegionIndex",
+      "NamedFlow.getContent",
+      "NamedFlow.getRegionsByContent",
+      "Region.regionOverset",
+      "Region.getRegionFlowRanges"
+    ],
+    "unreachable": []
+  },
+  "css-scroll-snap-2": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-shadow": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-sizing-4": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-transitions-2": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-transitions": {
+    "members": 8,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-typed-om": {
+    "members": 197,
+    "implemented": 197,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-view-transitions": {
+    "members": 14,
+    "implemented": 14,
+    "missing": [],
+    "unreachable": []
+  },
+  "css-viewport": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "cssom-view": {
+    "members": 97,
+    "implemented": 97,
+    "missing": [],
+    "unreachable": []
+  },
+  "cssom": {
+    "members": 83,
+    "implemented": 83,
+    "missing": [],
+    "unreachable": []
+  },
+  "datacue": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "device-attributes": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "device-memory": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "device-posture": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "digital-credentials": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "digital-goods": {
+    "members": 5,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": [
+      "DigitalGoodsService.getDetails: the host has no digital goods provider",
+      "DigitalGoodsService.listPurchases: the host has no digital goods provider",
+      "DigitalGoodsService.listPurchaseHistory: the host has no digital goods provider",
+      "DigitalGoodsService.consume: the host has no digital goods provider"
+    ]
+  },
+  "document-picture-in-picture": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "dom": {
+    "members": 355,
+    "implemented": 352,
+    "missing": [
+      "XSLTProcessor.importStylesheet",
+      "XSLTProcessor.transformToFragment",
+      "XSLTProcessor.transformToDocument"
+    ],
+    "unreachable": []
+  },
+  "edit-context": {
+    "members": 34,
+    "implemented": 34,
+    "missing": [],
+    "unreachable": []
+  },
+  "element-capture": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "element-timing": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "encoding": {
+    "members": 11,
+    "implemented": 11,
+    "missing": [],
+    "unreachable": []
+  },
+  "encrypted-media": {
+    "members": 32,
+    "implemented": 10,
+    "missing": [
+      "Navigator.requestMediaKeySystemAccess",
+      "MediaKeySystemAccess.keySystem",
+      "MediaKeySystemAccess.getConfiguration",
+      "MediaKeySystemAccess.createMediaKeys",
+      "MediaKeys.createSession",
+      "MediaKeys.getStatusForPolicy",
+      "MediaKeys.setServerCertificate",
+      "MediaKeySession.sessionId",
+      "MediaKeySession.expiration",
+      "MediaKeySession.closed",
+      "MediaKeySession.keyStatuses",
+      "MediaKeySession.generateRequest",
+      "MediaKeySession.load",
+      "MediaKeySession.update",
+      "MediaKeySession.close",
+      "MediaKeySession.remove",
+      "MediaKeyStatusMap.iterable",
+      "MediaKeyStatusMap.size",
+      "MediaKeyStatusMap.has",
+      "MediaKeyStatusMap.get",
+      "HTMLMediaElement.mediaKeys",
+      "HTMLMediaElement.setMediaKeys"
+    ],
+    "unreachable": []
+  },
+  "entries-api": {
+    "members": 17,
+    "implemented": 17,
+    "missing": [],
+    "unreachable": []
+  },
+  "event-timing": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "eyedropper-api": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "fedcm": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "fenced-frame": {
+    "members": 18,
+    "implemented": 3,
+    "missing": [
+      "HTMLFencedFrameElement.config",
+      "HTMLFencedFrameElement.width",
+      "HTMLFencedFrameElement.height",
+      "HTMLFencedFrameElement.sandbox",
+      "HTMLFencedFrameElement.allow",
+      "FencedFrameConfig.constructor",
+      "FencedFrameConfig.setSharedStorageContext",
+      "Navigator.deprecatedReplaceInURN",
+      "Navigator.deprecatedURNtoURL",
+      "Navigator.adAuctionComponents",
+      "Fence.reportEvent",
+      "Fence.setReportEventDataForAutomaticBeacons",
+      "Fence.getNestedConfigs",
+      "Fence.disableUntrustedNetwork",
+      "Fence.notifyEvent"
+    ],
+    "unreachable": []
+  },
+  "fetch": {
+    "members": 50,
+    "implemented": 50,
+    "missing": [],
+    "unreachable": []
+  },
+  "file-system-access": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "filter-effects": {
+    "members": 158,
+    "implemented": 158,
+    "missing": [],
+    "unreachable": []
+  },
+  "font-metrics-api": {
+    "members": 20,
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
+  },
+  "fs": {
+    "members": 21,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
+  },
+  "fullscreen": {
+    "members": 9,
+    "implemented": 9,
+    "missing": [],
+    "unreachable": []
+  },
+  "gamepad": {
+    "members": 20,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": [
+      "Gamepad.id: the host has no gamepad",
+      "Gamepad.index: the host has no gamepad",
+      "Gamepad.connected: the host has no gamepad",
+      "Gamepad.timestamp: the host has no gamepad",
+      "Gamepad.mapping: the host has no gamepad",
+      "Gamepad.axes: the host has no gamepad",
+      "Gamepad.buttons: the host has no gamepad",
+      "Gamepad.touches: the host has no gamepad",
+      "Gamepad.vibrationActuator: the host has no gamepad",
+      "GamepadButton.pressed: the host has no gamepad",
+      "GamepadButton.touched: the host has no gamepad",
+      "GamepadButton.value: the host has no gamepad",
+      "GamepadHapticActuator.effects: the host has no gamepad",
+      "GamepadHapticActuator.playEffect: the host has no gamepad",
+      "GamepadHapticActuator.reset: the host has no gamepad"
+    ]
+  },
+  "generic-sensor": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "geolocation-element": {
+    "members": 13,
+    "implemented": 13,
+    "missing": [],
+    "unreachable": []
+  },
+  "geolocation": {
+    "members": 20,
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
+  },
+  "geometry": {
+    "members": 126,
+    "implemented": 126,
+    "missing": [],
+    "unreachable": []
+  },
+  "get-installed-related-apps": {
+    "members": 1,
+    "implemented": 0,
+    "missing": ["Navigator.getInstalledRelatedApps"],
+    "unreachable": []
+  },
+  "gpc": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "gyroscope": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "handwriting-recognition": {
+    "members": 13,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": [
+      "HandwritingRecognizer.startDrawing: the host has no handwriting recognizer",
+      "HandwritingRecognizer.finish: the host has no handwriting recognizer",
+      "HandwritingDrawing.addStroke: the host has no handwriting recognizer",
+      "HandwritingDrawing.removeStroke: the host has no handwriting recognizer",
+      "HandwritingDrawing.clear: the host has no handwriting recognizer",
+      "HandwritingDrawing.getStrokes: the host has no handwriting recognizer",
+      "HandwritingDrawing.getPrediction: the host has no handwriting recognizer"
+    ]
+  },
+  "hid": {
+    "members": 24,
+    "implemented": 13,
+    "missing": [],
+    "unreachable": [
+      "HIDDevice.opened: the host has no HID device",
+      "HIDDevice.vendorId: the host has no HID device",
+      "HIDDevice.productId: the host has no HID device",
+      "HIDDevice.productName: the host has no HID device",
+      "HIDDevice.collections: the host has no HID device",
+      "HIDDevice.open: the host has no HID device",
+      "HIDDevice.close: the host has no HID device",
+      "HIDDevice.forget: the host has no HID device",
+      "HIDDevice.sendReport: the host has no HID device",
+      "HIDDevice.sendFeatureReport: the host has no HID device",
+      "HIDDevice.receiveFeatureReport: the host has no HID device"
+    ]
+  },
+  "hr-time": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "html-media-capture": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "html": {
+    "members": 1477,
+    "implemented": 1459,
+    "missing": [
+      "Window.getter",
+      "NotRestoredReasonDetails.reason",
+      "NotRestoredReasons.src",
+      "NotRestoredReasons.id",
+      "NotRestoredReasons.name",
+      "NotRestoredReasons.url",
+      "NotRestoredReasons.reasons",
+      "NotRestoredReasons.children",
+      "Plugin.name",
+      "Plugin.description",
+      "Plugin.filename",
+      "Plugin.length",
+      "Plugin.item",
+      "Plugin.namedItem",
+      "MimeType.type",
+      "MimeType.description",
+      "MimeType.suffixes",
+      "MimeType.enabledPlugin"
+    ],
+    "unreachable": []
+  },
+  "idle-detection": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "image-capture": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "ink-enhancement": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "input-device-capabilities": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "input-events": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "install-element": {
+    "members": 11,
+    "implemented": 11,
+    "missing": [],
+    "unreachable": []
+  },
+  "intersection-observer": {
+    "members": 20,
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
+  },
+  "is-input-pending": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "js-self-profiling": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "keyboard-lock": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "keyboard-map": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "largest-contentful-paint": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "layout-instability": {
+    "members": 8,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": []
+  },
+  "local-font-access": {
+    "members": 6,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": [
+      "FontData.blob: the host tells of no local fonts",
+      "FontData.postscriptName: the host tells of no local fonts",
+      "FontData.fullName: the host tells of no local fonts",
+      "FontData.family: the host tells of no local fonts",
+      "FontData.style: the host tells of no local fonts"
+    ]
+  },
+  "local-network-access": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "login-status": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "long-animation-frames": {
+    "members": 31,
+    "implemented": 31,
+    "missing": [],
+    "unreachable": []
+  },
+  "longtasks": {
+    "members": 15,
+    "implemented": 15,
+    "missing": [],
+    "unreachable": []
+  },
+  "magnetometer": {
+    "members": 11,
+    "implemented": 11,
+    "missing": [],
+    "unreachable": []
+  },
+  "managed-configuration": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "manifest-incubations": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "mathml-core": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "media-capabilities": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "media-playback-quality": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "media-source": {
+    "members": 49,
+    "implemented": 46,
+    "missing": [
+      "MediaSource.handle",
+      "ManagedMediaSource.constructor",
+      "ManagedMediaSource.streaming"
+    ],
+    "unreachable": []
+  },
+  "mediacapture-extensions": {
+    "members": 43,
+    "implemented": 43,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-fromelement": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-handle-actions": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-region": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-streams": {
+    "members": 47,
+    "implemented": 47,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-surface-control": {
+    "members": 8,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-transform": {
+    "members": 9,
+    "implemented": 9,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediacapture-viewport": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediaqueries-5": {
+    "members": 14,
+    "implemented": 14,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediasession": {
+    "members": 17,
+    "implemented": 17,
+    "missing": [],
+    "unreachable": []
+  },
+  "mediastream-recording": {
+    "members": 22,
+    "implemented": 22,
+    "missing": [],
+    "unreachable": []
+  },
+  "model-element": {
+    "members": 15,
+    "implemented": 7,
+    "missing": [
+      "HTMLModelElement.crossOrigin",
+      "HTMLModelElement.ready",
+      "HTMLModelElement.boundingBoxCenter",
+      "HTMLModelElement.boundingBoxExtents",
+      "HTMLModelElement.entityTransform",
+      "HTMLModelElement.environmentMap",
+      "HTMLModelElement.environmentMapReady",
+      "HTMLModelElement.environmentMapRotation"
+    ],
+    "unreachable": []
+  },
+  "mst-content-hint": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "navigation-timing": {
+    "members": 48,
+    "implemented": 48,
+    "missing": [],
+    "unreachable": []
+  },
+  "netinfo": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "notifications": {
+    "members": 31,
+    "implemented": 31,
+    "missing": [],
+    "unreachable": []
+  },
+  "observable": {
+    "members": 28,
+    "implemented": 28,
+    "missing": [],
+    "unreachable": []
+  },
+  "orientation-event": {
+    "members": 21,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
+  },
+  "orientation-sensor": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "page-lifecycle": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "paint-timing": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "payment-request": {
+    "members": 28,
+    "implemented": 28,
+    "missing": [],
+    "unreachable": []
+  },
+  "performance-measure-memory": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "performance-timeline": {
+    "members": 17,
+    "implemented": 17,
+    "missing": [],
+    "unreachable": []
+  },
+  "periodic-background-sync": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "permissions-policy": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "permissions-request": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "permissions-revoke": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "permissions": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "picture-in-picture": {
+    "members": 12,
+    "implemented": 12,
+    "missing": [],
+    "unreachable": []
+  },
+  "pointer-animations": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "pointerevents": {
+    "members": 56,
+    "implemented": 56,
+    "missing": [],
+    "unreachable": []
+  },
+  "pointerlock": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "portals": {
+    "members": 15,
+    "implemented": 15,
+    "missing": [],
+    "unreachable": []
+  },
+  "prerendering-revamped": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "presentation-api": {
+    "members": 33,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": [
+      "PresentationConnection.id: the host has no second display",
+      "PresentationConnection.url: the host has no second display",
+      "PresentationConnection.state: the host has no second display",
+      "PresentationConnection.close: the host has no second display",
+      "PresentationConnection.terminate: the host has no second display",
+      "PresentationConnection.binaryType: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationReceiver.connectionList: the host has no second display",
+      "PresentationConnectionList.connections: the host has no second display"
+    ]
+  },
+  "private-click-measurement": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "prompt-api": {
+    "members": 34,
+    "implemented": 17,
+    "missing": [],
+    "unreachable": [
+      "LanguageModel.prompt: the host has no AI model",
+      "LanguageModel.promptStreaming: the host has no AI model",
+      "LanguageModel.append: the host has no AI model",
+      "LanguageModel.measureContextUsage: the host has no AI model",
+      "LanguageModel.contextUsage: the host has no AI model",
+      "LanguageModel.contextWindow: the host has no AI model",
+      "LanguageModel.measureInputUsage: the host has no AI model",
+      "LanguageModel.inputUsage: the host has no AI model",
+      "LanguageModel.inputQuota: the host has no AI model",
+      "LanguageModel.topK: the host has no AI model",
+      "LanguageModel.temperature: the host has no AI model",
+      "LanguageModel.samplingMode: the host has no AI model",
+      "LanguageModel.clone: the host has no AI model",
+      "LanguageModelParams.defaultTopK: the host has no AI model",
+      "LanguageModelParams.maxTopK: the host has no AI model",
+      "LanguageModelParams.defaultTemperature: the host has no AI model",
+      "LanguageModelParams.maxTemperature: the host has no AI model"
+    ]
+  },
+  "proofreader-api": {
+    "members": 7,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": [
+      "Proofreader.proofread: the host has no AI model",
+      "Proofreader.includeCorrectionTypes: the host has no AI model",
+      "Proofreader.includeCorrectionExplanations: the host has no AI model",
+      "Proofreader.expectedInputLanguages: the host has no AI model",
+      "Proofreader.correctionExplanationLanguage: the host has no AI model"
+    ]
+  },
+  "proximity": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "push-api": {
+    "members": 26,
+    "implemented": 26,
+    "missing": [],
+    "unreachable": []
+  },
+  "raw-camera-access": {
+    "members": 4,
+    "implemented": 0,
+    "missing": [
+      "XRView.camera",
+      "XRCamera.width",
+      "XRCamera.height",
+      "XRWebGLBinding.getCameraImage"
+    ],
+    "unreachable": []
+  },
+  "real-world-meshing": {
+    "members": 7,
+    "implemented": 1,
+    "missing": [
+      "XRMesh.meshSpace",
+      "XRMesh.vertices",
+      "XRMesh.indices",
+      "XRMesh.lastChangedTime",
+      "XRMesh.semanticLabel",
+      "XRFrame.detectedMeshes"
+    ],
+    "unreachable": []
+  },
+  "remote-playback": {
+    "members": 9,
+    "implemented": 9,
+    "missing": [],
+    "unreachable": []
+  },
+  "reporting": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "requestidlecallback": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "resize-observer": {
+    "members": 11,
+    "implemented": 11,
+    "missing": [],
+    "unreachable": []
+  },
+  "resource-timing": {
+    "members": 32,
+    "implemented": 32,
+    "missing": [],
+    "unreachable": []
+  },
+  "saa-non-cookie-storage": {
+    "members": 12,
+    "implemented": 12,
+    "missing": [],
+    "unreachable": []
+  },
+  "savedata": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "scheduling-apis": {
+    "members": 10,
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
+  },
+  "screen-capture": {
+    "members": 3,
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
+  },
+  "screen-orientation": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "screen-wake-lock": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "scroll-animations": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "scroll-to-text-fragment": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "secure-payment-confirmation": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "selection-api": {
+    "members": 29,
+    "implemented": 29,
+    "missing": [],
+    "unreachable": []
+  },
+  "serial": {
+    "members": 17,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": [
+      "SerialPort.connected: the host has no serial port",
+      "SerialPort.readable: the host has no serial port",
+      "SerialPort.writable: the host has no serial port",
+      "SerialPort.getInfo: the host has no serial port",
+      "SerialPort.open: the host has no serial port",
+      "SerialPort.setSignals: the host has no serial port",
+      "SerialPort.getSignals: the host has no serial port",
+      "SerialPort.close: the host has no serial port",
+      "SerialPort.forget: the host has no serial port"
+    ]
+  },
+  "server-timing": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "service-workers": {
+    "members": 84,
+    "implemented": 84,
+    "missing": [],
+    "unreachable": []
+  },
+  "shape-detection-api": {
+    "members": 5,
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
+  },
+  "soft-navigations": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "speech-api": {
+    "members": 88,
+    "implemented": 79,
+    "missing": [],
+    "unreachable": [
+      "SpeechRecognitionAlternative.transcript: nobody speaks to the host",
+      "SpeechRecognitionAlternative.confidence: nobody speaks to the host",
+      "SpeechRecognitionResult.length: nobody speaks to the host",
+      "SpeechRecognitionResult.item: nobody speaks to the host",
+      "SpeechRecognitionResult.isFinal: nobody speaks to the host",
+      "SpeechRecognitionResult.speechStartTime: nobody speaks to the host",
+      "SpeechRecognitionResult.speechEndTime: nobody speaks to the host",
+      "SpeechRecognitionResultList.length: nobody speaks to the host",
+      "SpeechRecognitionResultList.item: nobody speaks to the host"
+    ]
+  },
+  "storage-access": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "storage-buckets": {
+    "members": 13,
+    "implemented": 13,
+    "missing": [],
+    "unreachable": []
+  },
+  "storage": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "streams": {
+    "members": 59,
+    "implemented": 59,
+    "missing": [],
+    "unreachable": []
+  },
+  "svg-animations": {
+    "members": 19,
+    "implemented": 19,
+    "missing": [],
+    "unreachable": []
+  },
+  "svg-paths": {
+    "members": 8,
+    "implemented": 8,
+    "missing": [],
+    "unreachable": []
+  },
+  "text-detection-api": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "touch-events": {
+    "members": 31,
+    "implemented": 31,
+    "missing": [],
+    "unreachable": []
+  },
+  "translation-api": {
+    "members": 14,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": [
+      "Translator.translate: the host has no AI model",
+      "Translator.translateStreaming: the host has no AI model",
+      "Translator.sourceLanguage: the host has no AI model",
+      "Translator.targetLanguage: the host has no AI model",
+      "Translator.measureInputUsage: the host has no AI model",
+      "Translator.inputQuota: the host has no AI model",
+      "LanguageDetector.detect: the host has no AI model",
+      "LanguageDetector.expectedInputLanguages: the host has no AI model",
+      "LanguageDetector.measureInputUsage: the host has no AI model",
+      "LanguageDetector.inputQuota: the host has no AI model"
+    ]
+  },
+  "trust-token-api": {
+    "members": 4,
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
+  },
+  "trusted-types": {
+    "members": 21,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
+  },
+  "ua-client-hints": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "uievents": {
+    "members": 34,
+    "implemented": 34,
+    "missing": [],
+    "unreachable": []
+  },
+  "url": {
+    "members": 27,
+    "implemented": 27,
+    "missing": [],
+    "unreachable": []
+  },
+  "urlpattern": {
+    "members": 13,
+    "implemented": 13,
+    "missing": [],
+    "unreachable": []
+  },
+  "usb": {
+    "members": 79,
+    "implemented": 26,
+    "missing": [
+      "USBDevice.usbVersionMajor",
+      "USBDevice.usbVersionMinor",
+      "USBDevice.usbVersionSubminor",
+      "USBDevice.deviceClass",
+      "USBDevice.deviceSubclass",
+      "USBDevice.deviceProtocol",
+      "USBDevice.vendorId",
+      "USBDevice.productId",
+      "USBDevice.deviceVersionMajor",
+      "USBDevice.deviceVersionMinor",
+      "USBDevice.deviceVersionSubminor",
+      "USBDevice.manufacturerName",
+      "USBDevice.productName",
+      "USBDevice.serialNumber",
+      "USBDevice.configuration",
+      "USBDevice.configurations",
+      "USBDevice.opened",
+      "USBDevice.open",
+      "USBDevice.close",
+      "USBDevice.forget",
+      "USBDevice.selectConfiguration",
+      "USBDevice.claimInterface",
+      "USBDevice.releaseInterface",
+      "USBDevice.selectAlternateInterface",
+      "USBDevice.controlTransferIn",
+      "USBDevice.controlTransferOut",
+      "USBDevice.clearHalt",
+      "USBDevice.transferIn",
+      "USBDevice.transferOut",
+      "USBDevice.isochronousTransferIn",
+      "USBDevice.isochronousTransferOut",
+      "USBDevice.reset",
+      "USBConfiguration.constructor",
+      "USBConfiguration.configurationValue",
+      "USBConfiguration.configurationName",
+      "USBConfiguration.interfaces",
+      "USBInterface.constructor",
+      "USBInterface.interfaceNumber",
+      "USBInterface.alternate",
+      "USBInterface.alternates",
+      "USBInterface.claimed",
+      "USBAlternateInterface.constructor",
+      "USBAlternateInterface.alternateSetting",
+      "USBAlternateInterface.interfaceClass",
+      "USBAlternateInterface.interfaceSubclass",
+      "USBAlternateInterface.interfaceProtocol",
+      "USBAlternateInterface.interfaceName",
+      "USBAlternateInterface.endpoints",
+      "USBEndpoint.constructor",
+      "USBEndpoint.endpointNumber",
+      "USBEndpoint.direction",
+      "USBEndpoint.type",
+      "USBEndpoint.packetSize"
+    ],
+    "unreachable": []
+  },
+  "user-timing": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "vibration": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "video-rvfc": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "virtual-keyboard": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "wai-aria": {
+    "members": 53,
+    "implemented": 53,
+    "missing": [],
+    "unreachable": []
+  },
+  "wasm-js-api": {
+    "members": 29,
+    "implemented": 29,
+    "missing": [],
+    "unreachable": []
+  },
+  "wasm-web-api": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "web-animations-2": {
+    "members": 31,
+    "implemented": 11,
+    "missing": [
+      "AnimationTimeline.play",
+      "Animation.trigger",
+      "AnimationEffect.parent",
+      "AnimationEffect.previousSibling",
+      "AnimationEffect.nextSibling",
+      "AnimationEffect.before",
+      "AnimationEffect.after",
+      "AnimationEffect.replace",
+      "AnimationEffect.remove",
+      "GroupEffect.constructor",
+      "GroupEffect.children",
+      "GroupEffect.firstChild",
+      "GroupEffect.lastChild",
+      "GroupEffect.clone",
+      "GroupEffect.prepend",
+      "GroupEffect.append",
+      "AnimationNodeList.length",
+      "AnimationNodeList.item",
+      "SequenceEffect.constructor",
+      "SequenceEffect.clone"
+    ],
+    "unreachable": []
+  },
+  "web-animations": {
+    "members": 36,
+    "implemented": 36,
+    "missing": [],
+    "unreachable": []
+  },
+  "web-app-launch": {
+    "members": 4,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": [
+      "LaunchParams.targetURL: the host has no installed web app",
+      "LaunchParams.files: the host has no installed web app"
+    ]
+  },
+  "web-based-payment-handler": {
+    "members": 21,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
+  },
+  "web-locks": {
+    "members": 6,
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
+  },
+  "web-nfc": {
+    "members": 19,
+    "implemented": 19,
+    "missing": [],
+    "unreachable": []
+  },
+  "web-otp": {
+    "members": 1,
+    "implemented": 0,
+    "missing": [],
+    "unreachable": ["OTPCredential.code: the host gets no text messages"]
+  },
+  "web-share": {
+    "members": 2,
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
+  },
+  "webaudio": {
+    "members": 213,
+    "implemented": 213,
+    "missing": [],
+    "unreachable": []
+  },
+  "webauthn": {
+    "members": 22,
+    "implemented": 22,
+    "missing": [],
+    "unreachable": []
+  },
+  "webcodecs": {
+    "members": 106,
+    "implemented": 106,
+    "missing": [],
+    "unreachable": []
+  },
+  "webcrypto-modern-algos": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "webcrypto": {
+    "members": 20,
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
+  },
+  "webdriver": {
+    "members": 1,
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
+  },
+  "webgl1": {
+    "members": 452,
+    "implemented": 452,
+    "missing": [],
+    "unreachable": []
+  },
+  "webgl2": {
+    "members": 390,
+    "implemented": 390,
+    "missing": [],
+    "unreachable": []
+  },
+  "webgpu": {
+    "members": 190,
+    "implemented": 133,
+    "missing": [
+      "GPUDevice.importExternalTexture",
+      "GPUDevice.createBindGroupLayout",
+      "GPUDevice.createPipelineLayout",
+      "GPUDevice.createBindGroup",
+      "GPUDevice.createShaderModule",
+      "GPUDevice.createComputePipeline",
+      "GPUDevice.createRenderPipeline",
+      "GPUDevice.createComputePipelineAsync",
+      "GPUDevice.createRenderPipelineAsync",
+      "GPUDevice.createRenderBundleEncoder",
+      "GPUDevice.createQuerySet",
+      "GPUShaderModule.getCompilationInfo",
+      "GPUCompilationMessage.message",
+      "GPUCompilationMessage.type",
+      "GPUCompilationMessage.lineNum",
+      "GPUCompilationMessage.linePos",
+      "GPUCompilationMessage.offset",
+      "GPUCompilationMessage.length",
+      "GPUCompilationInfo.messages",
+      "GPUPipelineError.constructor",
+      "GPUPipelineError.reason",
+      "GPUPipelineBase.getBindGroupLayout",
+      "GPUCommandEncoder.beginRenderPass",
+      "GPUCommandEncoder.beginComputePass",
+      "GPUCommandEncoder.resolveQuerySet",
+      "GPUBindingCommandsMixin.setBindGroup",
+      "GPUBindingCommandsMixin.setImmediates",
+      "GPUComputePassEncoder.setPipeline",
+      "GPUComputePassEncoder.dispatchWorkgroups",
+      "GPUComputePassEncoder.dispatchWorkgroupsIndirect",
+      "GPUComputePassEncoder.end",
+      "GPURenderPassEncoder.setViewport",
+      "GPURenderPassEncoder.setScissorRect",
+      "GPURenderPassEncoder.setBlendConstant",
+      "GPURenderPassEncoder.setStencilReference",
+      "GPURenderPassEncoder.beginOcclusionQuery",
+      "GPURenderPassEncoder.endOcclusionQuery",
+      "GPURenderPassEncoder.executeBundles",
+      "GPURenderPassEncoder.end",
+      "GPURenderCommandsMixin.setPipeline",
+      "GPURenderCommandsMixin.setIndexBuffer",
+      "GPURenderCommandsMixin.setVertexBuffer",
+      "GPURenderCommandsMixin.draw",
+      "GPURenderCommandsMixin.drawIndexed",
+      "GPURenderCommandsMixin.drawIndirect",
+      "GPURenderCommandsMixin.drawIndexedIndirect",
+      "GPURenderBundleEncoder.finish",
+      "GPUQueue.copyExternalImageToTexture",
+      "GPUQuerySet.destroy",
+      "GPUQuerySet.type",
+      "GPUQuerySet.count",
+      "GPUCanvasContext.canvas",
+      "GPUCanvasContext.configure",
+      "GPUCanvasContext.unconfigure",
+      "GPUCanvasContext.getConfiguration",
+      "GPUCanvasContext.getCurrentTexture"
+    ],
+    "unreachable": []
+  },
+  "webidl": {
+    "members": 32,
+    "implemented": 32,
+    "missing": [],
+    "unreachable": []
+  },
+  "webmcp": {
+    "members": 21,
+    "implemented": 7,
+    "missing": [
+      "Document.modelContext",
+      "Window.toolManager",
+      "ToolManager.registerTool",
+      "ToolManager.waitForToolsUntil",
+      "ModelContext.getTools",
+      "ModelContext.executeTool",
+      "Tool.name",
+      "Tool.title",
+      "Tool.description",
+      "Tool.inputSchema",
+      "Tool.outputSchema",
+      "Tool.source",
+      "Tool.origin",
+      "Tool.annotations"
+    ],
+    "unreachable": []
+  },
+  "webmidi": {
+    "members": 24,
+    "implemented": 13,
+    "missing": [],
+    "unreachable": [
+      "MIDIPort.id: the host has no MIDI port",
+      "MIDIPort.manufacturer: the host has no MIDI port",
+      "MIDIPort.name: the host has no MIDI port",
+      "MIDIPort.type: the host has no MIDI port",
+      "MIDIPort.version: the host has no MIDI port",
+      "MIDIPort.state: the host has no MIDI port",
+      "MIDIPort.connection: the host has no MIDI port",
+      "MIDIPort.open: the host has no MIDI port",
+      "MIDIPort.close: the host has no MIDI port",
+      "MIDIOutput.send: the host has no MIDI port",
+      "MIDIOutput.clear: the host has no MIDI port"
+    ]
+  },
+  "webnn": {
+    "members": 125,
+    "implemented": 0,
+    "missing": [
+      "NavigatorML.ml",
+      "ML.createContext",
+      "MLContext.dispatch",
+      "MLContext.createTensor",
+      "MLContext.createExportableTensor",
+      "MLContext.createConstantTensor",
+      "MLContext.readTensor",
+      "MLContext.writeTensor",
+      "MLContext.exportToGPU",
+      "MLContext.opSupportLimits",
+      "MLContext.destroy",
+      "MLContext.accelerated",
+      "MLContext.lost",
+      "MLGraph.destroy",
+      "MLOperand.dataType",
+      "MLOperand.shape",
+      "MLTensor.dataType",
+      "MLTensor.shape",
+      "MLTensor.readable",
+      "MLTensor.writable",
+      "MLTensor.constant",
+      "MLTensor.destroy",
+      "MLGraphBuilder.constructor",
+      "MLGraphBuilder.input",
+      "MLGraphBuilder.constant",
+      "MLGraphBuilder.build",
+      "MLGraphBuilder.argMin",
+      "MLGraphBuilder.argMax",
+      "MLGraphBuilder.batchNormalization",
+      "MLGraphBuilder.cast",
+      "MLGraphBuilder.clamp",
+      "MLGraphBuilder.concat",
+      "MLGraphBuilder.conv2d",
+      "MLGraphBuilder.convTranspose2d",
+      "MLGraphBuilder.cumulativeSum",
+      "MLGraphBuilder.add",
+      "MLGraphBuilder.sub",
+      "MLGraphBuilder.mul",
+      "MLGraphBuilder.div",
+      "MLGraphBuilder.max",
+      "MLGraphBuilder.min",
+      "MLGraphBuilder.pow",
+      "MLGraphBuilder.equal",
+      "MLGraphBuilder.notEqual",
+      "MLGraphBuilder.greater",
+      "MLGraphBuilder.greaterOrEqual",
+      "MLGraphBuilder.lesser",
+      "MLGraphBuilder.lesserOrEqual",
+      "MLGraphBuilder.logicalNot",
+      "MLGraphBuilder.logicalAnd",
+      "MLGraphBuilder.logicalOr",
+      "MLGraphBuilder.logicalXor",
+      "MLGraphBuilder.isNaN",
+      "MLGraphBuilder.isInfinite",
+      "MLGraphBuilder.abs",
+      "MLGraphBuilder.ceil",
+      "MLGraphBuilder.cos",
+      "MLGraphBuilder.erf",
+      "MLGraphBuilder.exp",
+      "MLGraphBuilder.floor",
+      "MLGraphBuilder.identity",
+      "MLGraphBuilder.log",
+      "MLGraphBuilder.neg",
+      "MLGraphBuilder.reciprocal",
+      "MLGraphBuilder.roundEven",
+      "MLGraphBuilder.sin",
+      "MLGraphBuilder.sign",
+      "MLGraphBuilder.sqrt",
+      "MLGraphBuilder.tan",
+      "MLGraphBuilder.dequantizeLinear",
+      "MLGraphBuilder.quantizeLinear",
+      "MLGraphBuilder.elu",
+      "MLGraphBuilder.expand",
+      "MLGraphBuilder.gather",
+      "MLGraphBuilder.gatherElements",
+      "MLGraphBuilder.gatherND",
+      "MLGraphBuilder.gelu",
+      "MLGraphBuilder.gemm",
+      "MLGraphBuilder.gru",
+      "MLGraphBuilder.gruCell",
+      "MLGraphBuilder.hardSigmoid",
+      "MLGraphBuilder.hardSwish",
+      "MLGraphBuilder.instanceNormalization",
+      "MLGraphBuilder.layerNormalization",
+      "MLGraphBuilder.leakyRelu",
+      "MLGraphBuilder.linear",
+      "MLGraphBuilder.lstm",
+      "MLGraphBuilder.lstmCell",
+      "MLGraphBuilder.matmul",
+      "MLGraphBuilder.pad",
+      "MLGraphBuilder.averagePool2d",
+      "MLGraphBuilder.l2Pool2d",
+      "MLGraphBuilder.maxPool2d",
+      "MLGraphBuilder.prelu",
+      "MLGraphBuilder.reduceL1",
+      "MLGraphBuilder.reduceL2",
+      "MLGraphBuilder.reduceLogSum",
+      "MLGraphBuilder.reduceLogSumExp",
+      "MLGraphBuilder.reduceMax",
+      "MLGraphBuilder.reduceMean",
+      "MLGraphBuilder.reduceMin",
+      "MLGraphBuilder.reduceProduct",
+      "MLGraphBuilder.reduceSum",
+      "MLGraphBuilder.reduceSumSquare",
+      "MLGraphBuilder.relu",
+      "MLGraphBuilder.resample2d",
+      "MLGraphBuilder.reshape",
+      "MLGraphBuilder.reverse",
+      "MLGraphBuilder.scatterElements",
+      "MLGraphBuilder.scatterND",
+      "MLGraphBuilder.sigmoid",
+      "MLGraphBuilder.slice",
+      "MLGraphBuilder.softmax",
+      "MLGraphBuilder.softplus",
+      "MLGraphBuilder.softsign",
+      "MLGraphBuilder.split",
+      "MLGraphBuilder.tanh",
+      "MLGraphBuilder.tile",
+      "MLGraphBuilder.transpose",
+      "MLGraphBuilder.triangular",
+      "MLGraphBuilder.where"
+    ],
+    "unreachable": []
+  },
+  "webrtc-encoded-transform": {
+    "members": 32,
+    "implemented": 6,
+    "missing": [
+      "RTCRtpSender.transform",
+      "RTCRtpReceiver.transform",
+      "SFrameEncryptorManager.setEncryptionKey",
+      "SFrameDecryptorManager.addDecryptionKey",
+      "SFrameDecryptorManager.removeDecryptionKey",
+      "RTCRtpSFrameEncryptor.constructor",
+      "RTCRtpSFrameDecryptor.constructor",
+      "SFrameEncryptorStream.constructor",
+      "SFrameDecryptorStream.constructor",
+      "SFrameTransformErrorEvent.keyID",
+      "SFrameTransformErrorEvent.frame",
+      "RTCEncodedVideoFrame.constructor",
+      "RTCEncodedVideoFrame.type",
+      "RTCEncodedVideoFrame.data",
+      "RTCEncodedVideoFrame.getMetadata",
+      "RTCEncodedAudioFrame.constructor",
+      "RTCEncodedAudioFrame.data",
+      "RTCEncodedAudioFrame.getMetadata",
+      "RTCRtpScriptTransform.constructor",
+      "RTCRtpScriptTransformer.readable",
+      "RTCRtpScriptTransformer.generateKeyFrame",
+      "RTCRtpScriptTransformer.sendKeyFrameRequest",
+      "RTCRtpScriptTransformer.writable",
+      "RTCRtpScriptTransformer.options",
+      "RTCTransformEvent.transformer",
+      "KeyFrameRequestEvent.rid"
+    ],
+    "unreachable": []
+  },
+  "webrtc-extensions": {
+    "members": 17,
+    "implemented": 7,
+    "missing": [
+      "RTCRtpTransceiver.getHeaderExtensionsToNegotiate",
+      "RTCRtpTransceiver.setHeaderExtensionsToNegotiate",
+      "RTCRtpTransceiver.getNegotiatedHeaderExtensions",
+      "RTCIceTransport.selectCandidatePair",
+      "RTCIceTransport.removeCandidatePair",
+      "RTCRtpReceiver.disableHardwareDecoding",
+      "RTCRtpSender.disableHardwareEncoding",
+      "RTCPeerConnection.startDiagnosticLogging",
+      "RTCPeerConnection.stopDiagnosticLogging",
+      "RTCPeerConnection.cancelDiagnosticLogging"
+    ],
+    "unreachable": []
+  },
+  "webrtc-ice": {
+    "members": 7,
+    "implemented": 2,
+    "missing": [
+      "RTCIceTransport.constructor",
+      "RTCIceTransport.gather",
+      "RTCIceTransport.start",
+      "RTCIceTransport.stop",
+      "RTCIceTransport.addRemoteCandidate"
+    ],
+    "unreachable": []
+  },
+  "webrtc-identity": {
+    "members": 13,
+    "implemented": 1,
+    "missing": [
+      "RTCIdentityProviderGlobalScope.rtcIdentityProvider",
+      "RTCIdentityProviderRegistrar.register",
+      "RTCPeerConnection.setIdentityProvider",
+      "RTCPeerConnection.getIdentityAssertion",
+      "RTCPeerConnection.peerIdentity",
+      "RTCPeerConnection.idpLoginUrl",
+      "RTCPeerConnection.idpErrorInfo",
+      "RTCIdentityAssertion.constructor",
+      "RTCIdentityAssertion.idp",
+      "RTCIdentityAssertion.name",
+      "RTCError.httpRequestStatusCode",
+      "MediaStreamTrack.isolated"
+    ],
+    "unreachable": []
+  },
+  "webrtc-priority": {
+    "members": 1,
+    "implemented": 0,
+    "missing": ["RTCDataChannel.priority"],
+    "unreachable": []
+  },
+  "webrtc": {
+    "members": 170,
+    "implemented": 170,
+    "missing": [],
+    "unreachable": []
+  },
+  "websockets": {
+    "members": 21,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
+  },
+  "webtransport": {
+    "members": 42,
+    "implemented": 0,
+    "missing": [
+      "WebTransportDatagramsWritable.sendGroup",
+      "WebTransportDatagramsWritable.sendOrder",
+      "WebTransportDatagramDuplexStream.createWritable",
+      "WebTransportDatagramDuplexStream.readable",
+      "WebTransportDatagramDuplexStream.maxDatagramSize",
+      "WebTransportDatagramDuplexStream.incomingMaxAge",
+      "WebTransportDatagramDuplexStream.outgoingMaxAge",
+      "WebTransportDatagramDuplexStream.incomingMaxBufferedDatagrams",
+      "WebTransportDatagramDuplexStream.outgoingMaxBufferedDatagrams",
+      "WebTransport.constructor",
+      "WebTransport.getStats",
+      "WebTransport.exportKeyingMaterial",
+      "WebTransport.ready",
+      "WebTransport.reliability",
+      "WebTransport.congestionControl",
+      "WebTransport.anticipatedConcurrentIncomingUnidirectionalStreams",
+      "WebTransport.anticipatedConcurrentIncomingBidirectionalStreams",
+      "WebTransport.responseHeaders",
+      "WebTransport.protocol",
+      "WebTransport.closed",
+      "WebTransport.draining",
+      "WebTransport.close",
+      "WebTransport.datagrams",
+      "WebTransport.createBidirectionalStream",
+      "WebTransport.incomingBidirectionalStreams",
+      "WebTransport.createUnidirectionalStream",
+      "WebTransport.incomingUnidirectionalStreams",
+      "WebTransport.createSendGroup",
+      "WebTransport.supportsReliableOnly",
+      "WebTransportSendStream.sendGroup",
+      "WebTransportSendStream.sendOrder",
+      "WebTransportSendStream.getStats",
+      "WebTransportSendStream.getWriter",
+      "WebTransportSendGroup.getStats",
+      "WebTransportReceiveStream.getStats",
+      "WebTransportBidirectionalStream.readable",
+      "WebTransportBidirectionalStream.writable",
+      "WebTransportWriter.atomicWrite",
+      "WebTransportWriter.commit",
+      "WebTransportError.constructor",
+      "WebTransportError.source",
+      "WebTransportError.streamErrorCode"
+    ],
+    "unreachable": []
+  },
+  "webvtt": {
+    "members": 21,
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
+  },
+  "webxr-ar-module": {
+    "members": 3,
+    "implemented": 0,
+    "missing": [
+      "XRSession.environmentBlendMode",
+      "XRSession.interactionMode",
+      "XRView.isFirstPersonObserver"
+    ],
+    "unreachable": []
+  },
+  "webxr-depth-sensing": {
+    "members": 20,
+    "implemented": 0,
+    "missing": [
+      "XRSession.depthUsage",
+      "XRSession.depthDataFormat",
+      "XRSession.depthType",
+      "XRSession.depthActive",
+      "XRSession.pauseDepthSensing",
+      "XRSession.resumeDepthSensing",
+      "XRDepthInformation.width",
+      "XRDepthInformation.height",
+      "XRDepthInformation.normDepthBufferFromNormView",
+      "XRDepthInformation.rawValueToMeters",
+      "XRCPUDepthInformation.data",
+      "XRCPUDepthInformation.getDepthInMeters",
+      "XRFrame.getDepthInformation",
+      "XRWebGLDepthInformation.texture",
+      "XRWebGLDepthInformation.textureType",
+      "XRWebGLDepthInformation.imageIndex",
+      "XRWebGLBinding.getDepthInformation",
+      "XRGPUDepthInformation.texture",
+      "XRGPUDepthInformation.getViewDescriptor",
+      "XRGPUBinding.getDepthInformation"
+    ],
+    "unreachable": []
+  },
+  "webxr-dom-overlays": {
+    "members": 2,
+    "implemented": 1,
+    "missing": ["XRSession.domOverlayState"],
+    "unreachable": []
+  },
+  "webxr-gamepads-module": {
+    "members": 1,
+    "implemented": 0,
+    "missing": ["XRInputSource.gamepad"],
+    "unreachable": []
+  },
+  "webxr-hand-input": {
+    "members": 9,
+    "implemented": 0,
+    "missing": [
+      "XRInputSource.hand",
+      "XRHand.iterable",
+      "XRHand.size",
+      "XRHand.get",
+      "XRJointSpace.jointName",
+      "XRFrame.getJointPose",
+      "XRFrame.fillJointRadii",
+      "XRFrame.fillPoses",
+      "XRJointPose.radius"
+    ],
+    "unreachable": []
+  },
+  "webxr-hit-test": {
+    "members": 14,
+    "implemented": 0,
+    "missing": [
+      "XRHitTestSource.cancel",
+      "XRTransientInputHitTestSource.cancel",
+      "XRHitTestResult.getPose",
+      "XRTransientInputHitTestResult.inputSource",
+      "XRTransientInputHitTestResult.results",
+      "XRSession.requestHitTestSource",
+      "XRSession.requestHitTestSourceForTransientInput",
+      "XRFrame.getHitTestResults",
+      "XRFrame.getHitTestResultsForTransientInput",
+      "XRRay.constructor",
+      "XRRay.origin",
+      "XRRay.direction",
+      "XRRay.matrix"
+    ],
+    "unreachable": []
+  },
+  "webxr-lighting-estimation": {
+    "members": 9,
+    "implemented": 1,
+    "missing": [
+      "XRLightProbe.probeSpace",
+      "XRLightEstimate.sphericalHarmonicsCoefficients",
+      "XRLightEstimate.primaryLightDirection",
+      "XRLightEstimate.primaryLightIntensity",
+      "XRSession.requestLightProbe",
+      "XRSession.preferredReflectionFormat",
+      "XRFrame.getLightEstimate",
+      "XRWebGLBinding.getReflectionCubeMap"
+    ],
+    "unreachable": []
+  },
+  "webxr-plane-detection": {
+    "members": 8,
+    "implemented": 1,
+    "missing": [
+      "XRPlane.planeSpace",
+      "XRPlane.polygon",
+      "XRPlane.orientation",
+      "XRPlane.lastChangedTime",
+      "XRPlane.semanticLabel",
+      "XRFrame.detectedPlanes",
+      "XRSession.initiateRoomCapture"
+    ],
+    "unreachable": []
+  },
+  "webxr-webgpu-binding": {
+    "members": 15,
+    "implemented": 0,
+    "missing": [
+      "XRGPUSubImage.colorTexture",
+      "XRGPUSubImage.depthStencilTexture",
+      "XRGPUSubImage.motionVectorTexture",
+      "XRGPUSubImage.getViewDescriptor",
+      "XRGPUBinding.constructor",
+      "XRGPUBinding.nativeProjectionScaleFactor",
+      "XRGPUBinding.usesDepthValues",
+      "XRGPUBinding.createProjectionLayer",
+      "XRGPUBinding.createQuadLayer",
+      "XRGPUBinding.createCylinderLayer",
+      "XRGPUBinding.createEquirectLayer",
+      "XRGPUBinding.createCubeLayer",
+      "XRGPUBinding.getSubImage",
+      "XRGPUBinding.getViewSubImage",
+      "XRGPUBinding.getPreferredColorFormat"
+    ],
+    "unreachable": []
+  },
+  "webxr": {
+    "members": 98,
+    "implemented": 29,
+    "missing": [
+      "Navigator.xr",
+      "XRSystem.isSessionSupported",
+      "XRSystem.requestSession",
+      "XRSession.visibilityState",
+      "XRSession.frameRate",
+      "XRSession.supportedFrameRates",
+      "XRSession.renderState",
+      "XRSession.inputSources",
+      "XRSession.trackedSources",
+      "XRSession.enabledFeatures",
+      "XRSession.isSystemKeyboardSupported",
+      "XRSession.updateRenderState",
+      "XRSession.updateTargetFrameRate",
+      "XRSession.requestReferenceSpace",
+      "XRSession.requestAnimationFrame",
+      "XRSession.cancelAnimationFrame",
+      "XRSession.end",
+      "XRRenderState.depthNear",
+      "XRRenderState.depthFar",
+      "XRRenderState.passthroughFullyObscured",
+      "XRRenderState.inlineVerticalFieldOfView",
+      "XRRenderState.baseLayer",
+      "XRFrame.session",
+      "XRFrame.predictedDisplayTime",
+      "XRFrame.getViewerPose",
+      "XRFrame.getPose",
+      "XRReferenceSpace.getOffsetReferenceSpace",
+      "XRBoundedReferenceSpace.boundsGeometry",
+      "XRViewGeometry.projectionMatrix",
+      "XRViewGeometry.transform",
+      "XRView.eye",
+      "XRView.index",
+      "XRView.recommendedViewportScale",
+      "XRView.requestViewportScale",
+      "XRViewport.x",
+      "XRViewport.y",
+      "XRViewport.width",
+      "XRViewport.height",
+      "XRRigidTransform.constructor",
+      "XRRigidTransform.position",
+      "XRRigidTransform.orientation",
+      "XRRigidTransform.matrix",
+      "XRRigidTransform.inverse",
+      "XRPose.transform",
+      "XRPose.linearVelocity",
+      "XRPose.angularVelocity",
+      "XRPose.emulatedPosition",
+      "XRViewerPose.views",
+      "XRInputSource.handedness",
+      "XRInputSource.targetRayMode",
+      "XRInputSource.targetRaySpace",
+      "XRInputSource.gripSpace",
+      "XRInputSource.profiles",
+      "XRInputSource.skipRendering",
+      "XRInputSourceArray.length",
+      "XRInputSourceArray.getter",
+      "XRWebGLLayer.constructor",
+      "XRWebGLLayer.antialias",
+      "XRWebGLLayer.ignoreDepthValues",
+      "XRWebGLLayer.fixedFoveation",
+      "XRWebGLLayer.framebuffer",
+      "XRWebGLLayer.framebufferWidth",
+      "XRWebGLLayer.framebufferHeight",
+      "XRWebGLLayer.getViewport",
+      "XRWebGLLayer.getNativeFramebufferScaleFactor",
+      "WebGLRenderingContextBase.makeXRCompatible",
+      "XRInputSourcesChangeEvent.added",
+      "XRInputSourcesChangeEvent.removed",
+      "XRPermissionStatus.granted"
+    ],
+    "unreachable": []
+  },
+  "webxrlayers": {
+    "members": 68,
+    "implemented": 7,
+    "missing": [
+      "XRCompositionLayer.layout",
+      "XRCompositionLayer.blendTextureSourceAlpha",
+      "XRCompositionLayer.forceMonoPresentation",
+      "XRCompositionLayer.opacity",
+      "XRCompositionLayer.mipLevels",
+      "XRCompositionLayer.quality",
+      "XRCompositionLayer.needsRedraw",
+      "XRCompositionLayer.destroy",
+      "XRProjectionLayer.textureWidth",
+      "XRProjectionLayer.textureHeight",
+      "XRProjectionLayer.textureArrayLength",
+      "XRProjectionLayer.ignoreDepthValues",
+      "XRProjectionLayer.fixedFoveation",
+      "XRProjectionLayer.deltaPose",
+      "XRQuadLayer.space",
+      "XRQuadLayer.transform",
+      "XRQuadLayer.width",
+      "XRQuadLayer.height",
+      "XRCylinderLayer.space",
+      "XRCylinderLayer.transform",
+      "XRCylinderLayer.radius",
+      "XRCylinderLayer.centralAngle",
+      "XRCylinderLayer.aspectRatio",
+      "XREquirectLayer.space",
+      "XREquirectLayer.transform",
+      "XREquirectLayer.radius",
+      "XREquirectLayer.centralHorizontalAngle",
+      "XREquirectLayer.upperVerticalAngle",
+      "XREquirectLayer.lowerVerticalAngle",
+      "XRCubeLayer.space",
+      "XRCubeLayer.orientation",
+      "XRFisheyeLayer.space",
+      "XRFisheyeLayer.transform",
+      "XRFisheyeLayer.visibleFieldOfView",
+      "XRSubImage.viewport",
+      "XRWebGLSubImage.colorTexture",
+      "XRWebGLSubImage.depthStencilTexture",
+      "XRWebGLSubImage.motionVectorTexture",
+      "XRWebGLSubImage.imageIndex",
+      "XRWebGLSubImage.colorTextureWidth",
+      "XRWebGLSubImage.colorTextureHeight",
+      "XRWebGLSubImage.depthStencilTextureWidth",
+      "XRWebGLSubImage.depthStencilTextureHeight",
+      "XRWebGLBinding.constructor",
+      "XRWebGLBinding.nativeProjectionScaleFactor",
+      "XRWebGLBinding.usesDepthValues",
+      "XRWebGLBinding.createProjectionLayer",
+      "XRWebGLBinding.createQuadLayer",
+      "XRWebGLBinding.createCylinderLayer",
+      "XRWebGLBinding.createEquirectLayer",
+      "XRWebGLBinding.createCubeLayer",
+      "XRWebGLBinding.getSubImage",
+      "XRWebGLBinding.getViewSubImage",
+      "XRWebGLBinding.foveateBoundTexture",
+      "XRMediaBinding.constructor",
+      "XRMediaBinding.createQuadLayer",
+      "XRMediaBinding.createCylinderLayer",
+      "XRMediaBinding.createEquirectLayer",
+      "XRMediaBinding.createFisheyeLayer",
+      "XRRenderState.layers",
+      "XRSession.maxRenderLayers"
+    ],
+    "unreachable": []
+  },
+  "window-controls-overlay": {
+    "members": 7,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
+  },
+  "window-management": {
+    "members": 20,
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
+  },
+  "writing-assistance-apis": {
+    "members": 42,
+    "implemented": 7,
+    "missing": [],
+    "unreachable": [
+      "Summarizer.summarize: the host has no AI model",
+      "Summarizer.summarizeStreaming: the host has no AI model",
+      "Summarizer.sharedContext: the host has no AI model",
+      "Summarizer.type: the host has no AI model",
+      "Summarizer.format: the host has no AI model",
+      "Summarizer.length: the host has no AI model",
+      "Summarizer.preference: the host has no AI model",
+      "Summarizer.expectedInputLanguages: the host has no AI model",
+      "Summarizer.expectedContextLanguages: the host has no AI model",
+      "Summarizer.outputLanguage: the host has no AI model",
+      "Summarizer.measureInputUsage: the host has no AI model",
+      "Summarizer.inputQuota: the host has no AI model",
+      "Writer.write: the host has no AI model",
+      "Writer.writeStreaming: the host has no AI model",
+      "Writer.sharedContext: the host has no AI model",
+      "Writer.tone: the host has no AI model",
+      "Writer.format: the host has no AI model",
+      "Writer.length: the host has no AI model",
+      "Writer.expectedInputLanguages: the host has no AI model",
+      "Writer.expectedContextLanguages: the host has no AI model",
+      "Writer.outputLanguage: the host has no AI model",
+      "Writer.measureInputUsage: the host has no AI model",
+      "Writer.inputQuota: the host has no AI model",
+      "Rewriter.rewrite: the host has no AI model",
+      "Rewriter.rewriteStreaming: the host has no AI model",
+      "Rewriter.sharedContext: the host has no AI model",
+      "Rewriter.tone: the host has no AI model",
+      "Rewriter.format: the host has no AI model",
+      "Rewriter.length: the host has no AI model",
+      "Rewriter.expectedInputLanguages: the host has no AI model",
+      "Rewriter.expectedContextLanguages: the host has no AI model",
+      "Rewriter.outputLanguage: the host has no AI model",
+      "Rewriter.measureInputUsage: the host has no AI model",
+      "Rewriter.inputQuota: the host has no AI model",
+      "DestroyableModel.destroy: the host has no AI model"
+    ]
+  },
+  "xhr": {
+    "members": 47,
+    "implemented": 47,
+    "missing": [],
+    "unreachable": []
+  }
+}

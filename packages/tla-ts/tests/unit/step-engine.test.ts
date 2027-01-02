@@ -2100,6 +2100,38 @@ const runScript = (source: string, modes: string[], fileName = "spec.js") => {
   return results;
 };
 
+describe("frees what a script can't reach", () => {
+  const source = `const kept = new Map();
+class Counter {
+  #count = 0;
+  add() { return ++this.#count; }
+}
+const counter = new Counter();
+const pending = Promise.withResolvers();
+const rejected = [];
+const run = async () => {
+  for (let round = 0; round < 10; round++) {
+    await null;
+    let last;
+    for (let index = 0; index < 8000; index++) last = { index };
+    kept.set({ round }, () => last.index + counter.add());
+    rejected.push(Promise.reject(new Error("round " + round)));
+    rejected.at(-1).catch(() => {});
+  }
+  const sums = [...kept].map(([key, read]) => key.round + ":" + read());
+  pending.resolve(sums.length);
+  const reasons = await Promise.allSettled(rejected);
+  throw new Error([await pending.promise, sums.at(0), sums.at(-1), reasons.at(-1).reason.message].join());
+};
+run();
+`;
+
+  it("keeps what jobs still use", () => {
+    const [native] = runScript(source, ["on"]);
+    expect(native.output.join("\n")).toContain("10,0:8000,9:8009,round 9");
+  });
+});
+
 describe("keeps a loop and an assignment in separate statement blocks", () => {
   const sameFrame = `let value = 0;
 export function step(enabled: boolean) {
@@ -3371,7 +3403,7 @@ export const step = (n: 0 | 1) => {
   });
 });
 
-describe("falls back to JS.tla where a try suspends", () => {
+describe("suspends inside a try", () => {
   const shapes = `const log: string[] = [];
 function* numbers() {
   try {
@@ -4428,7 +4460,7 @@ describe("finds a rejection that nothing handles after a library's checked call"
 describe("finds a rejection that JS.tla makes in a crossing after a clean settle", () => {
   const source = `let made = 0;
 const late = new Proxy(
-  { value: 0 },
+  new Proxy({ value: 0 }, {}),
   {
     get: (target, key) => {
       Promise.reject(new Error("late: " + made));
@@ -6045,9 +6077,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 904, col 19 to line 904, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 905, col 19 to line 905, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 900, column 3 to line 903, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 901, column 3 to line 904, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 
@@ -6070,7 +6102,7 @@ export const put = (item: Box) => {
       "spec.ts",
     );
     expect(off.status).toBe(75);
-    expect(off.output).toContain("40. Line 774, column 33 to line 774, column 122 in ProgramCode");
+    expect(off.output).toContain("40. Line 775, column 33 to line 775, column 122 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -8643,6 +8675,111 @@ const result = [
     const native = await checkTest262Script(getSource(wrong), "default");
     expect(native.status).not.toBe("success");
     expect(native.message).toEqual((await checkTest262Script(getSource(wrong), "off")).message);
+  });
+});
+
+describe("suspends in patterns, loops and handlers", () => {
+  const source = `const log: string[] = [];
+const later = (value: number) => Promise.resolve(value);
+async function* counts() {
+  try {
+    for (let index = 0; index < 2; index++) yield await later(index);
+  } finally {
+    log.push("closed");
+  }
+}
+function* pairs(): Generator<string, void, string> {
+  const { [yield "key"]: first = yield "default" } = { other: "none" } as Record<string, string>;
+  const [head = yield "head", ...rest] = [undefined, first] as string[];
+  const [, second = yield "second", ...others] = ["one", "two", "three"];
+  log.push([head, rest.join(), second, others.join()].join("-"));
+}
+const run = async () => {
+  for (const item of [1, 2]) log.push("of" + (await later(item)));
+  for (const key in { left: 1, right: 2 }) log.push(key + (await later(3)));
+  let turns = 0;
+  do {
+    if ((await later(turns)) === 1) continue;
+    log.push("turn" + turns);
+  } while (++turns < (await later(3)));
+  for await (const count of counts()) log.push("count" + count);
+  for await (const count of counts()) if (count === 0) break;
+  log.push([await later(4), ...(await Promise.all([later(5), 6]))].join());
+  switch (await later(1)) {
+    case await later(1):
+      log.push("case");
+  }
+  try {
+    await Promise.reject(new Error("thrown"));
+  } catch (error) {
+    log.push(String(await later(7)) + (error as Error).message);
+  }
+};
+const iterator = pairs();
+for (const answer of ["", "missing", "given", "first"]) iterator.next(answer);
+`;
+
+  const node = spawnSync(
+    process.execPath,
+    ["--input-type=module-typescript", "-e", `${source}await run();\nconsole.log(log.join(" "));`],
+    { encoding: "utf8" },
+  ).stdout.trim();
+
+  const getSource = (expected: string) => `${source}let isDone = false;
+run().then(() => { isDone = true; });
+export const step = (_n: 0) => {
+  const seen = log.join(" ");
+  if (!isDone || seen !== ${JSON.stringify(expected)}) throw new Error("wrong: " + seen);
+  return 0;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toContain(
+      "first-given-two-three of1 of2 left3 right3 turn0 turn2 count0 count1 closed closed",
+    );
+    const native = await checkModel(getSource(node), "differential");
+    expect(native.message ?? "").toBe("");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(node), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(""), "differential");
+    expect(native.message).toContain("wrong: first-given-two-three");
+  });
+});
+
+describe("binds receivers and calls proxy traps natively", () => {
+  const body = `const log = [];
+const sloppy = (0, eval)("(function (note) { note.push(typeof this, this === globalThis); return this; })");
+const Made = (0, eval)("(function (value) { this.value = value; })");
+sloppy(log);
+sloppy.call(null, log);
+sloppy.call("text", log);
+sloppy.call(log, log).push(new Made(3).value);
+class Derived extends Made {}
+log.push(new Derived(4).value);
+const proxied = new Proxy({ held: 5 }, {
+  get(target, key, receiver) {
+    return key in target ? target[key] : [String(key), receiver === proxied, receiver === heir].join("/");
+  },
+});
+const heir = Object.create(proxied);
+log.push(proxied.held, proxied.other, heir.other);
+const result = log.join();
+`;
+  const getSource = (expected: string) =>
+    `${body}if (result !== "${expected}") throw new Error("wrong: " + result);\n`;
+  const node: unknown = runInNewContext(`${body}result;`);
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe(
+      "object,true,object,true,object,false,object,false,3,4,5,other/true/false,other/false/true",
+    );
+    const native = await checkTest262Script(getSource(String(node)), "differential");
+    expect(native.message ?? "").toBe("");
+    expect(native.status).toBe("success");
+    expect((await checkTest262Script(getSource(String(node)), "off")).status).toBe("success");
   });
 });
 

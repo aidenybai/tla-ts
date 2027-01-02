@@ -324,12 +324,11 @@ RenameArg(kind, a, number, r) ==
     [] kind = ${kind("switch")} -> [a EXCEPT !.input = RenameMaybe(@, number, r)]
     [] kind = ${kind("resources")} ->
          [i \in DOMAIN a |-> [a[i] EXCEPT !.value = RenameMaybe(@, number, r), !.method = RenameMaybe(@, number, r)]]
-    [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
-    [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
-    [] kind = ${kind("index")} -> [a EXCEPT !.s = Empty]
-    [] kind = ${kind("list")} -> [a EXCEPT !.s = Empty, !.c.value = RenameValues(@, number, r)]
+    [] kind = ${kind("result")} -> [a EXCEPT !.c.value = RenameMaybe(@, number, r)]
+    [] kind = ${kind("binding")} -> [a EXCEPT !.c.value = RenameReference(@, number, r)]
+    [] kind = ${kind("list")} -> [a EXCEPT !.c.value = RenameValues(@, number, r)]
     [] kind = ${kind("callee")} ->
-         [a EXCEPT !.s = Empty, !.c.value.f = RenameMaybe(@, number, r), !.c.value.this = RenameMaybe(@, number, r)]
+         [a EXCEPT !.c.value.f = RenameMaybe(@, number, r), !.c.value.this = RenameMaybe(@, number, r)]
     [] kind = ${kind("key")} -> RenameValue(a, number, r)
     [] kind = ${kind("keys")} -> RenameValues(a, number, r)
     [] OTHER -> a

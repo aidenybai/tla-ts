@@ -937,6 +937,27 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("calls a function that the keys of a nested object reach", () => {
+    const getSource = (expected: string) => `
+      const replacers = [{ inner: { "a-b": () => "first", "c-d": () => "second" } }];
+      const result = Object.entries(replacers[0].inner)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
+    });
+  });
+
   describe("runs a script outside strict mode as sloppy code", () => {
     const getSource = (expected: string) => `
       function mapped(first: unknown) {
@@ -3754,7 +3775,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
 
     it("stops at a method, which reads locale data", async () => {
-      const source = 'new Intl.Collator().compare(String.fromCharCode(120), "b");';
+      const source = 'new Intl.Collator().compare(String.fromCharCode(233), "b");';
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
   });
@@ -3860,7 +3881,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
 
     const getCompareSource = (count: number) => `
-      const words = [${Array.from({ length: count }, (_value, index) => `"w${index}"`).join(", ")}];
+      const words = [${Array.from({ length: count }, (_value, index) => `"é${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
     it("compares the strings of a program whose ranks the table holds", async () => {
@@ -4028,6 +4049,25 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       });
     },
   );
+
+  describe("orders the ASCII strings that a program builds as V8 orders them in English", () => {
+    const source = `
+      const characters = [];
+      for (let code = 32; code < 127; code++) characters.push(String.fromCharCode(code));
+      characters.reverse();
+      const words = ["ab", "aB", "Ab", "a b", "a-b", "a", "b"].map((word) => word + characters[0]);
+      const compare = (left, right) => left.localeCompare(right, "en");
+      const result = characters.sort(compare).join("") + words.sort(compare).join("");
+    `;
+    const expected = String(runInNewContext(`${source}\nresult`));
+
+    it("agrees with Node", async () => {
+      const checked = await checkScript(
+        `${source}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`,
+      );
+      expect(checked.message).toBeUndefined();
+    });
+  });
 
   describe("answers for a locale that V8 resolves to its default as it answers for none", () => {
     const getSource = (expected: string) => `
@@ -7188,6 +7228,20 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       `;
       expect((await checkScript(getSource("sent"))).message).toBeUndefined();
       expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
+    });
+
+    it("runs a method that the script reaches by the start of its name", async () => {
+      const getSource = (expected: string) => `
+        const checks = {
+          run(name: string) { return (this as any)["test_" + name]() + (this as any)[\`is\${name}\`](); },
+          test_Size() { return "sized"; },
+          isSize() { return "!"; },
+        };
+        const result = checks.run("Size");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      expect((await checkScript(getSource("sized!"))).message).toBeUndefined();
+      expect((await checkScript(getSource("sized"))).message).toContain(THREW);
     });
 
     it("runs a function that the script reaches by a name it makes", async () => {

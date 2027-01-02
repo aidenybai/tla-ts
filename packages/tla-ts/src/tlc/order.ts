@@ -729,7 +729,7 @@ const moduleCanonicalDefNamesCache = new WeakMap<
 >();
 
 interface NonLayoutClosureNamesEntry {
-  readonly items: readonly (Module | readonly string[])[];
+  readonly exported: readonly (readonly string[])[];
   readonly seenNames: ReadonlySet<string>;
   readonly hasUnseenRecursive: boolean;
 }
@@ -1640,22 +1640,14 @@ export const createTlcOrder = (
           nonLayoutItems.push(item.mod!);
         }
       }
-      let baseEntry: NonLayoutClosureNamesEntry | undefined;
-      for (let ci = 0; ci < nonLayoutClosureNamesCache.length; ci++) {
-        const cand = nonLayoutClosureNamesCache[ci];
-        if (cand.items.length !== nonLayoutItems.length) continue;
-        let match = true;
-        for (let k = 0; k < nonLayoutItems.length; k++) {
-          if (cand.items[k] !== nonLayoutItems[k]) {
-            match = false;
-            break;
-          }
-        }
-        if (match) {
-          baseEntry = cand;
-          break;
-        }
-      }
+      const exported = nonLayoutItems.map((innerItem) =>
+        "definitions" in innerItem ? getCachedCanonicalDefNames(innerItem).exported : innerItem,
+      );
+      let baseEntry = nonLayoutClosureNamesCache.find(
+        (entry) =>
+          entry.exported.length === exported.length &&
+          entry.exported.every((names, index) => names === exported[index]),
+      );
       if (baseEntry === undefined) {
         const built = new Set<string>(SANY_BUILTINS);
         let hasUnseenRecursive = false;
@@ -1693,7 +1685,11 @@ export const createTlcOrder = (
             }
           }
         }
-        baseEntry = { items: nonLayoutItems, seenNames: built, hasUnseenRecursive };
+        baseEntry = {
+          exported,
+          seenNames: built,
+          hasUnseenRecursive,
+        };
         if (nonLayoutClosureNamesCache.length >= MAX_NON_LAYOUT_CLOSURE_CACHE) {
           nonLayoutClosureNamesCache.shift();
         }

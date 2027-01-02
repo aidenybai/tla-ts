@@ -1,0 +1,121 @@
+[
+  {
+    "kind": "held",
+    "file": "canvas-colors.html",
+    "states": 3
+  },
+  {
+    "kind": "held",
+    "file": "carousel-fixed.html",
+    "states": 12
+  },
+  {
+    "kind": "violated",
+    "file": "carousel.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "click button#next \"Next\"", "image"]
+  },
+  {
+    "kind": "held",
+    "file": "debounce.html",
+    "states": 5
+  },
+  {
+    "kind": "violated",
+    "file": "dialog.html",
+    "invariant": "NoUncaughtError",
+    "acts": [
+      "open",
+      "click button#ask \"Delete\"",
+      "click button#confirm \"Yes\"",
+      "click button#ask \"Delete\"",
+      "click button#confirm \"Yes\""
+    ]
+  },
+  {
+    "kind": "held",
+    "file": "font-swap-fixed.html",
+    "states": 2
+  },
+  {
+    "kind": "violated",
+    "file": "font-swap.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open"]
+  },
+  {
+    "kind": "violated",
+    "file": "late-banner-unanchored.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "timer 300 ms"]
+  },
+  {
+    "kind": "held",
+    "file": "late-banner.html",
+    "states": 2
+  },
+  {
+    "kind": "held",
+    "file": "layout-shift-fixed.html",
+    "states": 4
+  },
+  {
+    "kind": "violated",
+    "file": "layout-shift.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "timer 300 ms"]
+  },
+  {
+    "kind": "held",
+    "file": "mapped-buffer.html",
+    "states": 8
+  },
+  {
+    "kind": "held",
+    "file": "search-fixed.html",
+    "states": 12
+  },
+  {
+    "kind": "violated",
+    "file": "search.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "click button#cats \"Cats\"", "click button#dogs \"Dogs\"", "timer 300 ms"]
+  },
+  {
+    "kind": "held",
+    "file": "seats.html",
+    "states": 19
+  },
+  {
+    "kind": "proved",
+    "file": "seats.ts",
+    "obligations": 19
+  },
+  {
+    "kind": "violated",
+    "file": "signup.html",
+    "invariant": "InvariantsHold",
+    "acts": [
+      "open",
+      "type input#name a",
+      "click button#send \"Send\"",
+      "click button#send \"Send\""
+    ]
+  },
+  {
+    "kind": "held",
+    "file": "skeletons.html",
+    "states": 4
+  },
+  {
+    "kind": "proved",
+    "file": "skeletons.ts",
+    "obligations": 19
+  },
+  {
+    "kind": "violated",
+    "file": "slow-search.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "click button#ask \"Ask\"", "click button#ask \"Ask\"", "timer 50 ms"]
+  }
+]

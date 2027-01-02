@@ -1,0 +1,24 @@
+<!doctype html>
+<title>Font swap</title>
+<style>
+  @font-face {
+    font-family: Wide;
+    src: url("wide.ttf");
+  }
+  body {
+    margin: 0;
+    font: 20px/1 Wide;
+  }
+  main {
+    display: flex;
+  }
+</style>
+<main>
+  <strong>Daily news</strong>
+  <span id="date">Monday</span>
+</main>
+<script type="module">
+  const date = document.getElementById("date");
+  const start = date.getBoundingClientRect().x;
+  export const isStill = () => date.getBoundingClientRect().x === start;
+</script>

@@ -130,6 +130,10 @@ const DEFINITIONS = [
   LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `CallDepthLimit == 0`,
+  `HasCallers(callers, count) == count = 0 \\/ (callers # Null /\\ HasCallers(callers.next, count - 1))`,
+  `IsTooDeep(s) == CallDepthLimit # 0 /\\ HasCallers(s.callers, CallDepthLimit)`,
+  `ThrowTooDeep(s) == ThrowMessage(s, "RangeError", N("Maximum call stack size exceeded"))`,
   `DerivedReturnError(s) == ThrowMessage(s, "TypeError", N("Derived constructors may only return object or undefined"))`,
   `MessageValue(s, v) ==
   CASE IsObject(v) -> ObjectDisplay(s, v)
@@ -222,12 +226,22 @@ const DEFINITIONS = [
   ELSE GetIteratorFromMethod(f.s, v, Val(f))`,
   `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
+  `PageAgent(s) == IF "WebAgent" \\in DOMAIN s.realm THEN O(s, Obj(s.realms[1].intrinsics["WebAgent"])).slots ELSE [hostMessage |-> Absent, timeOrigin |-> Absent]`,
+  `PageTick(s) == IF PageAgent(s).timeOrigin = Absent THEN s ELSE
+  LET agent == Obj(s.realms[1].intrinsics["WebAgent"])
+      page == O(s, agent).slots
+  IN SetSlots(s, agent, IF page.tenths = 9 THEN [time |-> page.time + 1, tenths |-> 0] ELSE [tenths |-> page.tenths + 1])`,
+  // A page has the error stack proposal's accessor on Error.prototype instead of V8's property of each error.
+  `HasSharedStack(s) == "WebAgent" \\in DOMAIN s.realm`,
   `InstallStack(s, o) ==
+  IF HasSharedStack(s) THEN s ELSE
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
   IN SetO(s, o, PutProp(O(s, o), SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE)))`,
   `StatementResult(r, last) ==
   IF IsAbrupt(r) THEN Abrupt(r.s, UpdateEmpty(r.c, last))
   ELSE Ok(r.s, IF Val(r) = Empty THEN last ELSE Val(r))`,
+  `BindBlockFunction(s, e, name, v) ==
+  IF E(s, e).b[name].init THEN SetMutableBinding(s, e, name, v, FALSE).s ELSE InitializeBinding(s, e, name, v).s`,
   `InitializeReferencedThen(ref, r) == IF IsAbrupt(r) THEN r ELSE InitializeReferencedBinding(r.s, ref, Val(r))`,
   `DefineElementOn(home, r, enumerable) ==
   IF IsAbrupt(r) \\/ Val(r).key.type = "private" THEN r ELSE
@@ -1548,6 +1562,7 @@ const STACK_DEFINITIONS = [
   `CallObjectAt(s, f, this, args, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
+     [] IsTooDeep(s) -> ThrowTooDeep(s)
      [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
      [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
      [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
@@ -1565,6 +1580,7 @@ const STACK_DEFINITIONS = [
   `ConstructObjectAt(s, f, args, newTarget, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
+    [] IsTooDeep(s) -> ThrowTooDeep(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
@@ -1654,7 +1670,7 @@ const STACK_DEFINITIONS = [
   // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
   `StackTask(s) ==
   IF s.task.kind # "reaction" THEN s.task
-  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
+  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> s.callers # Null /\\ MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
   `JobHandler(frame) == IF frame.next = Null THEN frame.f ELSE JobHandler(frame.next)`,
   `IsBuiltinOf(s, f, ids) == f # Empty /\\ O(s, f).class = "builtin" /\\ O(s, f).slots.id \\in ids`,
   `AwaitResumes == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}`,
@@ -1677,10 +1693,11 @@ const STACK_DEFINITIONS = [
   ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
-  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
-      a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
+  LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> TraceAt(s, pos)]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `TraceAt(s, pos) == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]`,
+  `HasStack(s, v) == IsObject(v) /\\ (O(s, v).class = "error" \\/ "trace" \\in DOMAIN O(s, v).slots)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
   LET walked == WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)) IN
@@ -1718,7 +1735,8 @@ const STACK_DEFINITIONS = [
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
             [] o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
                  WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, ResumedFrame(s, r, o.slots.data.owner, pos), r))
-            [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
+            [] OTHER -> WalkUnshown(s, t, e, r)`,
+  `WalkUnshown(s, t, e, r) == Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
   `ResumedFrame(s, r, owner, pos) ==
   CASE ~r.isText \\/ (owner.kind = "async" /\\ owner.f = Empty) -> [kind |-> "top", pos |-> pos]
     [] owner.kind = "asyncGenerator" -> GeneratorFrame(s, owner.generator, pos)
@@ -1761,10 +1779,12 @@ const STACK_DEFINITIONS = [
   IN pos = <<>> \\/ HostFileLocation(PositionFile(pos)) # Empty`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
-  IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
+  IF pos = <<>> THEN UnknownLocation("tla-ts can't tell the position V8 gives this frame") ELSE
   IF HostFileLocation(PositionFile(pos)) = Empty THEN <<>> ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
+  `UnknownLocation(message) == Assert(FALSE, message)`,
+  `UnknownStackName(message) == Assert(FALSE, message)`,
   `CallText(s, frame, location) ==
   LET name == FunctionName(s, frame.f) IN
   IF ~frame.isNew /\\ ~IsToplevel(s, frame.this) THEN MethodCallText(s, frame, name) \\o N(" (") \\o location \\o N(")")
@@ -1800,7 +1820,7 @@ const STACK_DEFINITIONS = [
             IF o.slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN o.slots.body.naming.sfi
             ELSE IF isString /\\ (d.value.value # <<>> \\/ o.slots.body.naming.naming # "anonymous") THEN d.value.value
             ELSE DebugName(s, f)
-       [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+       [] OTHER -> UnknownStackName("tla-ts can't tell the name V8 gives this function")`,
   // V8 reads the "name" property instead of the inferred name once the function's map leaves its fast path (JSFunction::GetDebugName).
   `DebugName(s, f) ==
   LET o == O(s, f)
@@ -1810,7 +1830,7 @@ const STACK_DEFINITIONS = [
                 ELSE IF Len(SelectSeq(o.keys, IsAddedFunctionKey)) >= 16 THEN "unknown" ELSE "fast"
   IN IF lookup = "slow" THEN (IF isRead THEN read.value ELSE LiteralName(o.slots.body.naming))
      ELSE IF lookup = "fast" \\/ (isRead /\\ read.value = LiteralName(o.slots.body.naming)) THEN LiteralName(o.slots.body.naming)
-     ELSE Assert(FALSE, "tla-ts can't tell whether V8 still names this function by the name it infers")`,
+     ELSE UnknownStackName("tla-ts can't tell whether V8 still names this function by the name it infers")`,
   `IsAddedFunctionKey(k) == k \\notin {SV("length"), SV("name"), SV("prototype"), SV("arguments"), SV("caller")}`,
   // V8 can make a prototype's map fast again on any later property access, so only "slow" is settled.
   `MarkNameLookup(s, f, lookup) ==
@@ -1842,7 +1862,7 @@ const STACK_DEFINITIONS = [
   // The name of a function's literal, or the name V8 infers for it (SharedFunctionInfo::DebugName).
   `LiteralName(naming) ==
   IF naming.sfi # <<>> THEN naming.sfi
-  ELSE IF naming.inferred = Empty THEN Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")
+  ELSE IF naming.inferred = Empty THEN UnknownStackName("tla-ts can't tell the name V8 infers for this function")
   ELSE naming.inferred`,
   `ConstructorNaming(s, f) ==
   LET slots == O(s, f).slots IN
@@ -1855,7 +1875,7 @@ const STACK_DEFINITIONS = [
   `SfiNameOf(s, f) ==
   CASE O(s, f).class = "builtin" -> O(s, f).slots.initialName
     [] O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body -> LiteralName(O(s, f).slots.body.naming)
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the name V8 gives this function")`,
   `TypeName(s, v) ==
   CASE IsNumber(v) -> N("Number")
     [] IsString(v) -> N("String")
@@ -1874,14 +1894,14 @@ const STACK_DEFINITIONS = [
   `ConstructorName(s, o) ==
   LET a == ChainConstructorName(s, o, o)
       b == MapConstructorName(s, o)
-  IN IF b = <<>> \\/ b = a THEN a ELSE Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
+  IN IF b = <<>> \\/ b = a THEN a ELSE UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `MapConstructorName(s, o) ==
   LET obj == O(s, o) IN
   CASE "madeBy" \\in DOMAIN obj.slots -> IF MadeByName(obj) = N("Object") THEN <<>> ELSE MadeByName(obj)
     [] obj.class \\in {"ordinary", "error"} -> <<>>
     [] obj.class = "generator" -> IF SfiNameOf(s, obj.slots.ctx.fn) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.ctx.fn)
     [] obj.class \\in DOMAIN NaturalNames -> NaturalNames[obj.class]
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `ChainConstructorName(s, receiver, cur) ==
   IF cur = Null \\/ O(s, cur).class = "proxy" THEN ClassName(s, receiver) ELSE
   LET tag == OwnDataValue(O(s, cur), SymToStringTag)
@@ -1896,14 +1916,14 @@ const STACK_DEFINITIONS = [
   CASE O(s, o).class = "ordinary" -> N("Object")
     [] O(s, o).class = "error" -> N("Error")
     [] O(s, o).class \\in DOMAIN NaturalNames -> NaturalNames[O(s, o).class]
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the class name V8 gives this object")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the class name V8 gives this object")`,
   `MethodName(s, f, v) ==
   IF O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body /\\
      O(s, f).slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN <<>> ELSE
   LET start == ReceiverStart(s, v)
       literal == IF O(s, f).class = "builtin" THEN O(s, f).slots.initialName
                  ELSE IF "naming" \\in DOMAIN O(s, f).slots.body THEN O(s, f).slots.body.naming.sfi
-                 ELSE Assert(FALSE, "tla-ts can't tell the name V8 gives this function")
+                 ELSE UnknownStackName("tla-ts can't tell the name V8 gives this function")
       isPrefixed == Len(literal) > 4 /\\ SubSeq(literal, 1, 4) \\in {N("get "), N("set ")}
   IN IF isPrefixed THEN LookupMethodName(s, start, start, f, SubSeq(literal, 5, Len(literal)))
      ELSE IF literal # <<>> THEN LookupMethodName(s, start, start, f, literal)
@@ -1911,7 +1931,7 @@ const STACK_DEFINITIONS = [
      ELSE IF O(s, f).slots.body.naming.inferred # Empty THEN LookupMethodName(s, start, start, f, AfterLastDot(O(s, f).slots.body.naming.inferred))
      ELSE LET inferred == InferMethodName(s, start, f, [n |-> 0, key |-> <<>>]) IN
           IF KeysHolding(s, start, f) \\subseteq {inferred} THEN inferred
-          ELSE Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")`,
+          ELSE UnknownStackName("tla-ts can't tell the name V8 infers for this function")`,
   `ReceiverStart(s, v) ==
   CASE IsNumber(v) -> Intrinsic(s, "NumberPrototype")
     [] IsString(v) -> Intrinsic(s, "StringPrototype")
@@ -2097,6 +2117,11 @@ const HOST_PATCHES = [
     [] OTHER ->`,
   },
   {
+    name: "IntlIsPlainOrder",
+    from: "IF tags = <<>> THEN FALSE",
+    to: `IF tags = <<>> THEN HostRealmFact("isEnglish")`,
+  },
+  {
     name: "TimeZoneString",
     from: `N("+0000")`,
     to: `N("+0000") \\o HostRealmFact("zoneName")`,
@@ -2117,10 +2142,10 @@ const HOST_PATCHES = [
   ELSE
     LET tv ==
           CASE Len(args) = 0 -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `IF nt = Undefined THEN ${CLOCK_STOP}
+    to: `IF nt = Undefined THEN IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Str(ToDateString(SystemTime(s)))) ELSE ${CLOCK_STOP}
   ELSE
     LET tv ==
-          CASE Len(args) = 0 -> ClockRead(s, "date")
+          CASE Len(args) = 0 -> IF PageAgent(s).timeOrigin # Absent THEN Ok(PageTick(s), Num(SystemTime(PageTick(s)))) ELSE ClockRead(s, "date")
             [] Len(args) = 1 /\\ ClockIn(args) -> ClockDate(s, args[1])`,
   },
   {
@@ -2131,12 +2156,21 @@ const HOST_PATCHES = [
   {
     name: "DateBuiltin",
     from: `[] m = "now" -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `[] m = "now" -> ClockRead(s, "date")`,
+    to: `[] m = "now" -> IF PageAgent(s).timeOrigin # Absent THEN Ok(PageTick(s), Num(SystemTime(PageTick(s)))) ELSE ClockRead(s, "date")`,
+  },
+  {
+    name: "SystemTime",
+    from: "NumFromInt(s.clock)",
+    to: `LET page == PageAgent(s) IN
+  IF page.timeOrigin = Absent THEN NumFromInt(s.clock)
+  ELSE NumAdd(NumMul(NumFromInt(page.timeOrigin[1]), NumFromInt(1000000)), NumFromInt(page.timeOrigin[2] + page.time))`,
   },
   {
     name: "SystemUTCEpochNanoseconds",
     from: "TIMul(TI(s.clock), TI(1000000))",
-    to: CLOCK_STOP,
+    to: `LET page == PageAgent(s) IN
+  IF page.timeOrigin = Absent THEN ${CLOCK_STOP}
+  ELSE TIMul(TIAdd(TIMul(TI(page.timeOrigin[1]), TI(1000000)), TI(page.timeOrigin[2] + page.time)), TI(1000000))`,
   },
   {
     name: "SerializeJSONProperty",
@@ -2282,16 +2316,21 @@ const HOST_PATCHES = [
          ELSE LET r == SetterThatIgnoresPrototypeProperties(s, this, Intrinsic(s, "ErrorPrototype"), SV("stack"), Arg(args, 1)) IN
               IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)`,
     to: `    [] m = "getStack" ->
-         LET holder == StackHolder(s, this) IN
-         IF holder = Empty THEN Ok(s, Undefined)
+         LET holder == IF ~HasSharedStack(s) THEN StackHolder(s, this) ELSE IF HasStack(s, this) THEN this ELSE Empty IN
+         IF holder = Empty THEN IF HasSharedStack(s) /\\ ~IsObject(this) THEN ThrowTypeError(s) ELSE Ok(s, Undefined)
          ELSE IF "stack" \\in DOMAIN O(s, holder).slots THEN Ok(s, O(s, holder).slots.stack)
-         ELSE IF "trace" \\notin DOMAIN O(s, holder).slots THEN Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
+         ELSE IF "stackOf" \\in DOMAIN O(s, holder).slots THEN ErrorBuiltin(s, f, m, O(s, holder).slots.stackOf, args, nt)
+         ELSE IF "trace" \\notin DOMAIN O(s, holder).slots THEN IF PageAgent(s).hostMessage # Absent THEN Ok(s, Str(PageAgent(s).hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
          ELSE IF "dropped" \\in DOMAIN O(s, holder).slots.trace THEN Assert(FALSE, "tla-ts can't read the stack of an error that a model's earlier step made")
          ELSE IF O(s, holder).slots.trace.limit < 0 THEN Ok(s, Undefined)
          ELSE LET text == FormatStack(s, holder, O(s, holder).slots.trace) IN
               IF IsAbrupt(text) THEN text ELSE Ok(SetO(text.s, holder, [O(text.s, holder) EXCEPT !.slots = [stack |-> Val(text)] @@ @]), Val(text))
     [] m = "setStack" ->
-         LET holder == StackHolder(s, this) IN
+         IF HasSharedStack(s) THEN
+           IF ~IsObject(this) \\/ ~IsString(Arg(args, 1)) THEN ThrowTypeError(s)
+           ELSE LET r == SetterThatIgnoresPrototypeProperties(s, this, Intrinsic(s, "ErrorPrototype"), SV("stack"), Arg(args, 1)) IN
+                IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+         ELSE LET holder == StackHolder(s, this) IN
          IF holder = Empty THEN Ok(s, Undefined)
          ELSE Ok(SetO(s, holder, [O(s, holder) EXCEPT !.slots = [stack |-> Arg(args, 1)] @@ @]), Undefined)`,
   },
@@ -2315,12 +2354,14 @@ const HOST_PATCHES = [
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
+    [] o.class = "exotic" -> CallBuiltin(s, f, <<"WebExotic", "call">>, f, args, Undefined)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
+    [] o.class = "exotic" -> CallBuiltin(s, f, <<"WebExotic", "call">>, f, args, Undefined)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, this, args))`,
   },
@@ -2392,12 +2433,12 @@ const HOST_PATCHES = [
         result == CASE reaction.handler # Empty -> Call([s EXCEPT !.task = task], reaction.handler, Undefined, <<job.argument>>)`,
   },
   {
-    name: "RunJobs",
-    from: `IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)`,
-    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task, !.contextFrame = s.contextFrame])`,
+    name: "RunJobsFrom",
+    from: `HeapSwept(r.s, mark)`,
+    to: `HeapSwept([r.s EXCEPT !.task = s.task, !.contextFrame = s.contextFrame], mark)`,
   },
   {
-    name: "RunJobs",
+    name: "RunJobsFrom",
     from: `RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs))`,
     to: `RunJob([s EXCEPT !.jobs = Tail(@), !.contextFrame = IF Head(s.jobs).kind = "reaction" THEN Head(s.jobs).reaction.contextFrame ELSE Head(s.jobs).contextFrame], Head(s.jobs))`,
   },
@@ -2412,14 +2453,16 @@ const HOST_PATCHES = [
     name: "GetOwnProperty",
     from: `    [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))`,
     to: `    [] o.class = "error" /\\ k = SV("message") /\\ "hostMessage" \\in DOMAIN o.slots ->
-         Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
+         IF PageAgent(s).hostMessage # Absent THEN Ok(s, DataDesc(Str(PageAgent(s).hostMessage), TRUE, FALSE, TRUE))
+         ELSE Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
     [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))`,
   },
   {
     name: "OwnPropertyKeys",
     from: `    [] OTHER -> Ok(s, OwnKeysOf(o))`,
     to: `    [] o.class = "error" /\\ "hostMessage" \\in DOMAIN o.slots ->
-         Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
+         IF PageAgent(s).hostMessage # Absent THEN Ok(s, OwnKeysOf(PutProp(o, SV("message"), DataDesc(SV(""), TRUE, FALSE, TRUE))))
+         ELSE Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
     [] OTHER -> Ok(s, OwnKeysOf(o))`,
   },
   {
@@ -3107,7 +3150,7 @@ const HOST_PATCHES = [
   {
     name: "FunctionBuiltin",
     from: "Ok(s, Str(slots.sourceText))",
-    to: "Ok(s, Str(SourceUnits(slots.sourceText)))",
+    to: "Ok(s, Str(IF Len(slots.sourceText) = 3 THEN SourceUnits(slots.sourceText) ELSE slots.sourceText))",
   },
 ];
 
@@ -3583,7 +3626,7 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   {
     name: "GetClasses",
     arity: 0,
-    text: `GetClasses == {"proxy", "arguments", "typedArray", "namespace", "string"}`,
+    text: `GetClasses == {"proxy", "arguments", "typedArray", "namespace", "string", "exotic"}`,
   },
   {
     name: "SetClasses",

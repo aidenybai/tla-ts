@@ -912,7 +912,7 @@ CompareArrayElements(s, x, y, comparefn) ==
 IndexCandidate(s, o, k, bound, dir, own) ==
   IF HasProp(O(s, o), Index(k)) THEN k
   ELSE LET objs == IF own THEN <<o>> ELSE PrototypeChainObjects(s, o) IN
-       IF \E i \in DOMAIN objs : O(s, objs[i]).class \in {"proxy", "typedArray", "namespace"} THEN k
+       IF \E i \in DOMAIN objs : O(s, objs[i]).class \in {"proxy", "typedArray", "namespace", "exotic"} THEN k
        ELSE LET c == NearestIndexIn(s, objs, k, dir, Absent) IN
             IF c # Absent /\ IndexInRange(c, bound, dir) THEN c ELSE bound
 

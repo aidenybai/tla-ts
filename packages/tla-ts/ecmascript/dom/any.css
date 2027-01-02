@@ -1,0 +1,75 @@
+*|*::backdrop {
+  position: fixed;
+  inset: 0;
+}
+*|* {
+  overlay: none !important;
+}
+*|*:is(dialog:modal, [popover]:popover-open, :fullscreen) {
+  overlay: auto !important;
+}
+*|*:not(:root):fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  transform: none !important;
+  object-fit: contain;
+}
+*|*:not(:root):fullscreen::backdrop {
+  background: black;
+}
+*|*:root {
+  view-transition-name: root;
+}
+*|*:active-view-transition:not(:root) {
+  view-transition-name: root;
+  view-transition-group: contain;
+}
+*|*::view-transition {
+  position: absolute;
+  inset: 0;
+}
+*|*::view-transition-group(*) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  animation-duration: 0.25s;
+  animation-fill-mode: both;
+}
+*|*::view-transition-image-pair(*) {
+  position: absolute;
+  inset: 0;
+}
+*|*::view-transition-old(*),
+*|*::view-transition-new(*) {
+  position: absolute;
+  display: block;
+  inset-block-start: 0;
+  inline-size: 100%;
+  block-size: auto;
+}
+*|*::view-transition-group-children(*),
+*|*::view-transition-image-pair(*),
+*|*::view-transition-old(*),
+*|*::view-transition-new(*) {
+  animation-duration: inherit;
+  animation-fill-mode: inherit;
+  animation-delay: inherit;
+  animation-timing-function: inherit;
+  animation-iteration-count: inherit;
+  animation-direction: inherit;
+  animation-play-state: inherit;
+}
+*|*::view-transition-group-children(*) {
+  position: absolute;
+  inset: 0;
+  border-style: solid;
+  border-color: transparent;
+}

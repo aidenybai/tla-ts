@@ -186,6 +186,7 @@ export const FIELDS = {
   class: createField("class"),
   classCtor: createField("classCtor"),
   cleanupCallback: createField("cleanupCallback"),
+  client: createField("client"),
   cm: createField("cm"),
   code: createField("code"),
   collection: createField("collection"),
@@ -259,6 +260,7 @@ export const FIELDS = {
   index: createField("index"),
   init: createField("init"),
   initializers: createField("initializers"),
+  initialName: createField("initialName"),
   inner: createField("inner"),
   input: createField("input"),
   intrinsics: createField("intrinsics"),
@@ -320,6 +322,7 @@ export const FIELDS = {
   outer: createField("outer"),
   owner: createField("owner"),
   p: createField("p"),
+  page: createField("page"),
   pages: createField("pages"),
   parts: createField("parts"),
   precision: createField("precision"),
@@ -334,6 +337,7 @@ export const FIELDS = {
   queue: createField("queue"),
   r: createField("r"),
   randomKeys: createField("randomKeys"),
+  randomState: createField("randomState"),
   realm: createField("realm"),
   realmId: createField("realmId"),
   realms: createField("realms"),
@@ -438,16 +442,16 @@ export const getFieldOf = (record: Value | undefined, field: Field): Value => {
   return value;
 };
 
-const isPureSequence = (value: Value) =>
+export const hasEnumerableDomain = (value: Value) =>
   typeof value === "object" &&
-  value.kind === "LazyFunction" &&
-  !value.isApplicationObserved &&
-  typeof value.domain === "object" &&
-  value.domain.kind === "Interval";
+  (value.kind === "Function" ||
+    (value.kind === "LazyFunction" &&
+      !value.isApplicationObserved &&
+      typeof value.domain === "object" &&
+      (value.domain.kind === "Interval" || value.domain.kind === "Set")));
 
 export const getList = (value: Value): Value[] => {
-  const isList = isFunctionValue(value) || isPureSequence(value);
-  const elements = isList ? getSequenceElements(value) : undefined;
+  const elements = hasEnumerableDomain(value) ? getSequenceElements(value) : undefined;
   if (elements === undefined) throw new TlaStepEngineFallback("a list that isn't a tuple");
   return elements;
 };

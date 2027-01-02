@@ -881,9 +881,25 @@ DurationFormatMethod(s, m, df, args) ==
 \* units: the sign of the difference of their ranks in the host's order of the strings the program
 \* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
 IntlCompare(s, config, x, y) ==
+  IF IntlIsPlainOrder(config) /\ IntlIsPrintable(x) /\ IntlIsPrintable(y) THEN Ok(s, IntV(IntlOrder(x, y, 1, 0))) ELSE
   LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
   LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
   ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))
+
+\* The order of printable ASCII strings in English with a collator's default options, as CLDR's root collation gives it: first by
+\* their characters without case, then a lowercase letter before its uppercase one.
+IntlIsPlainOrder(config) ==
+  LET tags == config[1]
+      isEnglish == IF tags = <<>> THEN FALSE ELSE tags[1] \in {N("en"), N("en-US"), N("en-GB")}
+  IN isEnglish /\ \A i \in DOMAIN config[2] : config[2][i] = Empty
+IntlIsPrintable(units) == \A i \in DOMAIN units : units[i] \in 32..126
+IntlSignOrder == <<32, 95, 45, 44, 59, 58, 33, 63, 46, 39, 34, 40, 41, 91, 93, 123, 125, 64, 42, 47, 92, 38, 35, 37, 96, 94, 43, 60, 61, 62, 124, 126, 36>>
+IntlWeight(c) == CASE c \in 97..122 -> c [] c \in 65..90 -> c + 32 [] c \in 48..57 -> c [] OTHER -> CHOOSE i \in DOMAIN IntlSignOrder : IntlSignOrder[i] = c
+IntlOrder(x, y, i, tie) ==
+  IF i > Len(x) \/ i > Len(y) THEN IF Len(x) < Len(y) THEN -1 ELSE IF Len(x) > Len(y) THEN 1 ELSE tie ELSE
+  LET left == IntlWeight(x[i])
+      right == IntlWeight(y[i])
+  IN IF left < right THEN -1 ELSE IF left > right THEN 1 ELSE IntlOrder(x, y, i + 1, IF tie # 0 \/ x[i] = y[i] THEN tie ELSE IF x[i] > y[i] THEN -1 ELSE 1)
 
 \* String.prototype.localeCompare (ECMA-402 §19.1.1): the compare of a new Intl.Collator.
 IntlLocaleCompare(s, x, y, locales, options) ==

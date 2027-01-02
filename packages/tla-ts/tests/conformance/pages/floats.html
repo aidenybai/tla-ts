@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Blocks beside floats</title>
+    <script src="observe.js"></script>
+    <style>
+      body {
+        margin: 8px;
+        line-height: 20px;
+      }
+      section {
+        clear: both;
+        border-top: 1px solid #ccc;
+      }
+      .side {
+        float: left;
+        width: 50px;
+        height: 100px;
+        background: #9cf;
+      }
+      .part {
+        overflow: hidden;
+        background: #fc9;
+      }
+      .fill {
+        width: 50px;
+        height: 60px;
+        background: #393;
+      }
+    </style>
+  </head>
+  <body>
+    <section>
+      <div class="side"></div>
+      <div class="part"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part"><div class="fill" style="clear: left"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="min-width: 760px"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="width: 760px; height: 20px"></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="width: 50%"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="display: flex"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="margin: 10px 20px"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="side" style="float: right"></div>
+      <div class="part" style="margin-left: -20px"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side" style="height: 20px"></div>
+      <div class="side" style="clear: left; width: 300px"></div>
+      <div class="part"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="width: 100px; margin: 0 auto"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="margin-left: 90px; width: 200px"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part" style="max-width: 300px; margin-left: auto"><div class="fill"></div></div>
+    </section>
+    <section>
+      <div class="side"></div>
+      <div class="part"><div class="fill" style="height: 70px"></div></div>
+      <div class="part"><div class="fill" style="height: 70px"></div></div>
+    </section>
+  </body>
+</html>

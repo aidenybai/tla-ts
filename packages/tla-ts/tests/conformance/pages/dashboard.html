@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dashboard</title>
+    <script src="observe.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        display: flex;
+        min-height: 600px;
+        background: #f6f6f9;
+      }
+      .side {
+        width: 160px;
+        background: #223;
+        color: #ccd;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .side a {
+        color: inherit;
+        text-decoration: none;
+        padding: 6px;
+      }
+      .side a.on {
+        background: #445;
+        color: #fff;
+      }
+      .side .end {
+        margin-top: auto;
+      }
+      .main {
+        flex: 1;
+        padding: 16px;
+        overflow: auto;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 12px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #ddd;
+        padding: 12px;
+      }
+      .card b {
+        display: block;
+        font-size: 24px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-top: 16px;
+        background: white;
+      }
+      th,
+      td {
+        border: 1px solid #ccc;
+        padding: 6px 8px;
+        text-align: left;
+      }
+      td.num {
+        text-align: right;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0 6px;
+        background: #c33;
+        color: #fff;
+      }
+      .toast {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        background: #333;
+        color: #fff;
+        padding: 8px 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="side">
+      <a class="on" href="#1">Home</a><a href="#2">Reports</a><a href="#3">People</a
+      ><a class="end" href="#4">Sign out</a>
+    </div>
+    <div class="main">
+      <div class="cards">
+        <div class="card">Visits<b>1204</b></div>
+        <div class="card">Orders<b>87</b></div>
+        <div class="card">Refunds<b>3</b></div>
+        <div class="card">Open tickets<b>12</b></div>
+      </div>
+      <table>
+        <caption>
+          Latest orders
+        </caption>
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1001</td>
+            <td>Grace <span class="badge">new</span></td>
+            <td class="num">12.50</td>
+          </tr>
+          <tr>
+            <td>1002</td>
+            <td>Edsger</td>
+            <td class="num">8.00</td>
+          </tr>
+          <tr>
+            <td colspan="2">Sum</td>
+            <td class="num">20.50</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="toast">Saved</div>
+  </body>
+</html>

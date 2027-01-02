@@ -46,7 +46,7 @@ ToBooleanValue(v) ==
     [] OTHER -> ~IsHTMLDDA(v)
 ToBoolean(v) == Bool(ToBooleanValue(v))
 
-\* Whether v is the test262 host's $262.IsHTMLDDA, the only object with an [[IsHTMLDDA]] slot (§B.3.6).
+\* Whether v is the only object with an [[IsHTMLDDA]] slot (§B.3.6): the test262 host's $262.IsHTMLDDA, or a page's document.all.
 IsHTMLDDA(v) == v = Obj(IntrinsicIndex["IsHTMLDDA"])
 
 \* ToNumber of a primitive that isn't a symbol or a BigInt, which can't throw.
@@ -156,7 +156,7 @@ CanonicalNumericIndexString(units) ==
 \* Testing and comparison (§7.2).
 RequireObjectCoercible(s, v) == IF IsNullish(v) THEN ThrowTypeError(s) ELSE Ok(s, v)
 
-IsCallable(s, v) == IsObject(v) /\ O(s, v).class \in CallableClasses /\ IsCallableObject(O(s, v))
+IsCallable(s, v) == IsObject(v) /\ (IF O(s, v).class \in CallableClasses THEN IsCallableObject(O(s, v)) ELSE O(s, v).class = "exotic" /\ IsHTMLDDA(v))
 CallableClasses == {"function", "builtin", "bound", "proxy", "wrapped"}
 IsCallableObject(o) == o.class # "proxy" \/ o.slots.callable
 IsConstructor(s, v) ==

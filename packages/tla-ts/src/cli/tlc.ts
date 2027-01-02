@@ -94,6 +94,7 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
+  isPagePath,
   isProgram,
   isService,
   reportMissingModules174,
@@ -1200,32 +1201,38 @@ export const checkSpecs = async (
             endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
             const isWelcomeShown = held !== undefined && !isHolding(held);
-            const compiled = isTypeScript
-              ? await (
-                  await import("./typescript")
-                )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
-                  setBound: parsed.maxSetSize,
-                  isStrict: parsed.isStrictThrows,
-                  isTypeChecked: parsed.isTypeChecked,
-                  calls: parsed.calls,
-                  heldExports: new Map([
-                    ...(offset === 0 ? getHeldExports() : []),
-                    ...endlessExports,
-                  ]),
-                  isLowerable: options.isLowerable,
-                  limitedInstances,
-                  isClassKept:
-                    parsed.invariants.length > 0 || parsed.isContinued || dump !== undefined,
-                  isBounded:
-                    parsed.mode !== "model-check" ||
-                    parsed.dfidDepth !== undefined ||
-                    parsed.tracePath !== undefined ||
-                    parsed.moduleOperators.length > 0,
-                  isTraced: parsed.tracePath !== undefined,
-                  isEnvironmentLearned:
-                    parsed.mode === "model-check" && parsed.dfidDepth === undefined,
-                })
-              : undefined;
+            const compiled = isPagePath(path)
+              ? (await import("./page")).compilePageFile(
+                  await (await import("../compile")).prepareWebRuntime(),
+                  path,
+                  parsed.calls,
+                )
+              : isTypeScript
+                ? await (
+                    await import("./typescript")
+                  )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
+                    setBound: parsed.maxSetSize,
+                    isStrict: parsed.isStrictThrows,
+                    isTypeChecked: parsed.isTypeChecked,
+                    calls: parsed.calls,
+                    heldExports: new Map([
+                      ...(offset === 0 ? getHeldExports() : []),
+                      ...endlessExports,
+                    ]),
+                    isLowerable: options.isLowerable,
+                    limitedInstances,
+                    isClassKept:
+                      parsed.invariants.length > 0 || parsed.isContinued || dump !== undefined,
+                    isBounded:
+                      parsed.mode !== "model-check" ||
+                      parsed.dfidDepth !== undefined ||
+                      parsed.tracePath !== undefined ||
+                      parsed.moduleOperators.length > 0,
+                    isTraced: parsed.tracePath !== undefined,
+                    isEnvironmentLearned:
+                      parsed.mode === "model-check" && parsed.dfidDepth === undefined,
+                  })
+                : undefined;
             if (
               held !== undefined &&
               !isHeldToProgress(compiled) &&

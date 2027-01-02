@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Order</title>
+    <script src="observe.js"></script>
+    <style>
+      form {
+        width: 420px;
+        border: 1px solid #aaa;
+        padding: 16px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .row label:first-child {
+        flex: 0 0 120px;
+      }
+      .row input[type="text"],
+      .row input[type="email"],
+      textarea {
+        flex: 1;
+        min-width: 0;
+        border: 1px solid #888;
+        padding: 4px;
+      }
+      fieldset {
+        margin: 0 0 12px;
+      }
+      button {
+        border: 0;
+        background: #06c;
+        color: white;
+        padding: 8px 16px;
+      }
+      input:invalid {
+        background: #fee;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="order" action="/send">
+      <div class="row"><label for="name">Name</label><input id="name" type="text" required /></div>
+      <div class="row">
+        <label for="mail">Mail</label><input id="mail" type="email" value="ada@example.org" />
+      </div>
+      <fieldset>
+        <legend>Size</legend>
+        <label><input type="radio" name="size" value="s" /> Small</label>
+        <label><input type="radio" name="size" value="l" checked /> Large</label>
+      </fieldset>
+      <div class="row"><label for="gift">Gift</label><input id="gift" type="checkbox" /></div>
+      <div class="row">
+        <label for="note">Note</label><textarea id="note" rows="3">None</textarea>
+      </div>
+      <details>
+        <summary>Terms</summary>
+        <p>We ship on Mondays.</p>
+      </details>
+      <p>
+        <button type="submit">Send</button> <button type="reset">Clear</button>
+        <button type="button" id="count">0</button>
+      </p>
+    </form>
+    <output id="out"></output>
+    <script>
+      const out = document.getElementById("out");
+      document.getElementById("order").addEventListener("submit", (event) => {
+        event.preventDefault();
+        out.value = new URLSearchParams(new FormData(event.target)).toString();
+      });
+      document.getElementById("count").onclick = (event) => {
+        event.target.textContent = Number(event.target.textContent) + 1;
+      };
+      document.getElementById("gift").addEventListener("change", (event) => {
+        document.body.classList.toggle("gift", event.target.checked);
+      });
+    </script>
+  </body>
+</html>

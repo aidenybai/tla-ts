@@ -88,6 +88,9 @@
     "conformance:prove": "bun run build && bun scripts/run.ts prove-conformance",
     "conformance:test262": "bun scripts/run.ts test262",
     "conformance:tlapm": "bun scripts/run.ts tlapm-conformance",
+    "conformance:chromium": "bun scripts/run.ts wpt-chromium",
+    "conformance:tours": "bun scripts/run.ts tours",
+    "conformance:wpt": "bun scripts/run.ts wpt",
     "conformance:zenon-encode": "bun scripts/run.ts zenon-encode-conformance",
     "publint": "publint",
     "self-check": "bun run build && bun scripts/run.ts self-check",
@@ -96,15 +99,21 @@
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1",
+    "@floating-ui/dom": "1.8.1",
     "@types/node": "^22",
     "@types/react": "19.3.3",
+    "@types/webidl2": "^24.4.4",
     "@typescript/typescript6": "6.0.2",
+    "@webref/css": "8.8.4",
+    "playwright-core": "1.65.1",
+    "preact": "11.3.0",
     "publint": "^0.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-reconciler": "0.33.0",
     "solid-js": "1.9.21",
     "typescript": "^7.1.2",
-    "vite-plus": "1.11.0"
+    "vite-plus": "1.11.0",
+    "webidl2": "^24.5.0"
   }
 }
