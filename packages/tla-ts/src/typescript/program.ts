@@ -1788,6 +1788,10 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
       module: ts.ModuleKind.Preserve,
     },
     transformers: {
+      before: [
+        () => (file) =>
+          ts.factory.updateSourceFile(file, file.statements.filter(isStrippedModuleStatement)),
+      ],
       after: [
         () => (file) => {
           for (const node of file.statements.flatMap(getModuleNodes)) {
