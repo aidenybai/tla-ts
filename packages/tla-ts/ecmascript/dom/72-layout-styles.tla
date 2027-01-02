@@ -227,7 +227,7 @@ LayoutReady(s, root, sizes, found) ==
         IF entry.element = Absent THEN {entry.pseudo} ELSE IF entry.element.name # N("slotted") THEN {entry.pseudo}
         ELSE {entry.pseudo, WebFrom(entry.pseudo, Len(CssSimpleText(entry.element)) + 1)}
       pseudos == UNION {UNION {Pseudos(laid[tree].entries[i]) : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      names == SetToSeqFrom((LayoutNames \cap DOMAIN WebStyles) \cup (IF pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN {} ELSE LayoutInks), <<>>) \o <<>>
+      names == SetToSeqFrom((LayoutNames \cap DOMAIN WebStyles) \cup (IF pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN {} ELSE LayoutInks) \cup WebState(s).rares, <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       bare == [ready.cx EXCEPT !.known = top :> [matches |-> <<>>, values |-> <<>>, moves |-> <<>>]]
