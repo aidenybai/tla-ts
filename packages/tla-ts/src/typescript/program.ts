@@ -2081,35 +2081,6 @@ const isPropertyOrOwnName = (node: ts.Identifier) => {
   );
 };
 
-const RETURNING_NAMES = new Set([
-  "clearInterval",
-  "clearTimeout",
-  "console",
-  "queueMicrotask",
-  "setInterval",
-  "setTimeout",
-]);
-
-const hasUntypedParameter = (node: ts.Node) =>
-  isFunctionLike(node) && node.parameters.some((parameter) => parameter.type === undefined);
-
-const isCallForEffect = (name: ts.Identifier) => {
-  if (!RETURNING_NAMES.has(name.text)) return false;
-  const callee =
-    isPropertyAccessExpression(name.parent) && name.parent.expression === name ? name.parent : name;
-  const call = callee.parent;
-  if (!isCallExpression(call) || call.expression !== callee) return false;
-  if (call.arguments.some(hasUntypedParameter)) return false;
-  const user = call.parent;
-  return (
-    ts.isExpressionStatement(user) ||
-    (isArrowFunction(user) &&
-      isNewExpression(user.parent) &&
-      isIdentifier(user.parent.expression) &&
-      user.parent.expression.text === "Promise")
-  );
-};
-
 const isModuleName = (node: ts.Node): node is ts.StringLiteralLike => {
   if (!ts.isStringLiteralLike(node)) return false;
   const parent = node.parent;
@@ -2122,30 +2093,44 @@ const isModuleName = (node: ts.Node): node is ts.StringLiteralLike => {
   );
 };
 
-const isResolvedWithoutBrowser = (program: ts.Program, hasTypePackages: boolean) => {
+const areTypesResolvedWithoutBrowser = (program: ts.Program, hasTypePackages: () => boolean) => {
   const checker = program.getTypeChecker();
-  const isUnresolved = (node: ts.Node): boolean => {
+  let hasUnresolvedValue = false;
+  let isReadingValueType = false;
+  const isUnresolvedName = (node: ts.Identifier) =>
+    !isPropertyOrOwnName(node) &&
+    !isResolvedSymbol(
+      isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node),
+    );
+  const hasUnresolvedType = (node: ts.Node, place: { isInType: boolean }): boolean => {
     if (isModuleName(node)) {
-      return hasTypePackages && checker.getSymbolAtLocation(node) === undefined;
+      return checker.getSymbolAtLocation(node) === undefined && hasTypePackages();
     }
     if (isIdentifier(node)) {
-      if (isPropertyOrOwnName(node) || isCallForEffect(node)) return false;
-      const symbol = isShorthandPropertyAssignment(node.parent)
-        ? checker.getShorthandAssignmentValueSymbol(node.parent)
-        : checker.getSymbolAtLocation(node);
-      return !isResolvedSymbol(symbol);
+      if (!isUnresolvedName(node)) return false;
+      hasUnresolvedValue = true;
+      return place.isInType;
     }
     if (ts.isConstTypeReference(node)) return false;
-    return forEachChild(node, isUnresolved) === true || getOwnJsDoc(node).some(isUnresolved);
+    isReadingValueType ||= ts.isTypeQueryNode(node) || ts.isConditionalTypeNode(node);
+    const inner =
+      !place.isInType && (ts.isTypeNode(node) || ts.isJSDoc(node)) ? { isInType: true } : place;
+    const visit = (child: ts.Node) => hasUnresolvedType(child, inner);
+    return forEachChild(node, visit) === true || getOwnJsDoc(node).some(visit);
   };
-  return program
+  const isEveryTypeResolved = program
     .getSourceFiles()
     .every(
       (file) =>
         program.isSourceFileDefaultLibrary(file) ||
         file.fileName === JSON_DECLARATIONS.path ||
-        (ts.isExternalModule(file) && !GLOBAL_SCOPE_TEXT.test(file.text) && !isUnresolved(file)),
+        (ts.isExternalModule(file) &&
+          !GLOBAL_SCOPE_TEXT.test(file.text) &&
+          !hasUnresolvedType(file, { isInType: false })),
     );
+  return isEveryTypeResolved && !(hasUnresolvedValue && isReadingValueType);
 };
 
 // Node reads the names of ES2015 and later, whatever the project's target.
@@ -2472,9 +2457,9 @@ const createRootsProgram = (
       projectReferences: project?.projectReferences,
       host: programHost,
     });
-    const hasTypePackages =
+    const hasTypePackages = () =>
       ts.getAutomaticTypeDirectiveNames(programOptions, programHost).length > 0;
-    if (isResolvedWithoutBrowser(withoutBrowser, hasTypePackages)) return withoutBrowser;
+    if (areTypesResolvedWithoutBrowser(withoutBrowser, hasTypePackages)) return withoutBrowser;
   }
   if (
     libraries === undefined &&

@@ -3958,6 +3958,7 @@ console.log(JSON.stringify(holds));`,
     it.each([
       ['typeof globalThis extends { document: unknown } ? "complete" : "loading"', 12],
       ['DocumentReadyState extends string ? "loading" : "complete"', 0],
+      ['ReturnType<typeof read> extends string ? "loading" : "complete"', 0],
     ])("reads the browser's types that a service's project includes: %s", (state, status) => {
       const directory = copyFixtures("service");
       writeFileSync(
@@ -3966,7 +3967,7 @@ console.log(JSON.stringify(holds));`,
       );
       writeFileSync(
         join(directory, "src/runs.ts"),
-        `let isOpen = false;\nconst keep = (state: string) => { isOpen = state === "complete"; };\nexport const open = async (state: ${state}) => keep(state);\nexport const isClosed = () => !isOpen;\n`,
+        `let isOpen = false;\nconst keep = (state: string) => { isOpen = state === "complete"; };\nconst read = () => document.readyState;\nexport const open = async (state: ${state}) => keep(state);\nexport const isClosed = () => !isOpen;\n`,
       );
       const result = runCli(directory, ["src"]);
       expect(result.status).toBe(status);
