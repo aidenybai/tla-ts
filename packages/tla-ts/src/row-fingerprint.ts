@@ -9,7 +9,14 @@ import {
   type Piece,
 } from "./fingerprint-program";
 import { LayoutKind, readPacked, type PackedLayout } from "./packed-layout";
-import { PackedStates, RowKind, type HashedValues, type RowPlan } from "./packed-states";
+import {
+  type HashedValues,
+  PackedStates,
+  RecordSets,
+  RowKind,
+  type RowPlan,
+  type RowVariable,
+} from "./packed-states";
 import { hashRun, hashZeros } from "./rule-hash";
 import { HashPlanKind } from "./rule-plans";
 import {
@@ -146,19 +153,21 @@ class VaryingPart {
   private readonly digits: Int32Array;
   private readonly first: number;
   private readonly values: HashedValues | undefined;
+  private readonly sets: RecordSets | undefined;
   private readonly measure: (index: number) => Extension;
   private entries: Int32Array;
 
   constructor(
     digits: Digit[],
-    values: HashedValues | undefined,
+    values: HashedValues | RecordSets | undefined,
     measure: (index: number) => Extension,
   ) {
     this.digits = Int32Array.from(
       digits.flatMap((digit) => [digit.word, digit.bit, 2 ** digit.bits - 1, digit.scale]),
     );
     this.first = digits.reduce((first, digit) => first + digit.low * digit.scale, 0) | 0;
-    this.values = values;
+    this.values = values instanceof RecordSets ? undefined : values;
+    this.sets = values instanceof RecordSets ? values : undefined;
     this.measure = measure;
     this.entries = new Int32Array(3 * 64);
   }
@@ -170,6 +179,8 @@ class VaryingPart {
       const place = (row + digits[0]) | 0;
       return values.find(states[place], states[place + 1]) | 0;
     }
+    const sets = this.sets;
+    if (sets !== undefined) return sets.getPlace(states, (row + digits[0]) | 0) | 0;
     let index = this.first | 0;
     for (let place = 0; place < digits.length; place = (place + DIGIT_WORDS) | 0) {
       const word = states[row + digits[place]] | 0;
@@ -232,6 +243,9 @@ const addPlaced = (placed: PlacedBits[], parts: PlacedBits[], constants: Constan
   }
 };
 
+const isWholeValue = (variable: RowVariable) =>
+  variable.kind === RowKind.Hashed || variable.kind === RowKind.Records;
+
 interface Place {
   word: number;
   bit: number;
@@ -261,7 +275,7 @@ class RowBuilder {
   getPlace(holder: number, item: number): Place | undefined {
     if (holder === 0) {
       const variable = this.rows.variables[item];
-      if (variable === undefined || variable.kind === RowKind.Hashed) return undefined;
+      if (variable === undefined || isWholeValue(variable)) return undefined;
       return { word: variable.start, bit: 0, layout: variable.layout };
     }
     const parents = this.builder.parents;
@@ -511,8 +525,9 @@ class RowBuilder {
 
   getValueParts(piece: ItemsPiece): VaryingPart[] | undefined {
     const variable = this.rows.variables[piece.item];
-    if (piece.holder === 0 && variable?.kind === RowKind.Hashed) {
-      const values = this.values;
+    if (piece.holder === 0 && variable !== undefined && isWholeValue(variable)) {
+      const isRecords = variable.kind === RowKind.Records;
+      const values = isRecords ? new RecordSets(variable.width) : this.values;
       const digit = { word: variable.start, bit: 0, bits: 0, low: 0, scale: 0 };
       const part = new VaryingPart([digit], values, (index) =>
         this.measureValue(piece.node, values.list[index]),
@@ -964,7 +979,7 @@ export const createRowFingerprinter = (
     row[variable.start + 1] = blank.values.words[1];
   }
   const state = blank.read(row, 0);
-  const isHashed = (variable: number) => rows.variables[variable]?.kind === RowKind.Hashed;
+  const isWhole = (variable: number) => isWholeValue(rows.variables[variable]);
   const createSegments = (isSplit: boolean) => {
     const nodes = new Map<HashPlan, HashNode>();
     const builder = new ProgramBuilder(hasher, state, INTEGER_COUNT, isSplit);
@@ -973,7 +988,7 @@ export const createRowFingerprinter = (
         ? undefined
         : (nodes.get(step.plan) ?? new HashNode(step.plan, nodes)),
     );
-    const pieces = builder.getPieces(steps, plans, isHashed);
+    const pieces = builder.getPieces(steps, plans, isWhole);
     if (pieces === undefined) return undefined;
     const program = new RowBuilder(builder, packed);
     program.addPieces(pieces);
