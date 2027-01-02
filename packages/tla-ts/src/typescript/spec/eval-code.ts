@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { findMatchPositions, hasPositionInRange } from "../text-positions";
 import { TlaInvariantError } from "../../errors";
 import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
 import type { LearnedLibrary } from "../system";
@@ -42,28 +43,6 @@ const FUNCTION_CANDIDATE_RE =
   /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
 const EVAL_OR_FUNCTION_CANDIDATE_RE =
   /\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
-
-const findMatchPositions = (regex: RegExp, text: string): number[] => {
-  regex.lastIndex = 0;
-  const positions: number[] = [];
-  for (;;) {
-    const match = regex.exec(text);
-    if (match === null) break;
-    positions.push(match.index);
-  }
-  return positions;
-};
-
-const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
-  let low = 0;
-  let high = positions.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (positions[mid] < start) low = mid + 1;
-    else high = mid;
-  }
-  return low < positions.length && positions[low] < end;
-};
 
 export interface EvalKey {
   source: string;
@@ -410,9 +389,9 @@ const GLOBAL_SCOPE: EvalScope = {
 
 export const hasEvalOrFunctionCalls = (sourceFile: ts.SourceFile): boolean => {
   const text = sourceFile.text;
-  const evalPositions = findMatchPositions(EVAL_CANDIDATE_RE, text);
+  const evalPositions = findMatchPositions(text, EVAL_CANDIDATE_RE);
   const hasEvalText = evalPositions.length > 0;
-  const functionPositions = findMatchPositions(FUNCTION_CANDIDATE_RE, text);
+  const functionPositions = findMatchPositions(text, FUNCTION_CANDIDATE_RE);
   const hasFunctionText = functionPositions.length > 0;
   if (!hasEvalText && !hasFunctionText) return false;
   const aliases = hasEvalText ? getEvalAliases(sourceFile, evalPositions) : undefined;
@@ -420,7 +399,7 @@ export const hasEvalOrFunctionCalls = (sourceFile: ts.SourceFile): boolean => {
     aliases !== undefined && aliases.size > 0
       ? undefined
       : hasEvalText && hasFunctionText
-        ? findMatchPositions(EVAL_OR_FUNCTION_CANDIDATE_RE, text)
+        ? findMatchPositions(text, EVAL_OR_FUNCTION_CANDIDATE_RE)
         : hasEvalText
           ? evalPositions
           : functionPositions;
@@ -491,9 +470,9 @@ export const getEvalSources = (
   let hasCalls = learned.length > 0;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
     const text = sourceFile.text;
-    const evalPositions = findMatchPositions(EVAL_CANDIDATE_RE, text);
+    const evalPositions = findMatchPositions(text, EVAL_CANDIDATE_RE);
     const hasEvalText = evalPositions.length > 0;
-    const functionPositions = findMatchPositions(FUNCTION_CANDIDATE_RE, text);
+    const functionPositions = findMatchPositions(text, FUNCTION_CANDIDATE_RE);
     const hasFunctionText = functionPositions.length > 0;
     if (!hasEvalText && !hasFunctionText) return;
     const aliases = hasEvalText ? getEvalAliases(sourceFile, evalPositions) : undefined;
@@ -501,7 +480,7 @@ export const getEvalSources = (
       aliases !== undefined && aliases.size > 0
         ? undefined
         : hasEvalText && hasFunctionText
-          ? findMatchPositions(EVAL_OR_FUNCTION_CANDIDATE_RE, text)
+          ? findMatchPositions(text, EVAL_OR_FUNCTION_CANDIDATE_RE)
           : hasEvalText
             ? evalPositions
             : functionPositions;
