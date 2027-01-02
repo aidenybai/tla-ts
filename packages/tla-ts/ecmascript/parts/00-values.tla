@@ -36,7 +36,7 @@ IsAbrupt(r) == r.c.type # "normal"
 \* Whether the program called process.exit with the exit code s.exitCode, after which no code runs:
 \* a call returns Exited, a try runs neither its catch nor its finally, and no job runs.
 IsExiting(s) == s.exitCode # Empty
-Exited(s) == ThrowValue(s, Undefined)
+Exited(s) == IF IsOverflowing(s) THEN Overflow(s) ELSE ThrowValue(s, Undefined)
 Val(r) == r.c.value
 UpdateEmpty(c, v) ==
   IF c.value # Empty THEN c ELSE [c EXCEPT !.value = v]

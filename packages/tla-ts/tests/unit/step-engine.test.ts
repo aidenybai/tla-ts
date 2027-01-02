@@ -3462,7 +3462,7 @@ export const step = (n: 0 | 1) => {
     expect(node).toBe(JSON.stringify({ results: [2, "negative"], log: [1, -1] }));
     const native = await checkModel(getSource(String(node)), "differential");
     expect(getCallEntries(native)).toBeGreaterThan(0);
-    expect(getCrossed(native, ["IsExiting", "Try"])).toEqual([]);
+    expect(getCrossed(native, ["IsExiting", "SkipsCode", "Try"])).toEqual([]);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
   });

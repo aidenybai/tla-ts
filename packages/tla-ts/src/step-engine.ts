@@ -90,6 +90,7 @@ export interface EngineProgram {
   maxHeapObjects: number | undefined;
   isComparing: boolean;
   nativeDepth: number;
+  isInterpreting: boolean;
 }
 
 interface StepEngine {
@@ -134,6 +135,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     maxHeapObjects: context.environment.runtime.maxHeapObjects,
     isComparing: false,
     nativeDepth: 0,
+    isInterpreting: false,
   };
   stepEngine.programs.set(context.environment, made);
   return made;
@@ -151,7 +153,9 @@ export const runNative = <Finished>(
   run: (natives: NativePorts) => Slot | typeof NOT_COMPILED,
   finish: (result: Slot) => Finished,
 ): Finished | undefined => {
-  if (typeof state !== "object" || state.kind !== "Function") return undefined;
+  if (typeof state !== "object" || state.kind !== "Function" || engine.isInterpreting) {
+    return undefined;
+  }
   const savedHeap = registers.nativeHeap;
   const savedConstants = registers.constants;
   engine.nativeDepth++;
@@ -752,6 +756,17 @@ const compareWithTla = (
   return tla;
 };
 
+const interpretOverflow = (engine: EngineProgram, error: unknown, callReplaced: () => Value) => {
+  if (engine.nativeDepth > 0 || engine.isInterpreting || !isStackOverflow(error)) throw error;
+  addCount(counts.fallbacks, "native: a stack overflow");
+  engine.isInterpreting = true;
+  try {
+    return callReplaced();
+  } finally {
+    engine.isInterpreting = false;
+  }
+};
+
 type StepOutcome =
   | { kind: "Unwritten" }
   | { kind: "Written"; state: Value }
@@ -800,6 +815,8 @@ const decideStep = (
   let outcome: StepOutcome | undefined;
   try {
     outcome = runModelCall("ActionCall", args, engine, finishStep);
+  } catch (error) {
+    return interpretOverflow(engine, error, callReplaced);
   } finally {
     stepEngine.hookDepth--;
   }
@@ -922,6 +939,10 @@ const createRuntimeHook = (
       let native: Value | undefined;
       try {
         native = run(stepEngine, args, context);
+      } catch (error) {
+        return interpretOverflow(getProgram(stepEngine, context), error, () =>
+          replaced(name, args, context),
+        );
       } finally {
         stepEngine.hookDepth--;
       }
@@ -1086,6 +1107,10 @@ export const createStepEngineOperators = (
                 : isHookConstructor
                   ? runConstructor(getProgram(stepEngine, context), name, args)
                   : runNativeHook(stepEngine, name, args, context);
+        } catch (error) {
+          return interpretOverflow(getProgram(stepEngine, context), error, () =>
+            callReplaced(name, args, context),
+          );
         } finally {
           stepEngine.hookDepth--;
         }

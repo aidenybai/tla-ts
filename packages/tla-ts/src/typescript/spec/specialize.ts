@@ -6904,7 +6904,7 @@ export const specialize = (
           "c",
           ifThen(
             apply("=", ["r.c.type", string("throw")]),
-            ifThen(apply("IsExiting", ["r.s"]), "r", handler),
+            ifThen(apply("SkipsCode", ["r.s"]), "r", handler),
             "r",
           ),
         ]),
@@ -6917,7 +6917,7 @@ export const specialize = (
         node.finallyBlock === undefined
           ? apply("UpdateEmptyThen", ["Undefined", "c"])
           : ifThen(
-              apply("IsExiting", ["c.s"]),
+              apply("SkipsCode", ["c.s"]),
               apply("UpdateEmptyThen", ["Undefined", "c"]),
               apply("TryFinallyThen", [
                 "c.c",

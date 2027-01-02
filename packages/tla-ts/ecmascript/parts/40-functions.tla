@@ -67,31 +67,90 @@ SetFunctionLength(s, f, length) ==
 \* [[Call]] and [[Construct]] by class.
 \* A built-in or ECMAScript function runs in its realm, and its caller's realm is current again
 \* when it returns.
-CallObject(s, f, this, args) ==
-  LET o == O(s, f) IN
+CallObject(t, f, this, args) ==
+  LET s == IF IsDeep(t) THEN WatchCall(t, f, this, args, Undefined) ELSE t
+      o == O(s, f)
+  IN
   CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
-    [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
-    [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
+    [] o.class = "wrapped" -> InCallerRealm(t, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
+    [] OTHER -> InCallerRealm(t, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
 InCallerRealm(caller, r) ==
-  [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers],
-            !.c = IF IsExiting(r.s) THEN ThrowCompletion(Undefined) ELSE @]
+  LET s == [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers] IN
+  IF ~IsExiting(s) THEN [r EXCEPT !.s = s]
+  ELSE IF IsOverflowing(s) THEN UnwindOverflow(CallDepth(caller), s, r.c)
+  ELSE [r EXCEPT !.s = s, !.c = ThrowCompletion(Undefined)]
 \* The active calls of built-in and ECMAScript functions, innermost first, for the caller and
-\* arguments properties of non-strict functions.
-PushCaller(s, f, args) == [s EXCEPT !.callers = [f |-> f, args |-> args, next |-> s.callers]]
+\* arguments properties of non-strict functions, and for WatchCall.
+PushCaller(s, f, args) == [s EXCEPT !.callers = [f |-> f, args |-> args, next |-> s.callers, depth |-> CallDepth(s) + 1]]
+CallDepth(s) == IF s.callers = Null THEN 0 ELSE s.callers.depth
+\* The standard sets no limit on nested calls, and every host has one, past which a call throws a
+\* RangeError. A call throws it here only where the recursion never ends: past WatchedDepth nested
+\* calls, where an earlier active call of the same function with the same arguments started in the
+\* same state. The error unwinds to that earlier call as process.exit does, running no code, so each
+\* further round would end in the same error and the same state, whatever the host's limit is.
+WatchedDepth == 32
+\* The frames that an error's stack shows, which a recursion fills before it counts as endless.
+RepeatedDepth == 10
+OverflowCode == -1
+IsDeep(s) == s.callers # Null /\ s.callers.depth >= WatchedDepth
+IsOverflowing(s) == s.exitCode = OverflowCode
+StopAtOverflow == Assert(FALSE, "tla-ts can't tell how this endless recursion ends, which depends on how many nested calls the host allows")
+\* Whether the program is exiting, where code would otherwise run.
+SkipsCode(s) == IsExiting(s) /\ (~IsOverflowing(s) \/ StopAtOverflow)
+SeenCall(frame) ==
+  CASE "seen" \in DOMAIN frame -> frame.seen
+    [] frame.next # Null /\ "seen" \in DOMAIN frame.next -> frame.next.seen
+    [] OTHER -> Null
+\* s as a call of f starts, with an earlier call to compare later ones with, which is a later one each
+\* time the depth doubles, so a recursion of any period meets itself.
+WatchCall(s, f, this, args, newTarget) ==
+  IF SkipsCode(s) \/ O(s, f).class \notin {"function", "builtin"} THEN s ELSE
+  LET depth == s.callers.depth
+      seen == SeenCall(s.callers)
+      call == [f |-> f, this |-> this, args |-> args, newTarget |-> newTarget]
+  IN IF seen = Null \/ depth >= 2 * seen.depth THEN WithSeenCall(s, [call |-> call, depth |-> depth, s |-> s])
+     ELSE IF depth - seen.depth >= RepeatedDepth /\ call = seen.call /\ IsSameRun(s, seen.s)
+          THEN [s EXCEPT !.exitCode = OverflowCode, !.callers = [seen |-> seen] @@ @]
+          ELSE WithSeenCall(s, seen)
+WithSeenCall(s, seen) == [s EXCEPT !.callers = [seen |-> seen] @@ @]
+\* Whether s differs from an earlier state t only in its active calls and in the environments made
+\* since, which no code that runs from t reaches.
+IsSameRun(s, t) ==
+  /\ s.envs.size >= t.envs.size
+  /\ HeapTruncate(s.envs, t.envs.size) = t.envs
+  /\ [s EXCEPT !.callers = Null, !.envs = Null] = [t EXCEPT !.callers = Null, !.envs = Null]
+\* The call that would pass the host's limit.
+Overflow(s) ==
+  LET r == ThrowError([s EXCEPT !.exitCode = Empty], "RangeError") IN
+  Abrupt([r.s EXCEPT !.exitCode = OverflowCode],
+         [r.c EXCEPT !.target = [kind |-> "overflow", depth |-> SeenCall(s.callers).depth, s |-> r.s]])
+\* Returns completion c of a call that started depth calls deep into state s while the error unwinds.
+\* Code that swallows the error or changes the state would do so once per round.
+UnwindOverflow(depth, s, c) ==
+  IF c.type # "throw" \/ c.target = Empty \/ c.target.kind # "overflow" THEN StopAtOverflow
+  ELSE IF depth > c.target.depth THEN [s |-> s, c |-> c]
+  ELSE LET back == [s EXCEPT !.exitCode = Empty] IN
+       IF IsSameRun(c.target.s, back) THEN Abrupt(back, ThrowCompletion(c.value)) ELSE StopAtOverflow
+\* The active calls as an error keeps them, without the calls that WatchCall saw.
+KeptCallers(frame) ==
+  IF frame = Null \/ frame.depth < WatchedDepth THEN frame
+  ELSE [k \in DOMAIN frame \ {"seen"} |-> IF k = "next" THEN KeptCallers(frame.next) ELSE frame[k]]
 
-ConstructObject(s, f, args, newTarget) ==
-  LET o == O(s, f) IN
+ConstructObject(t, f, args, newTarget) ==
+  LET s == IF IsDeep(t) THEN WatchCall(t, f, Undefined, args, newTarget) ELSE t
+      o == O(s, f)
+  IN
   CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
-    [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))
+    [] OTHER -> InCallerRealm(t, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))
 
 \* Call and Construct for the call or the new at site, whose position only an error's stack reads.
 CallAt(s, f, this, args, site) == Call(s, f, this, args)

@@ -2823,7 +2823,9 @@ export const createNativePorts = (program: Program): NativePorts => {
           ),
         ),
   );
-  define("IsExiting", ["state"], "raw", () => !isEmptyModel(heap().getField(FIELDS.exitCode)));
+  const isExiting = () => !isEmptyModel(heap().getField(FIELDS.exitCode));
+  define("IsExiting", ["state"], "raw", isExiting);
+  define("SkipsCode", ["state"], "raw", isExiting);
   define("UpdateEmptyThen", ["n", "result"], "result", (value: NativeValue, result: Result) => {
     if (result !== ABRUPT) return result === EMPTY ? value : result;
     const completion = heap().completion;

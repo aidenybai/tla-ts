@@ -221,6 +221,7 @@ export const FIELDS = {
   envsHeld: createField("envsHeld"),
   error: createField("error"),
   exitCode: createField("exitCode"),
+  depth: createField("depth"),
   exponentBits: createField("exponentBits"),
   exportName: createField("exportName"),
   exports: createField("exports"),
