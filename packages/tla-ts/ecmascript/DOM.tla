@@ -7746,7 +7746,7 @@ RECURSIVE ViewIsShut(_, _, _)
 RECURSIVE ViewIsPinned(_, _, _)
 RECURSIVE ViewHolder(_, _, _)
 RECURSIVE ViewScrollParent(_, _, _, _)
-RECURSIVE HTMLElement_get_scrollParent(_, _)
+RECURSIVE HTMLElement_scrollParent(_, _, _)
 RECURSIVE ViewSticksTo(_, _)
 RECURSIVE ViewUsed(_, _, _, _)
 RECURSIVE ViewOffsetHolder(_, _, _)
@@ -12446,6 +12446,7 @@ RECURSIVE MseReadSound(_, _, _, _)
 RECURSIVE MseTyped(_)
 RECURSIVE MseTell(_, _, _)
 RECURSIVE MseList(_, _, _)
+RECURSIVE MseDrop(_, _)
 RECURSIVE MseTellList(_, _, _, _)
 RECURSIVE MseNamed(_, _)
 RECURSIVE MseMet(_, _)
@@ -14096,6 +14097,10 @@ RECURSIVE ChannelMake(_, _, _)
 RECURSIVE PeerRole(_, _)
 RECURSIVE ChannelNumber(_, _, _)
 RECURSIVE ChannelTask(_, _, _, _)
+RECURSIVE ChannelTwin(_, _, _)
+RECURSIVE ChannelSend(_, _)
+RECURSIVE ChannelReceive(_, _)
+RECURSIVE ChannelNow(_, _)
 RECURSIVE ChannelOpen(_, _, _)
 RECURSIVE RTCPeerConnection_get_sctp(_, _)
 RECURSIVE RTCSctpTransport_get_transport(_, _)
@@ -14288,12 +14293,15 @@ RECURSIVE RTCRtpReceiver_get_jitterBufferTarget(_, _)
 RECURSIVE RTCRtpReceiver_set_jitterBufferTarget(_, _, _)
 RECURSIVE RTCRtpReceiver_getParameters(_, _, _)
 RECURSIVE PeerFar(_, _)
+RECURSIVE PeerTakes(_, _)
 RECURSIVE PeerSender(_, _)
-RECURSIVE PeerIsSent(_, _)
+RECURSIVE PeerLayers(_, _, _)
+RECURSIVE PeerIsSent(_, _, _)
+RECURSIVE PeerSsrc(_, _, _)
 RECURSIVE RTCRtpReceiver_getSynchronizationSources(_, _, _)
 RECURSIVE RTCRtpReceiver_getContributingSources(_, _, _)
 RECURSIVE RTCTrackEvent_get_streams(_, _)
-RECURSIVE PeerSized(_, _, _)
+RECURSIVE PeerSized(_, _, _, _)
 RECURSIVE PeerHearing(_, _)
 RECURSIVE PeerStream(_, _)
 RECURSIVE PeerFlow(_, _)
@@ -21241,7 +21249,6 @@ DomRealmMembers ==
      WebG("WebHTMLElementPrototype", SV("containerTimingIgnore"), "WebHTMLElement", "get containerTimingIgnore", "set containerTimingIgnore", TRUE),
      WebG("WebHTMLElementPrototype", SV("overscrollContainer"), "WebHTMLElement", "get overscrollContainer", "set overscrollContainer", TRUE),
      WebG("WebHTMLElementPrototype", SV("overscrollArea"), "WebHTMLElement", "get overscrollArea", "set overscrollArea", TRUE),
-     WebG("WebHTMLElementPrototype", SV("scrollParent"), "WebHTMLElement", "get scrollParent", "", TRUE),
      WebG("WebHTMLElementPrototype", SV("offsetParent"), "WebHTMLElement", "get offsetParent", "", TRUE),
      WebG("WebHTMLElementPrototype", SV("offsetTop"), "WebHTMLElement", "get offsetTop", "", TRUE),
      WebG("WebHTMLElementPrototype", SV("offsetLeft"), "WebHTMLElement", "get offsetLeft", "", TRUE),
@@ -21375,6 +21382,7 @@ DomRealmMembers ==
      WebM("WebHTMLElementPrototype", SV("showPopover"), "WebHTMLElement", "showPopover", 0, TRUE),
      WebM("WebHTMLElementPrototype", SV("hidePopover"), "WebHTMLElement", "hidePopover", 0, TRUE),
      WebM("WebHTMLElementPrototype", SV("togglePopover"), "WebHTMLElement", "togglePopover", 0, TRUE),
+     WebM("WebHTMLElementPrototype", SV("scrollParent"), "WebHTMLElement", "scrollParent", 0, TRUE),
      WebM("WebHTMLElementPrototype", SV("focus"), "WebHTMLElement", "focus", 0, TRUE),
      WebM("WebHTMLElementPrototype", SV("blur"), "WebHTMLElement", "blur", 0, TRUE),
      WebM("WebHTMLAnchorElementPrototype", SV("toString"), "WebHTMLAnchorElement", "toString", 0, TRUE),
@@ -42779,8 +42787,8 @@ ReelKilobits ==
    second |-> <<8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160>>]
 ReelTypes ==
   <<<<{N("video/webm")}, {N("vp8"), N("vp8.0"), N("vp9"), N("vp9.0"), N("vp08*"), N("vp09*"), N("av01*"), N("opus"), N("vorbis")}>>, <<{N("audio/webm")}, {N("opus"), N("vorbis")}>>,
-    <<{N("video/mp4"), N("video/x-m4v")}, {N("avc1*"), N("avc3*"), N("vp09*"), N("av01*"), N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>,
-    <<{N("audio/mp4"), N("audio/x-m4a")}, {N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>, <<{N("audio/ogg"), N("video/ogg"), N("application/ogg")}, {N("opus"), N("vorbis"), N("flac")}>>,
+    <<{N("video/mp4"), N("video/x-m4v")}, {N("avc1*"), N("avc3*"), N("vp09*"), N("av01*"), N("mp4a.40.*"), N("mp4a.67"), N("opus"), N("flac")}>>,
+    <<{N("audio/mp4"), N("audio/x-m4a")}, {N("mp4a.40.*"), N("mp4a.67"), N("opus"), N("flac")}>>, <<{N("audio/ogg"), N("video/ogg"), N("application/ogg")}, {N("opus"), N("vorbis"), N("flac")}>>,
     <<{N("audio/wav"), N("audio/x-wav")}, {N("1")}>>, <<{N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3")}, {N("mp3")}>>, <<{N("audio/flac")}, {N("flac")}>>, <<{N("audio/aac")}, {}>>>>
 MseFormats ==
   (N("video/mp4") :> "mp4") @@ (N("audio/mp4") :> "mp4") @@ (N("video/webm") :> "webm") @@ (N("audio/webm") :> "webm") @@ (N("audio/mpeg") :> "mpeg") @@ (N("audio/aac") :> "mpeg")
@@ -42791,8 +42799,8 @@ MseSoundInit ==
    tracks |-> <<[number |-> 1, isSound |-> TRUE]>>, scale |-> OneNum]
 MseSourceStart == [state |-> "closed", duration |-> NaN, element |-> Null, buffers |-> <<>>, active |-> <<>>, range |-> Absent]
 MseBufferStart ==
-  [isUpdating |-> FALSE, isRemoving |-> FALSE, turn |-> 0, offset |-> PosZero, low |-> PosZero, high |-> PosInf, input |-> <<>>, done |-> 0, phase |-> "waiting", init |-> Absent, isPending |-> TRUE,
-   groupStart |-> Absent, groupEnd |-> PosZero, group |-> 0, lanes |-> <<>>, audio |-> <<>>, video |-> <<>>]
+  [isUpdating |-> FALSE, isRemoving |-> FALSE, offset |-> PosZero, low |-> PosZero, high |-> PosInf, input |-> <<>>, done |-> 0, phase |-> "waiting", init |-> Absent, isPending |-> TRUE,
+   groupStart |-> Absent, groupEnd |-> PosZero, lanes |-> <<>>, audio |-> <<>>, video |-> <<>>]
 MseRoom == 1048576
 MediaStart ==
   [network |-> 0, ready |-> 0, source |-> <<>>, error |-> Null, isPaused |-> TRUE, run |-> 0, file |-> Absent, start |-> PosZero, position |-> PosZero, since |-> Absent, seek |-> 0,
@@ -48139,7 +48147,6 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set overscrollContainer" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("overscrollcontainer"), attribute |-> <<"HTMLElement", "overscrollContainer">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get overscrollArea" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("overscrollarea"), attribute |-> <<"HTMLElement", "overscrollArea">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set overscrollArea" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("overscrollarea"), attribute |-> <<"HTMLElement", "overscrollArea">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
-    [] m = "get scrollParent" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_scrollParent(s, this)
     [] m = "get offsetParent" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_offsetParent(s, this)
     [] m = "get offsetTop" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_offsetTop(s, this)
     [] m = "get offsetLeft" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_offsetLeft(s, this)
@@ -48393,6 +48400,7 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "showPopover" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ShowPopoverOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_showPopover(r.s, Val(r).this, Val(r).args)
     [] m = "hidePopover" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_hidePopover(r.s, Val(r).this, Val(r).args)
     [] m = "togglePopover" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "TogglePopoverOptions"], [k |-> "boolean"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_togglePopover(r.s, Val(r).this, Val(r).args)
+    [] m = "scrollParent" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_scrollParent(r.s, Val(r).this, Val(r).args)
     [] m = "focus" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FocusOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_focus(r.s, Val(r).this, Val(r).args)
     [] m = "blur" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_blur(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLElement", m>>)
@@ -63160,7 +63168,7 @@ WebDataResource(units) ==
       decoded == IF coded = Absent THEN bytes ELSE WebBase64Decode(bytes)
       mime == IF coded = Absent THEN type ELSE coded
   IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
-     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
+     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, size |-> Absent, code |-> 0]
 FetchGet(list, name) ==
   LET found == SelectSeq(list, LAMBDA x : WebLower(x[1]) = name) IN IF found = <<>> THEN Absent ELSE JoinUnits([i \in DOMAIN found |-> found[i][2]], <<44, 32>>)
 FetchHas(list, name) == \E i \in DOMAIN list : WebLower(list[i][1]) = WebLower(name)
@@ -68564,7 +68572,7 @@ WebDeserializeSlots(r, entries) ==
   LET entry == Head(entries)
       all == WebDeserializeEach(r.d, entry.items, <<>>)
   IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ CaptureIsMoved(s, v) \/ FrameIsMoved(s, v) \/ StreamIsTransferable(s, v)
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ CaptureIsMoved(s, v) \/ FrameIsMoved(s, v) \/ WebIs(s, v, "RTCDataChannel") \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
 WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
 WebSerializeFrom(s, value, transfer, isStored) ==
@@ -68585,11 +68593,13 @@ WebTakeEach(s, transfer, acc) ==
       moved == CanvasSend(s, v)
       played == CaptureSend(s, v)
       raw == FrameSend(s, v)
+      channel == ChannelSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(WebPutPort(SetSlots(s, v, [detached |-> TRUE]), slots.port, [WebPorts(s)[slots.port] EXCEPT !.isEnabled = FALSE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
      ELSE IF CaptureIsMoved(s, v) THEN IF IsAbrupt(played) THEN played ELSE WebTakeEach(played.s, Tail(transfer), Append(acc, Val(played)))
      ELSE IF FrameIsMoved(s, v) THEN IF IsAbrupt(raw) THEN raw ELSE WebTakeEach(raw.s, Tail(transfer), Append(acc, Val(raw)))
+     ELSE IF WebIs(s, v, "RTCDataChannel") THEN IF IsAbrupt(channel) THEN channel ELSE WebTakeEach(channel.s, Tail(transfer), Append(acc, Val(channel)))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
@@ -68598,7 +68608,7 @@ WebReceiveEach(s, holders, acc) ==
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
               ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
-              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder) ELSE IF holder.kind = "track" THEN CaptureReceive(s, holder) ELSE IF holder.kind = "raw" THEN FrameReceive(s, holder)
+              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder) ELSE IF holder.kind = "track" THEN CaptureReceive(s, holder) ELSE IF holder.kind = "raw" THEN FrameReceive(s, holder) ELSE IF holder.kind = "channel" THEN ChannelReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
@@ -68619,7 +68629,7 @@ WebDeserializeWith(s, message) ==
       hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
-      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind \in {"offscreen", "track", "raw"}
+      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind \in {"offscreen", "track", "raw", "channel"}
   IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF isBound /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
@@ -82038,7 +82048,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
       packed == LayoutPacked(box)
       over == height - LayoutMax(natural, 0)
-      drop == IF packed = Absent THEN 0 ELSE IF packed.way = "low" \/ (over < 0 /\ packed.isSafe) THEN 0 ELSE IF packed.way = "middle" THEN over \div 2 ELSE over
+      \* No draft says how the fragments of a box that breaks align their content, which then stays at the start.
+      isBroken == IF g.strip = Absent THEN FALSE ELSE ~g.strip.isWhole /\ StripAt(g.strip, top).i # StripAt(g.strip, top + LayoutMax(height, 1) - 1).i
+      drop == IF packed = Absent \/ isBroken THEN 0 ELSE IF packed.way = "low" \/ (over < 0 /\ packed.isSafe) THEN 0 ELSE IF packed.way = "middle" THEN over \div 2 ELSE over
       cut == ClampCut(g, box, filled, top + height)
       sunk == drop + lift
       inner == IF sunk = 0 THEN cut ELSE [cut EXCEPT !.frags = LayoutShift(@, 0, sunk), !.pending = LayoutShiftWaiting(@, 0, sunk), !.bottom = @ + sunk,
@@ -88366,9 +88378,7 @@ ViewTableArea(got, this, i) ==
   IN Ok(got.s, ViewPixel(ViewUnzoomed(got, this, IF i = 2 THEN reach[4] - box.y ELSE IF isRight THEN box.x + box.w - reach[1] ELSE reach[3] - box.x)))
 Element_get_scrollWidth(s, this) == ViewScrollSize(s, this, 1)
 Element_get_scrollHeight(s, this) == ViewScrollSize(s, this, 2)
-ViewIsShut(s, node, other) ==
-  LET root == WebRoot(s, node) IN
-  IF ~WebIsShadowRoot(s, root) THEN FALSE ELSE IF WebIsIncludingAncestor(s, root, other) THEN FALSE ELSE O(s, root).slots.mode = "closed" \/ ViewIsShut(s, O(s, root).slots.host, other)
+ViewIsShut(s, node, other) == LET root == WebRoot(s, node) IN WebIsShadowRoot(s, root) /\ ~WebIsIncludingAncestor(s, root, other)
 ViewIsPinned(s, got, node) == LayoutValues(got, node)[N("position")] = N("fixed") /\ ViewFirst(s, node, LAMBDA up : LayoutHoldsAll(LayoutValues(got, up))) = Null
 ViewHolder(s, got, node) ==
   LET position == LayoutValues(got, node)[N("position")]
@@ -88382,8 +88392,8 @@ ViewScrollParent(s, got, element, node) ==
   IN IF ViewIsPinned(s, got, node) THEN Null
      ELSE IF holder = Null THEN IF view = Null THEN Null ELSE IF ViewIsShut(s, view, element) THEN Null ELSE view
      ELSE IF ~ViewIsShut(s, holder, element) /\ ViewIsScroller(got, holder) THEN holder ELSE ViewScrollParent(s, got, element, holder)
-HTMLElement_get_scrollParent(s, this) ==
-  LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> \/ this = WebDocumentElement(s, got.doc) \/ this = WebBody(s, got.doc) THEN Null ELSE ViewScrollParent(got.s, got, this, this))
+HTMLElement_scrollParent(s, this, a) ==
+  LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> \/ this \in {WebDocumentElement(s, got.doc), Val(Document_get_scrollingElement(got.s, got.doc))} THEN Null ELSE ViewScrollParent(got.s, got, this, this))
 ViewSticksTo(got, node) == LET holder == ViewHolder(got.s, got, node) IN IF holder = Null THEN holder ELSE IF ViewIsScroller(got, holder) THEN holder ELSE ViewSticksTo(got, holder)
 ViewUsed(got, node, name, text) ==
   LET own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k # "marker")
@@ -97491,7 +97501,10 @@ PerformanceResourceTiming_get_workerRouterEvaluationStart(s, this) == PerfServed
 PerformanceResourceTiming_get_workerCacheLookupStart(s, this) == PerfServedAt(s, this, "lookup")
 PerformanceResourceTiming_get_workerMatchedSourceType(s, this) == PerfServedBy(s, this, "matched")
 PerformanceResourceTiming_get_workerFinalSourceType(s, this) == PerfServedBy(s, this, "final")
-PerfSize(s, this) == LET size == PerfMore(s, this).size IN IF size >= 0 THEN size ELSE Len(WebAnswerFile(WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)).bytes)
+PerfSize(s, this) ==
+  LET size == PerfMore(s, this).size
+      resource == WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)
+  IN IF size >= 0 THEN size ELSE IF resource.size # Absent THEN resource.size ELSE Len(WebAnswerFile(resource).bytes)
 PerfCoded(s, this) == WebFieldOr(PerfMore(s, this), "coded", Absent)
 PerfEncodedSize(s, this) == LET coded == PerfCoded(s, this) IN IF coded = Absent THEN PerfSize(s, this) ELSE coded.size
 PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(CASE ~PerfMore(s, this).isShared \/ PerfCache(s, this) = "local" -> 0 [] PerfCache(s, this) = "validated" -> 300 [] OTHER -> PerfEncodedSize(s, this) + 300))
@@ -109831,7 +109844,8 @@ ReelCanPlay(text) ==
       listed == MimeParameter(mime, N("codecs"))
       codecs == WebSplitOn(listed, 44)
       Named(codec) == WebStripSpaces(codec)
-      IsKnown(codec) == \E name \in known[1][2] : IF name[Len(name)] = 42 THEN FetchStarts(Named(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(Named(codec)) = name
+      IsKnown(codec) == \E name \in known[1][2] : IF name[Len(name)] = 42 THEN FetchStarts(Named(codec), SubSeq(name, 1, Len(name) - 1)) /\ (name[Len(name) - 1] # 46 \/ Len(Named(codec)) >= Len(name))
+                        ELSE WebLower(Named(codec)) = name
   IN IF known = <<>> THEN <<>> ELSE IF listed = Absent THEN N("maybe") ELSE IF listed = <<>> THEN N("maybe")
      ELSE IF \A i \in DOMAIN codecs : IsKnown(codecs[i]) THEN N("probably") ELSE <<>>
 MseFormat(type) ==
@@ -110029,6 +110043,8 @@ MseReadSound(bytes, at, frames, reading) ==
 MseTyped(type) == [type |-> type, format |-> MseFormat(type), isMade |-> MseFormat(type) = "mpeg", mode |-> IF MseFormat(type) = "mpeg" THEN "sequence" ELSE "segments"]
 MseTell(s, target, type) == WebAddTimer(s, NumFromInt(0), [kind |-> "mse", step |-> "fire", target |-> target, type |-> type]).s
 MseList(s, source, which) == WebSame(s, source, which \o "List", "SourceBufferList", [source |-> source, which |-> which])
+MseDrop(s, buffer) ==
+  SetWebState(s, [tasks |-> SelectSeq(WebState(s).tasks, LAMBDA one : IF one.task.kind # "mse" THEN TRUE ELSE IF one.task.step = "fire" THEN TRUE ELSE one.task.buffer # buffer)])
 MseTellList(s, source, which, type) == LET list == MseList(s, source, which) IN MseTell(list.s, Val(list), type)
 MseNamed(s, input) ==
   LET entry == BlobUrlEntry(s, input)
@@ -110058,10 +110074,10 @@ MseSpans(frames) ==
         LET end == NumAdd(frame.pts, frame.span)
         IN IF acc = <<>> THEN <<<<frame.pts, end>>>> ELSE IF NumLess(NumSubtract(frame.pts, MseEnd(acc)), gap) THEN [acc EXCEPT ![Len(acc)] = <<@[1], MathMax2(@[2], end)>>] ELSE Append(acc, <<frame.pts, end>>)
   IN WebFold(Join, <<>>, sorted)
-MseCut(frames, from, to, group) ==
+MseCut(frames, from, to, isKeeping) ==
   LET Step(acc, frame) ==
         LET isIn == ~NumLess(frame.pts, from) /\ NumLess(frame.pts, to)
-        IN IF frame.group = group THEN [acc EXCEPT !.list = Append(@, frame)] ELSE IF isIn \/ (acc.isCut /\ ~frame.isKey) THEN [acc EXCEPT !.isCut = TRUE] ELSE [list |-> Append(acc.list, frame), isCut |-> FALSE]
+        IN IF isKeeping /\ frame.isGoing THEN [acc EXCEPT !.list = Append(@, frame)] ELSE IF isIn \/ (acc.isCut /\ ~frame.isKey) THEN [acc EXCEPT !.isCut = TRUE] ELSE [list |-> Append(acc.list, frame), isCut |-> FALSE]
   IN WebFold(Step, [list |-> <<>>, isCut |-> FALSE], frames).list
 MseAttach(s, element, source) ==
   LET opened == SetSlots(s, source, [state |-> "open", element |-> element])
@@ -110070,7 +110086,7 @@ MseAttach(s, element, source) ==
 MseDetach(s, element) ==
   LET source == MediaOf(s, element).feed
       own == O(s, source).slots
-      Leave(t, buffer) == SetSlots(MseUntracked(t, buffer, element), buffer, [source |-> Null, isUpdating |-> FALSE, turn |-> O(t, buffer).slots.turn + 1])
+      Leave(t, buffer) == SetSlots(MseDrop(MseUntracked(t, buffer, element), buffer), buffer, [source |-> Null, isUpdating |-> FALSE])
       left == WebFold(Leave, s, own.buffers)
       s1 == SetSlots(MediaPut(left, element, [feed |-> Null, limit |-> PosInf]), source, [state |-> "closed", duration |-> NaN, element |-> Null, buffers |-> <<>>, active |-> <<>>])
       s2 == IF own.active = <<>> THEN s1 ELSE MseTellList(s1, source, "active", N("removesourcebuffer"))
@@ -110154,8 +110170,8 @@ MseUntrack(s, buffer, element, kind) ==
   IN IF gone = <<>> THEN s ELSE IF isChanged THEN MediaTask(s2, element, [step |-> "fire", target |-> Val(all), type |-> N("change")]) ELSE s2
 MseUntracked(s, buffer, element) == MseUntrack(MseUntrack(s, buffer, element, "audio"), buffer, element, "video")
 MseReset(own) ==
-  [own EXCEPT !.input = <<>>, !.done = 0, !.phase = "waiting", !.group = @ + 1, !.groupStart = IF own.mode = "sequence" THEN own.groupEnd ELSE @,
-              !.lanes = [i \in DOMAIN @ |-> [@[i] EXCEPT !.last = Absent, !.span = Absent, !.top = Absent, !.isWanting = TRUE]] \o <<>>]
+  [own EXCEPT !.input = <<>>, !.done = 0, !.phase = "waiting", !.groupStart = IF own.mode = "sequence" THEN own.groupEnd ELSE @,
+              !.lanes = [i \in DOMAIN @ |-> [@[i] EXCEPT !.last = Absent, !.span = Absent, !.top = Absent, !.isWanting = TRUE, !.frames = [j \in DOMAIN @ |-> [@[j] EXCEPT !.isGoing = FALSE]] \o <<>>]] \o <<>>]
 MseInit(s, buffer, init) ==
   LET own == O(s, buffer).slots
       source == own.source
@@ -110197,8 +110213,8 @@ MseTake(given, frame) ==
       \* A frame that starts within a microsecond before this one is replaced too.
       from == IF lane.top = Absent THEN NumSubtract(pts, NumDivide(OneNum, NumFromInt(1000000))) ELSE IF NumLess(pts, lane.top) THEN Absent ELSE lane.top
       isClear == IF from = Absent THEN TRUE ELSE ~NumLess(from, lane.most)
-      kept == IF isClear THEN lane.frames ELSE MseCut(lane.frames, from, end, own.group)
-      made == [pts |-> pts, dts |-> dts, span |-> frame.span, isKey |-> frame.isKey, size |-> frame.size, sides |-> lane.sides, group |-> own.group]
+      kept == IF isClear THEN lane.frames ELSE MseCut(lane.frames, from, end, TRUE)
+      made == [pts |-> pts, dts |-> dts, span |-> frame.span, isKey |-> frame.isKey, size |-> frame.size, sides |-> lane.sides, isGoing |-> TRUE]
       isLast == IF kept = <<>> THEN TRUE ELSE ~NumLess(dts, kept[Len(kept)].dts)
       frames == IF isLast THEN Append(kept, made) ELSE SelectSeq(kept, LAMBDA one : ~NumLess(dts, one.dts)) \o <<made>> \o SelectSeq(kept, LAMBDA one : NumLess(dts, one.dts))
       next == [lane EXCEPT !.frames = frames, !.last = dts, !.span = frame.span, !.top = IF @ = Absent THEN end ELSE MathMax2(@, end), !.most = MathMax2(@, end), !.isWanting = FALSE]
@@ -110224,20 +110240,18 @@ MseRemoved(s, buffer, from, to) ==
       Left(lane) ==
         LET keys == SelectSeq(lane.frames, LAMBDA frame : frame.isKey /\ ~NumLess(frame.pts, to))
             end == IF keys = <<>> THEN PosInf ELSE WebFold(LAMBDA least, frame : MathMin2(least, frame.pts), PosInf, keys)
-            frames == MseCut(lane.frames, from, end, Absent)
+            frames == MseCut(lane.frames, from, end, FALSE)
         IN [lane EXCEPT !.frames = frames, !.spans = MseSpans(frames)]
       s1 == SetSlots(s, buffer, [lanes |-> [i \in DOMAIN own.lanes |-> Left(own.lanes[i])] \o <<>>, isUpdating |-> FALSE, isRemoving |-> FALSE])
   IN MseTell(MseTell(MseLook(s1, O(s, own.source).slots.element), buffer, N("update")), buffer, N("updateend"))
 MseRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
-    [] O(s, task.buffer).slots.turn # task.turn -> s
     [] task.step = "fed" -> MseFed(s, task.buffer)
     [] OTHER -> MseRemoved(s, task.buffer, task.from, task.to)
 MseStart(s, buffer, fields, task) ==
-  LET turn == O(s, buffer).slots.turn + 1
-  IN WebAddTimer(MseTell(SetSlots(s, buffer, fields @@ [isUpdating |-> TRUE, turn |-> turn]), buffer, N("updatestart")), NumFromInt(0), [kind |-> "mse", buffer |-> buffer, turn |-> turn] @@ task).s
+  WebAddTimer(MseTell(SetSlots(s, buffer, fields @@ [isUpdating |-> TRUE]), buffer, N("updatestart")), NumFromInt(0), [kind |-> "mse", buffer |-> buffer] @@ task).s
 MseStop(s, buffer) ==
-  LET own == O(s, buffer).slots IN IF ~own.isUpdating THEN s ELSE MseTell(MseTell(SetSlots(s, buffer, [isUpdating |-> FALSE, isRemoving |-> FALSE, turn |-> own.turn + 1]), buffer, N("abort")), buffer, N("updateend"))
+  LET own == O(s, buffer).slots IN IF ~own.isUpdating THEN s ELSE MseTell(MseTell(SetSlots(MseDrop(s, buffer), buffer, [isUpdating |-> FALSE, isRemoving |-> FALSE]), buffer, N("abort")), buffer, N("updateend"))
 MseReopen(s, source) == IF MseIsEnded(s, source) THEN MseTell(SetSlots(s, source, [state |-> "open"]), source, N("sourceopen")) ELSE s
 MseIsBusy(s, buffer) == LET own == O(s, buffer).slots IN own.source = Null \/ own.isUpdating
 MediaSource_new(s, this, a) == Ok(SetSlots(s, this, MseSourceStart), this)
@@ -117522,9 +117536,9 @@ RTCPeerConnection_createDataChannel(s, this, a) ==
      ELSE IF id >= 0 /\ ((slots.sctp # Null /\ id >= 1024) \/ \E i \in DOMAIN slots.channels : Slots(s, slots.channels[i]).id = id) THEN WebThrow(s, "OperationError")
      ELSE IF ~given.isGood THEN WebThrow(s, "OperationError") ELSE Ok(IF slots.hasChannels THEN opened ELSE PeerUpdate(opened, this), made.v)
 ChannelMake(s, this, fields) ==
-  LET made == WebAlloc(s, "RTCDataChannel", fields @@ [peer |-> this, state |-> N("connecting"), buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), far |-> Null, number |-> Len(Slots(s, this).said) + 1, outCount |-> 0, outBytes |-> 0, inCount |-> 0, inBytes |-> 0])
+  LET made == WebAlloc(s, "RTCDataChannel", fields @@ [peer |-> this, state |-> N("connecting"), buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), far |-> Null, number |-> Len(Slots(s, this).said) + 1, outCount |-> 0, outBytes |-> 0, inCount |-> 0, inBytes |-> 0, isMovable |-> TRUE, next |-> Null, waiting |-> Absent])
       kept == Slots(made.s, this)
-  IN [s |-> SetSlots(made.s, this, [channels |-> Append(kept.channels, made.v), said |-> Append(kept.said, made.v)]), v |-> made.v]
+  IN [s |-> ChannelTask(SetSlots(made.s, this, [channels |-> Append(kept.channels, made.v), said |-> Append(kept.said, made.v)]), made.v, 0, [step |-> "settled"]), v |-> made.v]
 PeerRole(s, wire) ==
   LET own == Slots(s, wire) IN
   IF own.setup = N("active") \/ own.theirs = N("passive") THEN N("client") ELSE IF own.setup = N("passive") \/ own.theirs = N("active") THEN N("server") ELSE N("unknown")
@@ -117536,7 +117550,25 @@ ChannelNumber(s, this, channel) ==
       free == {n \in 0..1023 : n % 2 = (IF role = N("client") THEN 0 ELSE 1) /\ n \notin taken}
   IN IF Slots(s, channel).id >= 0 \/ role \in {Absent, N("unknown")} THEN [s |-> s, isGood |-> TRUE] ELSE IF free = {} THEN [s |-> s, isGood |-> FALSE]
      ELSE [s |-> SetSlots(s, channel, [id |-> CHOOSE n \in free : \A k \in free : n <= k]), isGood |-> TRUE]
-ChannelTask(s, channel, delay, task) == PeerLater(s, Slots(s, channel).peer, delay, [channel |-> channel] @@ task)
+ChannelTask(s, channel, delay, task) ==
+  LET id == WebHomeOf(s, channel) IN
+  IF WebPageAt(s, id).isClosed THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebAddTimer(t, NumFromInt(delay), [kind |-> "peer", peer |-> Slots(s, channel).peer, channel |-> channel] @@ task).s]).s
+ChannelTwin(s, channel, fields) ==
+  LET slots == Slots(s, channel)
+      made == WebAlloc(s, "RTCDataChannel", fields @@ [name \in {"peer", "label", "protocol", "isOrdered", "lifetime", "retransmits", "isNegotiated", "id", "state", "far", "number", "outCount", "outBytes", "inCount", "inBytes"} |-> slots[name]]
+                                            @@ [buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), isMovable |-> FALSE, next |-> Null, waiting |-> Absent])
+      Put(list) == [i \in DOMAIN list |-> IF list[i] = channel THEN made.v ELSE list[i]]
+      owner == Slots(s, slots.peer)
+      s1 == SetSlots(SetSlots(made.s, channel, [next |-> made.v, isMovable |-> FALSE]), slots.peer, [channels |-> Put(owner.channels), said |-> Put(owner.said)])
+  IN [s |-> IF slots.far = Null THEN s1 ELSE SetSlots(s1, slots.far, [far |-> made.v]), v |-> made.v]
+ChannelSend(s, channel) ==
+  LET held == ChannelTwin(s, channel, [waiting |-> <<>>])
+  IN IF ~Slots(s, channel).isMovable THEN WebThrow(s, "DataCloneError") ELSE Ok(SetSlots(held.s, channel, [state |-> N("closed")]), [kind |-> "channel", held |-> held.v])
+ChannelReceive(s, holder) ==
+  LET made == ChannelTwin(s, holder.held, <<>>)
+  IN [s |-> WebFold(LAMBDA t, task : ChannelTask(t, made.v, 0, [name \in DOMAIN task \ {"kind", "peer", "channel"} |-> task[name]]), made.s, Slots(s, holder.held).waiting), v |-> made.v]
+ChannelNow(s, channel) ==
+  LET next == Slots(s, channel).next IN IF next = Null THEN channel ELSE IF Slots(s, next).next = Null THEN next ELSE Slots(s, next).next
 ChannelOpen(s, this, channel) ==
   LET slots == Slots(s, channel)
       wire == Slots(s, Slots(s, this).sctp).wire
@@ -117575,7 +117607,7 @@ ChannelsReady(s, this, wire) ==
   IN IF isOwn THEN WebFold(LAMBDA t, channel : ChannelOpen(t, this, channel), s1, SelectSeq(Slots(s1, this).channels, LAMBDA channel : Slots(s1, channel).state = N("connecting"))) ELSE s
 ChannelsLost(s, this) ==
   LET slots == Slots(s, this)
-      s1 == WebFold(LAMBDA t, channel : SetSlots(t, channel, [state |-> N("closed")]), s, slots.channels)
+      s1 == WebFold(LAMBDA t, channel : SetSlots(t, channel, [state |-> N("closed"), isMovable |-> FALSE]), s, slots.channels)
   IN IF slots.sctp = Null THEN s1 ELSE SetSlots(s1, slots.sctp, [state |-> N("closed")])
 ChannelsBroken(s, this, wire) ==
   LET sctp == Slots(s, this).sctp
@@ -117590,7 +117622,7 @@ ChannelEnd(s, channel, detail) ==
       failed == IF detail = Null THEN s ELSE WebFireWith(e.s, channel, "RTCErrorEvent", N("error"), [error |-> e.v]).s
   IN WebFire(failed, channel, N("close")).s
 ChannelRun(s, task) ==
-  LET channel == task.channel
+  LET channel == ChannelNow(s, task.channel)
       slots == Slots(s, channel)
       this == task.peer
       made == ChannelMake(s, this, [label |-> slots.label, protocol |-> slots.protocol, isOrdered |-> slots.isOrdered, lifetime |-> slots.lifetime, retransmits |-> slots.retransmits, isNegotiated |-> FALSE, id |-> slots.id])
@@ -117604,7 +117636,10 @@ ChannelRun(s, task) ==
       data == IF task.isText THEN [s |-> s, v |-> Str(WebUtf8Decode(task.bytes))] ELSE IF slots.binaryType = SV("blob") THEN blob ELSE buffer
       shut == ChannelDrop(SetSlots(s, channel, [state |-> N("closed")]), channel)
       warned == WebFire(SetSlots(s, channel, [state |-> N("closing")]), channel, N("closing")).s
-  IN CASE task.step = "announced" -> IF slots.state \in {N("closing"), N("closed")} /\ Slots(s, slots.peer).isClosed THEN s ELSE ChannelTask(told, made.v, 0, [step |-> "open"])
+  IN CASE task.step = "settled" -> SetSlots(s, task.channel, [isMovable |-> FALSE])
+       [] task.step # "announced" /\ slots.waiting # Absent -> SetSlots(s, channel, [waiting |-> Append(slots.waiting, task)])
+       [] task.step # "announced" /\ channel # task.channel -> ChannelTask(s, channel, 0, [name \in DOMAIN task \ {"kind", "peer", "channel"} |-> task[name]])
+       [] task.step = "announced" -> IF slots.state \in {N("closing"), N("closed")} /\ Slots(s, slots.peer).isClosed THEN s ELSE ChannelTask(told, made.v, 0, [step |-> "open"])
        [] task.step = "open" -> IF slots.state \in {N("closing"), N("closed")} THEN s ELSE WebFire(SetSlots(SetSlots(s, channel, [state |-> N("open")]), this, [opened |-> Slots(s, this).opened + 1]), channel, N("open")).s
        [] task.step = "sent" -> IF isLow THEN WebFire(sent, channel, N("bufferedamountlow")).s ELSE sent
        [] task.step = "message" -> IF slots.state = N("closed") THEN s ELSE WebFireWith(SetSlots(data.s, channel, [inCount |-> slots.inCount + 1, inBytes |-> slots.inBytes + Len(task.bytes)]), channel, "MessageEvent", N("message"), [data |-> data.v, origin |-> EmptyStr]).s
@@ -117695,7 +117730,7 @@ RTCPeerConnection_new(s, this, a) ==
                                 replaced |-> {}, certificate |-> own.v, session |-> id.v, version |-> 1, cname |-> SubSeq(name.v, 1, 16), sections |-> <<>>, wires |-> <<>>, sctp |-> Null, channels |-> <<>>, hasChannels |-> FALSE, saved |-> Absent,
                                 isOfferer |-> FALSE, streams |-> <<>>, isFlowing |-> FALSE, said |-> <<>>, opened |-> 0, ended |-> 0])
   IN IF isStale THEN WebThrow(s, "InvalidAccessError") ELSE IF fault # "none" THEN WebThrow(s, fault)
-     ELSE Ok(SetWebState(made, [peers |-> Append(WebState(made).peers, this)]), this)
+     ELSE Ok(SetWebState(made, [peers |-> Append(SelectSeq(WebState(made).peers, LAMBDA one : ~WebPageAt(made, WebHomeOf(made, one)).isClosed), this)]), this)
 RTCPeerConnection_getConfiguration(s, this, a) == LET made == WebOfDictionary(s, "RTCConfiguration", Slots(s, this).config) IN Ok(made.s, made.v)
 RTCPeerConnection_setConfiguration(s, this, a) ==
   LET slots == Slots(s, this)
@@ -118165,9 +118200,11 @@ PeerSet(s, this, task, isLocal) ==
       iced == SetSlots(wired, this, (IF isReplaced THEN [replaced |-> {}] ELSE <<>>) @@ (IF isLast THEN [pendingLocal |-> Null, pendingRemote |-> Null, lastOffer |-> <<>>, lastAnswer |-> <<>>, saved |-> Absent] ELSE <<>>))
       first == SelectSeq(parsed.media, LAMBDA media : ~SdpIsRejected(media) /\ SdpOf(parsed, media, N("ice-ufrag")) # Absent)
       named == IF ~isLocal \/ first = <<>> THEN iced ELSE SetSlots(iced, this, [ice |-> [name |-> SdpOf(parsed, first[1], N("ice-ufrag")), password |-> SdpOf(parsed, first[1], N("ice-pwd"))]])
-      \* A rejected section's stopped transceiver goes, and so do the transports that nothing uses.
+      \* A rejected section's stopped transceiver goes and is associated no more, and so do the transports that nothing uses.
       Stays(one) == LET own == Slots(named, one) IN ~(own.isStopped /\ own.index \in DOMAIN got.sections /\ (IF own.index \in DOMAIN got.sections THEN got.sections[own.index].isRejected ELSE FALSE))
-      stayed == IF ~isLast THEN named ELSE SetSlots(named, this, [transceivers |-> SelectSeq(Slots(named, this).transceivers, Stays), isNeeded |-> FALSE])
+      left == SelectSeq(Slots(named, this).transceivers, LAMBDA one : ~Stays(one))
+      freed == WebFold(LAMBDA t, one : SetSlots(t, one, [mid |-> Absent, jsep |-> Absent]), named, left)
+      stayed == IF ~isLast THEN named ELSE SetSlots(freed, this, [transceivers |-> SelectSeq(Slots(named, this).transceivers, Stays), isNeeded |-> FALSE])
       gone == IF ~isLast THEN <<>> ELSE SelectSeq(slots.wires \o kept.wires, LAMBDA wire : wire # Null /\ wire \notin Range(Slots(named, this).wires))
       shut == PeerShut(stayed, this, gone)
       tied == ChannelsSet(shut, this, parsed, type)
@@ -118344,7 +118381,7 @@ PeerAdd(s, this, kind, track, streams, encodings, direction) ==
       number == WebNextId(name.s)
       sender == WebAlloc(number.s, "RTCRtpSender", [track |-> track, name |-> IF track = Null THEN name.v ELSE O(s, track).slots.id, streams |-> streams, encodings |-> encodings, codecs |-> <<>>, last |-> Absent,
                                                    source |-> 100000 + number.v, dtmf |-> Null])
-      receiver == WebAlloc(sender.s, "RTCRtpReceiver", [track |-> heard.v, streams |-> <<>>, target |-> Null])
+      receiver == WebAlloc(sender.s, "RTCRtpReceiver", [track |-> heard.v, streams |-> <<>>, target |-> Null, waited |-> PosZero])
       made == WebAlloc(receiver.s, "RTCRtpTransceiver",
                        [peer |-> this, kind |-> kind, direction |-> direction, current |-> Absent, isStopping |-> FALSE, isStopped |-> FALSE, isAdded |-> FALSE, isGuest |-> FALSE, index |-> 0, mid |-> Absent, jsep |-> Absent,
                         codecs |-> <<>>, preferred |-> <<>>, sender |-> sender.v, receiver |-> receiver.v, fired |-> Absent, wasSending |-> FALSE])
@@ -118533,29 +118570,40 @@ PeerFar(s, one) ==
       list == SelectSeq(Slots(s, Slots(s, other).peer).transceivers, LAMBDA far : PeerWireOf(s, far) = other /\ Slots(s, far).kind = own.kind)
       named == SelectSeq(list, LAMBDA far : Slots(s, far).mid = own.mid)
   IN IF other = Null THEN Null ELSE IF named # <<>> THEN named[1] ELSE IF list = <<>> THEN Null ELSE list[1]
+PeerTakes(s, one) ==
+  LET own == Slots(s, one)
+      pending == Slots(s, own.peer).pendingLocal
+      parsed == PeerParsed(s, pending)
+      isAgreed == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
+  IN IF isAgreed THEN TRUE ELSE IF pending = Null \/ own.index = 0 THEN FALSE ELSE IF own.index > Len(parsed.media) THEN FALSE ELSE SdpReceives(SdpDirection(parsed, parsed.media[own.index]))
 PeerSender(s, this) ==
   LET own == Slots(s, Slots(s, this).transceiver)
       wire == PeerWireOf(s, Slots(s, this).transceiver)
       far == PeerFar(s, Slots(s, this).transceiver)
       their == Slots(s, far)
-      isHeard == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
       isSent == IF their.current = Absent THEN FALSE ELSE SdpSends(their.current)
-  IN IF ~isHeard \/ far = Null THEN Null ELSE IF Slots(s, wire).state # N("connected") THEN Null
+  IN IF far = Null THEN Null ELSE IF ~PeerTakes(s, Slots(s, this).transceiver) THEN Null ELSE IF Slots(s, wire).state # N("connected") THEN Null
      ELSE IF ~isSent \/ their.isStopping THEN Null ELSE IF Slots(s, their.sender).track = Null THEN Null ELSE their.sender
-PeerIsSent(s, sender) == LET slots == Slots(s, sender) IN \E i \in DOMAIN slots.encodings : slots.encodings[i]["active"] = True
+PeerLayers(s, sender, mid) ==
+  LET encodings == Slots(s, sender).encodings
+      named == SelectSeq([i \in DOMAIN encodings |-> i], LAMBDA i : IF "rid" \in DOMAIN encodings[i] THEN encodings[i]["rid"].value = mid ELSE FALSE)
+  IN IF named = <<>> THEN [i \in DOMAIN encodings |-> i] ELSE named
+PeerIsSent(s, sender, mid) == LET encodings == Slots(s, sender).encodings IN \E i \in Range(PeerLayers(s, sender, mid)) : encodings[i]["active"] = True
+PeerSsrc(s, sender, i) == Slots(s, sender).source + 1000000 * (i - 1)
 RTCRtpReceiver_getSynchronizationSources(s, this, a) ==
   LET sender == PeerSender(s, this)
       own == Slots(s, Slots(s, this).transceiver)
       now == WebClockNumber(s)
       rate == IF own.kind = N("audio") THEN 48 ELSE 90
-      made == WebOfDictionary(s, "RTCRtpSynchronizationSource", [timestamp |-> Num(now), source |-> IntV(Slots(s, sender).source), rtpTimestamp |-> Num(MathFloor(NumMul(now, NumFromInt(rate))))] @@ (IF rate = 48 THEN [audioLevel |-> IntV(0)] ELSE <<>>))
+      made == WebOfDictionary(s, "RTCRtpSynchronizationSource", [timestamp |-> Num(NumAdd(WebOriginNumber(s), now)), source |-> IntV(PeerSsrc(s, sender, PeerLayers(s, sender, own.mid)[1])), rtpTimestamp |-> Num(MathFloor(NumMul(now, NumFromInt(rate))))] @@ (IF rate = 48 THEN [audioLevel |-> IntV(0)] ELSE <<>>))
   IN IF sender = Null THEN CreateArrayFromList(s, <<>>) ELSE CreateArrayFromList(made.s, <<made.v>>)
 RTCRtpReceiver_getContributingSources(s, this, a) == CreateArrayFromList(s, <<>>)
 RTCTrackEvent_get_streams(s, this) ==
   LET slots == Slots(s, this) IN WebFrozen(s, this, "frozenStreams", IF "streams" \in DOMAIN slots.init THEN slots.init["streams"] ELSE <<>>)
-PeerSized(s, sender, image) ==
+PeerSized(s, sender, mid, image) ==
   LET slots == Slots(s, sender)
-      active == SelectSeq(slots.encodings, LAMBDA encoding : encoding["active"] = True)
+      layers == PeerLayers(s, sender, mid)
+      active == SelectSeq([i \in DOMAIN layers |-> slots.encodings[layers[i]]], LAMBDA encoding : encoding["active"] = True)
       least == WebFold(LAMBDA best, encoding : MathMin2(best, encoding["scaleResolutionDownBy"].value), active[1]["scaleResolutionDownBy"].value, active)
       Down(side) == IntegerMax(1, NumToInt(MathFloor(NumDivide(NumFromInt(side), least))))
       main == SelectSeq(slots.codecs, PeerIsMain)
@@ -118565,25 +118613,29 @@ PeerSized(s, sender, image) ==
       Blocks(part) == ((Down(image.width) \div part + 15) \div 16) * ((Down(image.height) \div part + 15) \div 16)
       part == IF ~isLevelled \/ level = <<>> THEN 1 ELSE CHOOSE n \in 1..64 : Blocks(n) <= level[1][2] /\ \A k \in 1..(n - 1) : Blocks(k) > level[1][2]
   IN <<IntegerMax(1, Down(image.width) \div part), IntegerMax(1, Down(image.height) \div part)>>
-PeerHearing(s, this) == SelectSeq(Slots(s, this).transceivers, LAMBDA one : LET own == Slots(s, one) IN IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current) /\ ~own.isStopping)
+PeerHearing(s, this) == SelectSeq(Slots(s, this).transceivers, LAMBDA one : ~Slots(s, one).isStopping /\ PeerTakes(s, one))
 PeerStream(s, this) ==
   LET slots == Slots(s, this) IN
   IF slots.isFlowing \/ slots.connection # N("connected") \/ PeerHearing(s, this) = <<>> THEN s ELSE PeerLater(SetSlots(s, this, [isFlowing |-> TRUE]), this, 1, [step |-> "flow"])
 PeerFlow(s, this) ==
   LET slots == Slots(s, this)
       Bring(t, one) ==
-        LET receiver == Slots(t, one).receiver
+        LET own == Slots(t, one)
+            receiver == own.receiver
             track == Slots(t, receiver).track
             source == O(t, track).slots.source
             sender == PeerSender(t, receiver)
             sent == O(t, Slots(t, sender).track).slots
             from == O(t, sent.source).slots
-            isMoving == IF sender = Null THEN FALSE ELSE sent.isLive /\ PeerIsSent(t, sender)
+            isMoving == IF sender = Null THEN FALSE ELSE sent.isLive /\ PeerIsSent(t, sender, own.mid)
             image == from.image
-            counted == SetSlots(t, source, [count |-> O(t, source).slots.count + 1])
-            shown == SetSlots(counted, source, [image |-> image, modes |-> <<PeerSized(t, sender, image) \o <<NumFromInt(30)>>>>])
-            brought == IF Slots(t, one).kind = N("audio") THEN counted ELSE IF image = Absent THEN t ELSE IF ~sent.isEnabled THEN counted ELSE FeedPlain(CaptureFitted(shown, source), source)
-        IN IF isMoving THEN CaptureMute(SetSlots(brought, source, [isMuted |-> FALSE]), track, FALSE) ELSE t
+            target == Slots(t, receiver).target
+            waited == IF target = Null THEN t ELSE SetSlots(t, receiver, [waited |-> NumAdd(Slots(t, receiver).waited, target.value)])
+            counted == SetSlots(waited, source, [count |-> O(t, source).slots.count + 1])
+            shown == SetSlots(counted, source, [image |-> image, modes |-> <<PeerSized(t, sender, own.mid, image) \o <<NumFromInt(30)>>>>])
+            brought == IF own.kind = N("audio") THEN counted ELSE IF image = Absent THEN t ELSE IF ~sent.isEnabled THEN counted ELSE FeedPlain(CaptureFitted(shown, source), source)
+            isEarly == IF own.current = Absent THEN TRUE ELSE ~SdpReceives(own.current)
+        IN IF ~isMoving THEN t ELSE IF isEarly THEN brought ELSE CaptureMute(SetSlots(brought, source, [isMuted |-> FALSE]), track, FALSE)
       s1 == SetSlots(s, this, [isFlowing |-> FALSE])
       s2 == WebFold(Bring, s1, PeerHearing(s, this))
       isOn == ~Slots(s2, this).isClosed /\ Slots(s2, this).connection = N("connected") /\ PeerHearing(s2, this) # <<>>
@@ -118675,14 +118727,13 @@ PeerStatsOf(s, this) ==
             far == PeerFar(s, one)
             their == Slots(s, far)
             isOut == IF own.current = Absent THEN FALSE ELSE SdpSends(own.current)
-            isIn == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
             number == IntUnits(own.index)
             codecId == N("C") \o number
             base(source, hasCodec) == <<<<SV("ssrc"), IntV(source)>>, <<SV("kind"), Str(own.kind)>>, <<SV("transportId"), Str(wireId(At(wire)))>>>> \o (IF hasCodec THEN <<<<SV("codecId"), Str(codecId)>>>> ELSE <<>>)
             main == SelectSeq(own.codecs, PeerIsMain)
             codec == PeerCodecOf(own.kind, main[1])
             \* Opus has two channels in its clock, and VP8 has no format to tell.
-            codecs == IF main = <<>> \/ ~(isIn \/ isOut) THEN <<>> ELSE
+            codecs == IF main = <<>> THEN <<>> ELSE
                       <<One(codecId, N("codec"), one, <<<<SV("transportId"), Str(wireId(At(wire)))>>, <<SV("payloadType"), IntV(main[1].payload)>>, <<SV("mimeType"), codec["mimeType"]>>, <<SV("clockRate"), codec["clockRate"]>>>>
                             \o (IF "channels" \in DOMAIN codec THEN <<<<SV("channels"), codec["channels"]>>>> ELSE <<>>) \o (IF "sdpFmtpLine" \in DOMAIN codec THEN <<<<SV("sdpFmtpLine"), codec["sdpFmtpLine"]>>>> ELSE <<>>))>>
             track == IF sender.track = Null THEN Absent ELSE O(s, sender.track).slots
@@ -118696,22 +118747,27 @@ PeerStatsOf(s, this) ==
             Counted(name, count) == <<name, StatNumber(count)>>
             isHeard == ins > 0 /\ far # Null
             isTold == outs > 0
-            out == IF ~isOut THEN <<>> ELSE
-                   <<One(N("O") \o number, N("outbound-rtp"), one, base(sender.source, TRUE) \o <<Counted(SV("packetsSent"), outs), Counted(SV("bytesSent"), 100 * outs), Counted(SV("nackCount"), 0), <<SV("active"), Bool(PeerIsSent(s, own.sender))>>>>
+            layerId(prefix, i) == prefix \o number \o IF i = 1 THEN <<>> ELSE StatLabel(N("E"), i)
+            Sent(i) ==
+              LET encoding == sender.encodings[i] IN
+                   <<One(layerId(N("O"), i), N("outbound-rtp"), one, base(PeerSsrc(s, own.sender, i), TRUE) \o <<Counted(SV("packetsSent"), outs), Counted(SV("bytesSent"), 100 * outs), Counted(SV("nackCount"), 0), <<SV("active"), encoding["active"]>>>>
+                         \o (IF "rid" \in DOMAIN encoding THEN <<<<SV("rid"), encoding["rid"]>>>> ELSE <<>>)
                          \o (IF own.mid = Absent THEN <<>> ELSE <<<<SV("mid"), Str(own.mid)>>>>) \o (IF track = Absent THEN <<>> ELSE <<<<SV("mediaSourceId"), Str(N("S") \o number)>>>>)
                          \o (IF isVideo THEN <<Counted(SV("framesEncoded"), outs), Counted(SV("framesSent"), outs), Counted(SV("keyFramesEncoded"), IF outs > 0 THEN 1 ELSE 0)>> ELSE <<>>)
-                         \o (IF isTold THEN <<<<SV("remoteId"), Str(N("RI") \o number)>>>> ELSE <<>>))>>
-                   \o (IF ~isTold THEN <<>> ELSE <<One(N("RI") \o number, N("remote-inbound-rtp"), one, base(sender.source, TRUE) \o <<<<SV("localId"), Str(N("O") \o number)>>, <<SV("roundTripTime"), Num(StrToNum(N("0.002")))>>, Counted(SV("packetsReceived"), outs), Counted(SV("packetsLost"), 0), <<SV("jitter"), IntV(0)>>>>)>>)
-            in == IF ~isIn THEN <<>> ELSE
-                  <<One(N("I") \o number, N("inbound-rtp"), one, base(IF far = Null THEN 0 ELSE Slots(s, their.sender).source, TRUE)
+                         \o (IF isTold THEN <<<<SV("remoteId"), Str(layerId(N("RI"), i))>>>> ELSE <<>>))>>
+                   \o (IF ~isTold THEN <<>> ELSE <<One(layerId(N("RI"), i), N("remote-inbound-rtp"), one, base(PeerSsrc(s, own.sender, i), TRUE) \o <<<<SV("localId"), Str(layerId(N("O"), i))>>, <<SV("roundTripTime"), Num(StrToNum(N("0.002")))>>, Counted(SV("packetsReceived"), outs), Counted(SV("packetsLost"), 0), <<SV("jitter"), IntV(0)>>>>)>>)
+            out == IF ~isOut THEN <<>> ELSE ConcatMap([i \in DOMAIN sender.encodings |-> i], Sent)
+            layer == IF far = Null THEN 0 ELSE PeerSsrc(s, their.sender, PeerLayers(s, their.sender, own.mid)[1])
+            in == IF ins = 0 \/ ~PeerTakes(s, one) THEN <<>> ELSE
+                  <<One(N("I") \o number, N("inbound-rtp"), one, base(layer, TRUE)
                         \o <<<<SV("trackIdentifier"), Str(O(s, Slots(s, own.receiver).track).slots.id)>>, Counted(SV("packetsReceived"), ins), Counted(SV("bytesReceived"), 100 * ins), Counted(SV("packetsLost"), 0), Counted(SV("packetsDiscarded"), 0), Counted(SV("nackCount"), 0), <<SV("jitter"), IntV(0)>>,
-                             Counted(SV("jitterBufferEmittedCount"), ins), <<SV("jitterBufferDelay"), IntV(0)>>>>
+                             Counted(SV("jitterBufferEmittedCount"), ins), <<SV("jitterBufferDelay"), Num(NumDivide(Slots(s, own.receiver).waited, NumFromInt(1000)))>>>>
                         \o (IF own.mid = Absent THEN <<>> ELSE <<<<SV("mid"), Str(own.mid)>>>>)
                         \o (IF isVideo THEN <<Counted(SV("framesDecoded"), ins), Counted(SV("framesReceived"), ins), Counted(SV("framesDropped"), 0), Counted(SV("keyFramesDecoded"), IF ins > 0 THEN 1 ELSE 0)>>
                             ELSE <<<<SV("totalAudioEnergy"), IntV(0)>>, <<SV("totalSamplesDuration"), Num(NumDivide(NumFromInt(ins), NumFromInt(10)))>>, <<SV("audioLevel"), IntV(0)>>, Counted(SV("totalSamplesReceived"), 4800 * ins), Counted(SV("concealedSamples"), 0)>>)
                         \o (IF isHeard THEN <<<<SV("remoteId"), Str(N("RO") \o number)>>>> ELSE <<>>))>>
-                  \o (IF ~isHeard THEN <<>> ELSE <<One(N("RO") \o number, N("remote-outbound-rtp"), one, base(Slots(s, their.sender).source, TRUE) \o <<<<SV("localId"), Str(N("I") \o number)>>, <<SV("remoteTimestamp"), now>>, Counted(SV("packetsSent"), ins), Counted(SV("bytesSent"), 100 * ins)>>)>>)
-        IN media \o (IF wire = Null THEN <<>> ELSE codecs \o out \o in)
+                  \o (IF ~isHeard THEN <<>> ELSE <<One(N("RO") \o number, N("remote-outbound-rtp"), one, base(layer, TRUE) \o <<<<SV("localId"), Str(N("I") \o number)>>, <<SV("remoteTimestamp"), now>>, Counted(SV("packetsSent"), ins), Counted(SV("bytesSent"), 100 * ins)>>)>>)
+        IN media \o (IF wire = Null THEN <<>> ELSE IF out \o in = <<>> THEN <<>> ELSE codecs \o out \o in)
       whole == One(<<80>>, N("peer-connection"), Null, <<<<SV("dataChannelsOpened"), IntV(slots.opened)>>, <<SV("dataChannelsClosed"), IntV(slots.ended)>>>>)
   IN <<whole>> \o [i \in DOMAIN slots.said |-> Channel(slots.said[i])] \o ConcatMap([i \in DOMAIN wires |-> i], Wire) \o (IF wires = <<>> THEN <<>> ELSE <<Certificate(N("CL"), slots.certificate)>>) \o ConcatMap(slots.transceivers, Flow)
 PeerAsk(s, this, owner, isOut) == LET promise == StreamNewPromise(s) IN Ok(PeerLater(promise.s, this, 1, [step |-> "stats", owner |-> owner, isOut |-> isOut, promise |-> promise.v]), promise.v)
@@ -118862,7 +118918,11 @@ PeerHear(s, this, entry) ==
       remote == PeerOr(slots.pendingRemote, slots.currentRemote)
       parsed == PeerParsed(s, remote)
       old == PeerParsed(s, slots.currentRemote)
-      named == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : IF given["sdpMid"] = Null THEN FALSE ELSE SdpMid(parsed.media[i]) = given["sdpMid"].value)
+      \* A section without a mid has the one of its transceiver (RFC 9429 §3.5.2.1).
+      MidAt(i) == LET mid == SdpMid(parsed.media[i])
+                      of == PeerOwner(s, this, i)
+                  IN IF mid = Absent /\ of # Null THEN Slots(s, of).mid ELSE mid
+      named == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : IF given["sdpMid"] = Null THEN FALSE ELSE MidAt(i) = given["sdpMid"].value)
       index == IF given["sdpMid"] # Null THEN IF named = <<>> THEN 0 ELSE named[1] ELSE IF given["sdpMLineIndex"] = Null THEN -1 ELSE NumToInt(given["sdpMLineIndex"].value) + 1
       owner == IF index > 0 THEN PeerOwner(s, this, index) ELSE Null
       Names(one) == {SdpOf(one, one.media[i], N("ice-ufrag")) : i \in IF index > 0 THEN {index} \cap DOMAIN one.media ELSE DOMAIN one.media}
@@ -119015,7 +119075,10 @@ DocumentOrShadowRoot_get_pictureInPictureElement(s, this) ==
       shown == IF pip = Absent THEN Null ELSE WebRetarget(s, pip.element, this)
   IN Ok(s, IF WebIsShadowRoot(s, this) /\ ~WebIsConnected(s, this) THEN Null ELSE IF shown = Null THEN Null ELSE IF WebRoot(s, shown) = this THEN shown ELSE Null)
 ShotsOf(s, video) == WebSlotOr(s, video, "shots", ShotsStart)
-ShotNow(s, video) == LET m == MediaOf(s, video) IN IF m.ready < 2 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [run |-> m.run, at |-> MediaPosition(s, m)]
+ShotNow(s, video) ==
+  LET m == MediaOf(s, video)
+      at == MediaPosition(s, m)
+  IN IF m.ready < 2 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [run |-> m.run, at |-> IF PeerIsSource(s, m) THEN NumDivide(MathFloor(NumMul(at, NumFromInt(30))), NumFromInt(30)) ELSE at]
 ShotIsDue(s, video) == ShotsOf(s, video).list # <<>> /\ WebPageOfNode(s, video) # 0 /\ (MediaIsPlaying(s, video) \/ ShotNow(s, video) \notin {Absent, ShotsOf(s, video).last})
 ShotsAreDue(s) == \E i \in DOMAIN WebState(s).shooting : ShotIsDue(s, WebState(s).shooting[i])
 ShotChanged(s, video) == IF WebState(s).shooting = <<>> THEN s ELSE IF ShotIsDue(s, video) THEN WebFrameLater(s) ELSE s
