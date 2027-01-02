@@ -110,6 +110,7 @@ import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { findPackageNames, getNamingPackage, hasClickHandler } from "./dom-names";
+import { MOUSE_NAMES, type PackageUse } from "./dom-mouse";
 import { buildDomDefinitions, COORDINATES, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
@@ -269,7 +270,7 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
-  domModel?: (packageCoordinates: readonly string[]) => string;
+  domModel?: (named: PackageUse) => string;
   domTables?: DomTables;
   /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
@@ -7574,8 +7575,7 @@ export const compileToJsTla = (
   let serviceFiles: readonly ProgramFile[] = [];
   let notes: readonly string[] = [];
   const compiled = atSourceLocations(fileName, system, (names) => {
-    const loadProgram = (packageCoordinates: readonly string[]) => {
-      const domModel = model.domModel?.(packageCoordinates);
+    const loadProgram = (domModel: string | undefined) => {
       const load = (isPruned: boolean) =>
         loadFiles(
           source.toWellFormed(),
@@ -7593,15 +7593,26 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     };
-    const loadedFirst = loadProgram([]);
+    const firstDomModel = model.domModel?.({ coordinates: [], isMouseNamed: false });
+    const loadedFirst = loadProgram(firstDomModel);
     const shaken =
       model.domModel !== undefined &&
-      loadedFirst.some((file) => getNamingPackage(file, COORDINATES) !== undefined)
+      loadedFirst.some(
+        (file) => getNamingPackage(file, [...COORDINATES, ...MOUSE_NAMES]) !== undefined,
+      )
         ? pruneModuleGraph(loadedFirst, model.entries)
         : undefined;
     const coordinates = shaken === undefined ? undefined : findPackageNames(shaken, COORDINATES);
     const isStopped = coordinates !== undefined && coordinates.tested.length > 0;
-    const loaded = isStopped ? loadProgram(coordinates.tested) : loadedFirst;
+    const domModel =
+      shaken === undefined || coordinates === undefined
+        ? firstDomModel
+        : model.domModel?.({
+            coordinates: coordinates.tested,
+            isMouseNamed: findPackageNames(shaken, MOUSE_NAMES).packages.size > 0,
+          });
+    const isReloaded = domModel !== firstDomModel;
+    const loaded = isReloaded ? loadProgram(domModel) : loadedFirst;
     if (
       coordinates !== undefined &&
       !isStopped &&
@@ -7702,7 +7713,7 @@ export const compileToJsTla = (
     const activeFiles =
       learnedCode.length > 0
         ? loaded
-        : shaken === undefined || isStopped
+        : shaken === undefined || isReloaded
           ? pruneModuleGraph(loaded, model.entries)
           : shaken;
     if (activeFiles !== loaded && typeof model.steps !== "string") {

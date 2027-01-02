@@ -28,7 +28,7 @@ export function Shortcut() {
     const controller = new AbortController();
     isHeard(controller.signal);
     box.current?.addEventListener("click", hear);
-    box.current?.addEventListener("pointerdown", throwUnheard);
+    box.current?.addEventListener("pointermove", throwUnheard);
     field.current?.addEventListener("input", hear);
     field.current?.addEventListener("change", throwUnheard);
     window.addEventListener("message", throwUnheard);

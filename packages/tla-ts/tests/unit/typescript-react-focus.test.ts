@@ -272,7 +272,7 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(getShown(outcome.node)).toEqual(["idle wheel", "focused wheel", "left wheel"]);
     expect(outcome.verdict).toBe(PASSING);
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
-      "tla-ts calls no onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits, changes and moves of the focus",
+      "tla-ts calls no onKeyDown, onWheel, or onCopy handler that Field renders: it fires only clicks, submits, changes and moves of the focus",
     ]);
   });
 });

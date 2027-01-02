@@ -27,7 +27,7 @@ export function Field() {
         onBlur={() => setText("left")}
         {...KEYS}
       />
-      <Pointer onSelect={() => setText("pointer")}>{text}</Pointer>
+      <Pointer onSelect={() => setText(text === "pointer" ? "idle" : "pointer")}>{text}</Pointer>
       <Bold onWheel={() => setText("wheel")}>wheel</Bold>
       {renderNote()}
     </form>

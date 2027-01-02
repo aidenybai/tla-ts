@@ -80,7 +80,7 @@ describe("checks the React components a file exports as React renders them in No
       "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
     ]);
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
-      "tla-ts calls no onKeyUp, onPaste, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+      "tla-ts calls no onKeyUp, onPaste, onKeyDown, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
     ]);
     expect(outcome.thrown).toEqual([]);
     expect(outcome.verdict).toBe(PASSING);
@@ -109,7 +109,7 @@ describe("checks the React components a file exports as React renders them in No
       "<p><input></input><i>input</i></p>",
     ]);
     expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
-      "tla-ts calls no keydown, resize, pointerdown, change, or message listener that Shortcut adds: it fires only click, submit, input, change of a select",
+      "tla-ts calls no keydown, resize, pointermove, change, or message listener that Shortcut adds: it fires only click, submit, input, change of a select",
       "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select",
     ]);
     expect(outcome.stop).toBe(listening.stop);
@@ -125,7 +125,7 @@ describe("checks the React components a file exports as React renders them in No
         { kind: "view" },
       ],
       [
-        ['"pointerdown", throwUnheard', '"mousedown", hear'],
+        ['"pointermove", throwUnheard', '"mousedown", hear'],
         [
           'window.addEventListener("message", throwUnheard)',
           'field.current?.addEventListener("focus", hear);\n    window.addEventListener("blur", throwUnheard)',
@@ -135,8 +135,8 @@ describe("checks the React components a file exports as React renders them in No
     );
     expect(outcome.node).toEqual(["<p><input></input><i>click</i></p>"]);
     expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
-      "tla-ts calls no keydown, resize, change, or blur listener that Shortcut adds: it fires only click, submit, input, change of a select, mousedown, mouseup, and focus and blur of an element",
-      "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select, mousedown, mouseup, and focus and blur of an element",
+      "tla-ts calls no keydown, resize, change, or blur listener that Shortcut adds: it fires only click, submit, input, change of a select, pointerdown, pointerup, mousedown, mouseup, and focus and blur of an element",
+      "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select, pointerdown, pointerup, mousedown, mouseup, and focus and blur of an element",
     ]);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
@@ -345,6 +345,102 @@ describe("checks the React components a file exports as React renders them in No
       expect(outcome.verdict).toBe(PASSING);
     },
   );
+
+  it.each([
+    {
+      title: "presses and releases the mouse first, and renders between them",
+      name: "Pressed",
+      view: "<button><b>up</b><i>pointerdown-0-1-down mousedown-0-1-down pointerup-0-0-down mouseup-0-0-up click-0-0-up </i></button>",
+    },
+    {
+      title: "gives the pointer that pressed",
+      name: "Pointer",
+      view: "<button><i>1-mouse-true 1-mouse-true </i></button>",
+    },
+    {
+      title: "fires no mousedown or mouseup after a prevented pointerdown",
+      name: "Prevented",
+      view: "<button><i>pointerdown pointerup click </i></button>",
+    },
+    {
+      title: "fires no mousedown, mouseup or click at an element that the press disables",
+      name: "Disabled",
+      view: "<section><button></button><i>pointerdown pointerup </i></section>",
+    },
+    {
+      title: "ends once the press removes the element and nothing else hears it",
+      name: "Closed",
+      view: "<p><i>closed</i></p>",
+    },
+  ])("a click in a file that names a mouse event $title", (pressing) => {
+    expect(
+      runComponents("mouse.tsx", [
+        { kind: "mount", name: pressing.name },
+        {
+          kind: "fire",
+          event: `click button ${["Closed", "Disabled"].includes(pressing.name) ? 2 : 1}`,
+        },
+        { kind: "view" },
+      ]),
+    ).toEqual([pressing.view]);
+  });
+
+  it.each([
+    { title: "removes", name: "Removed", text: "mousedown focus-section " },
+    { title: "disables", name: "Disabled", text: "pointerdown focus-section " },
+  ])("moves the focus to an ancestor of an element that the press $title", (pressing) => {
+    const lines = runComponents("mouse-focus.tsx", [
+      { kind: "mount", name: pressing.name },
+      { kind: "fire", event: "click button 2" },
+      { kind: "view" },
+    ]);
+    expect(lines.map((line) => /<i>(.*)<\/i>/.exec(line)?.[1])).toEqual([pressing.text]);
+  });
+
+  it("leaves the focus where a prevented pointerdown hides mousedown", () => {
+    expect(
+      runComponents("mouse-focus.tsx", [
+        { kind: "mount", name: "Prevented" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual(["<button><i>pointerdown </i></button>"]);
+  });
+
+  it.each([
+    { file: "mouse.tsx", removing: "Closed" },
+    { file: "mouse-focus.tsx", removing: "Removed" },
+  ])("presses the mouse in each state of $file", (pressing) => {
+    const outcome = checkComponents(
+      pressing.file,
+      [],
+      [[`export function ${pressing.removing}`, `function ${pressing.removing}`]],
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["onMouseUp", "onMouseUpCapture"])(
+    "stops where a press removes the element and %s of another would hear the release",
+    (handler) => {
+      const outcome = checkComponents("mouse-removed.tsx", [], [["onMouseUp", handler]]);
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's DocumentOrShadowRoot.elementFromPoint, which its DOM model leaves out",
+      );
+    },
+  );
+
+  it("goes on after a press that removes the element where nothing else hears the release", () => {
+    const outcome = checkComponents(
+      "mouse.tsx",
+      [],
+      ["Pressed", "Pointer", "Prevented", "Disabled"].map((name) => [
+        `export function ${name}`,
+        `function ${name}`,
+      ]),
+    );
+    expect(outcome.stop).toBe(SCHEDULER_CLOCK);
+  });
 
   it("finds a listener of the window that throws", () => {
     const outcome = checkComponents("window-throws.tsx", [

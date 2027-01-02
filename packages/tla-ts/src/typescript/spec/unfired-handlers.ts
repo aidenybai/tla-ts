@@ -1,20 +1,13 @@
 import ts from "@typescript/typescript6";
+import { type DomUse, MOUSE_EVENTS, MOUSE_HANDLERS } from "./dom-mouse";
 
 const FIRED = ["onChange", "onClick", "onInput", "onSubmit"];
 
-const FIRED_WITH_FOCUS = [...FIRED, "onBlur", "onFocus", "onMouseDown", "onMouseUp"];
+const FIRED_WITH_FOCUS = ["onBlur", "onFocus", "onMouseDown", "onMouseUp"];
 
 const EVENTS = ["click", "submit", "input"];
 
-const EVENTS_WITH_FOCUS = [
-  ...EVENTS,
-  "focus",
-  "focusin",
-  "blur",
-  "focusout",
-  "mousedown",
-  "mouseup",
-];
+const EVENTS_WITH_FOCUS = ["focus", "focusin", "blur", "focusout", "mousedown", "mouseup"];
 
 interface UnfiredEvents {
   handlers: string[];
@@ -32,10 +25,19 @@ const isDomHandler = (node: ts.Node) =>
 export const getUnfiredEvents = (
   checker: ts.TypeChecker,
   component: ts.Node,
-  isFocusUsed: boolean,
+  use: DomUse,
 ): UnfiredEvents => {
-  const fired = isFocusUsed ? FIRED_WITH_FOCUS : FIRED;
-  const events = isFocusUsed ? EVENTS_WITH_FOCUS : EVENTS;
+  const isFocusUsed = use.focusUse !== undefined;
+  const fired = [
+    ...FIRED,
+    ...(isFocusUsed ? FIRED_WITH_FOCUS : []),
+    ...(use.isMouseNamed ? MOUSE_HANDLERS : []),
+  ];
+  const events = [
+    ...EVENTS,
+    ...(isFocusUsed ? EVENTS_WITH_FOCUS : []),
+    ...(use.isMouseNamed ? MOUSE_EVENTS : []),
+  ];
   const handlers = new Set<string>();
   const listeners = new Set<string>();
   const unnamedListeners = new Set<string>();
