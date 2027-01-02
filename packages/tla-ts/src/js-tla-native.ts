@@ -1708,6 +1708,12 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? undefined
         : createNumberRecord(shapes, Math.floor(getDouble(value)));
     }),
+    define("MathSqrt", 1, (args) => {
+      const value = getFinite(getValue(args[0]));
+      return value === undefined || value.isNegative
+        ? undefined
+        : createNumberRecord(shapes, Math.sqrt(getDouble(value)));
+    }),
     define("NumCompare", 2, (args) => {
       const left = getNumber(getValue(args[0]));
       const right = getNumber(getValue(args[1]));
