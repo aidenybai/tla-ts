@@ -158,6 +158,35 @@ describe("level checking matches SANY", () => {
     );
   });
 
+  it.each([
+    ["f[y \\in []TRUE] == 1", "line 3, col 1 to line 3, col 20", "$NonRecursiveFcnSpec", 3],
+    ["f[y \\in []TRUE] == f[y]", "line 3, col 1 to line 3, col 23", "$RecursiveFcnSpec", 3],
+    [
+      "F == LET f[y \\in []TRUE] == 1 IN f",
+      "line 3, col 10 to line 3, col 29",
+      "$NonRecursiveFcnSpec",
+      12,
+    ],
+    ["F == [y \\in []TRUE |-> 1]", "line 3, col 6 to line 3, col 25", "$FcnConstructor", 7],
+  ])(
+    "names SANY's operator for the level of the domain in %j",
+    async (source, location, name, column) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nVARIABLE x\n${source}\nInit == x = 0\nNext == x' = x\n====`,
+          config: "INIT Init\nNEXT Next",
+        }),
+      ).rejects.toThrow(
+        createSanyError([
+          {
+            location: `${location} of module M`,
+            message: `Level error in applying operator ${name}:\nThe level of the range for the bounded variable line 3, col ${column} to line 3, col ${column} of module M \nexceeds the maximum level allowed by the operator.`,
+          },
+        ]),
+      );
+    },
+  );
+
   it("checks a shared range once after resolving a selection in it", async () => {
     await expect(
       check({
