@@ -630,7 +630,10 @@ export class RecPool {
   }
 
   grow(data: RecPoolData) {
-    for (let id = this.count; id < data.count; id++) this.records.push(data.records[id]);
+    for (let id = this.count; id < data.count; id++) {
+      this.records.push(data.records[id]);
+      for (const column of this.columns) this.#readField(column, id);
+    }
     this.count = data.count;
     this.keys.set(data.keys);
     this.lens.set(data.lens);
@@ -642,9 +645,6 @@ export class RecPool {
     this.runTables = data.runTables;
     for (let index = 0; index < this.filters.length; index++) {
       this.filters[index].words.set(data.filters[index].words);
-    }
-    for (let index = 0; index < this.columns.length; index++) {
-      this.columns[index].values.set(data.columns[index].values);
     }
     for (let index = 0; index < this.groupWords.length; index++) {
       this.groupWords[index] = data.groupWords[index];

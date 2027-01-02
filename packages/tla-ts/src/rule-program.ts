@@ -3865,6 +3865,11 @@ class RuleCompiler {
       }
       return getStored(this.getShaped(shape, object.start + index.value));
     }
+    if (object.kind === "record" && index.kind === "constant") {
+      const column = object.pool.getColumn([Number(index.value)], 0);
+      const table = this.getTable(object.pool.columns[column].values);
+      return this.compute(Operation.Load, table, object.id);
+    }
     if (object.kind === "record") {
       const start = this.compute(Operation.Multiply, object.id, this.getWord(object.pool.maxLen));
       const place = this.compute(Operation.Add, this.getInteger(start), this.getNumber(index));

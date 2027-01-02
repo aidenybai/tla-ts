@@ -1,7 +1,7 @@
 # sweep.py <part> <parts> <workers> <rounds>: each job with main on Node and with the native build, in turns; output, CPU, elapsed time and peak memory
 import json,os,re,subprocess,sys,time,shutil,tempfile,statistics,hashlib
 P=os.getcwd(); D=json.load(open('bench/sweep-jobs.json')); part,parts,workers,rounds=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3],int(sys.argv[4])
-V=open('bench/refs.txt').read().split()[-1][:7]; CMD={'node':['node',P+'/packages/tla-ts/dist-main/cli.js'],'native':[P+'/packages/tla-ts/tla-'+V]}
+REFS=open('bench/refs.txt').read().split(); V=REFS[-1][:7]; CMD={'old':[P+'/packages/tla-ts/tla-'+REFS[1][:7]],'node':['node',P+'/packages/tla-ts/dist-main/cli.js'],'native':[P+'/packages/tla-ts/tla-'+V]}
 C=P+'/corpora'; os.makedirs(C,exist_ok=True); jobs=[]; load=[0]*parts; only=os.environ.get('ONLY')
 for j in D['jobs']:
     if only:
@@ -34,8 +34,11 @@ if sets:
             workers=w; A={n:[] for n,_ in [('node','')]+sets}
             for k in range(rounds):
                 for n,v in [('node','')]+sets:
-                    x=run(CMD['node' if n=='node' else 'native'],j,300,dict(t.split('=',1) for t in v.split('+') if t))
+                    x=run(CMD['node' if n=='node' else 'old' if n.startswith('old') else 'native'],j,300,dict(t.split('=',1) for t in v.split('+') if t))
                     if x: A[n].append(x)
+            bad=[n for n,r in A.items() if r and A['node'] and r[0][3:]!=A['node'][0][3:]]
+            if bad: print('SETS DIFFERENT',j['id'],w,bad,flush=True)
+            print('SETJ '+json.dumps({'id':j['id'].split('/')[-1],'w':w,'sets':{n:[min(x[1] for x in r),min(x[0] for x in r),statistics.median(x[2] for x in r)] for n,r in A.items() if r}}),flush=True)
             print(f"SETS {j['id'][-38:]:38} w{w} "+' | '.join(f"{n} {statistics.median(x[2] for x in r):.0f}MB {min(x[1] for x in r):.2f}s {min(x[0] for x in r):.2f}s" for n,r in A.items() if r),flush=True)
     sys.exit()
 for j in jobs:

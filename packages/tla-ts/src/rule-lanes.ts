@@ -5,7 +5,7 @@ import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
 const LANE_SHIFT = 6;
 export const LANES = 1 << LANE_SHIFT;
 const MAXIMUM_REGISTERS = 4096;
-const MINIMUM_ACTIVE_LANES = 6;
+const MINIMUM_ACTIVE_LANES = Number(process.env.PROBE_LANES ?? 6);
 const JUDGED_OPERATIONS = 1 << 15;
 const JUDGED_LANES = 1 << 13;
 const MAXIMUM_DROPPED_SHARE = 1 / 4;
@@ -567,7 +567,16 @@ const storeCopies = (
 
 /** Whether a rule can run for several states at once. A state that needs another operation drops out. */
 export const isLaneProgram = (program: LaneProgram): boolean =>
-  program.registers.length <= MAXIMUM_REGISTERS;
+  program.registers.length <= (process.env.PROBE_NOARRAYS === "1" ? 1024 : MAXIMUM_REGISTERS) &&
+  (process.env.PROBE_NOARRAYS !== "1" || !hasArrays(program.code));
+
+const hasArrays = (code: Int32Array) => {
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const kind = KINDS[code[offset]];
+    if (kind === LaneKind.Array || kind === LaneKind.ArrayJump || kind === LaneKind.Call || kind === LaneKind.Select) return true;
+  }
+  return false;
+};
 
 const getSelectedTables = (code: Int32Array) => {
   const tables = new Set<number>();

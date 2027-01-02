@@ -520,7 +520,7 @@ export const createRuleRunner = (
     createLanes: () => {
       if (hasFrames) return undefined;
       const lanes = {
-        code: separateOperations(new Int32Array(program.code)),
+        code: separateOperations(new Int32Array(process.env.PROBE_PLAIN === "1" ? plainCode : program.code)),
         registers: new Int32Array(program.registers),
         tables,
         references: program.references.map((reference) => reference ?? EMPTY_ARRAY),

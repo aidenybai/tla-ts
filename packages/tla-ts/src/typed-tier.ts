@@ -16821,7 +16821,7 @@ const searchStates = (
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   const packingCheck =
-    canPack && isPackingPossible && compiled.packedStates === undefined
+    canPack && isPackingPossible && process.env.PROBE_NOPACK !== "1" && (process.env.PROBE_NOSYMPACK !== "1" || !isImaged) && compiled.packedStates === undefined
       ? PACKED_SEARCH_STATES
       : Infinity;
   isExpandedKept = packingCheck !== Infinity;
