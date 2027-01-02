@@ -12,6 +12,7 @@ import {
 } from "./values";
 
 const ENCODER = new TextEncoder();
+const DECODER = new TextDecoder();
 const INITIAL_BYTES = 1024;
 const INITIAL_NODES = 256;
 const DELIMITER_BYTES = 32;
@@ -63,12 +64,13 @@ const GREATER = 62;
 const AT_SIGN = 64;
 const BACKSLASH = 92;
 const UNDERSCORE = 95;
+const LETTER_N = 110;
 const BAR = 124;
 const LAST_ASCII = 127;
 
 const ESCAPED_LETTERS = new Map([
   [9, 116],
-  [10, 110],
+  [NEW_LINE, LETTER_N],
   [12, 102],
   [13, 114],
   [BACKSLASH, BACKSLASH],
@@ -107,6 +109,23 @@ export class PrettyWriter {
     const bytes = this.bytes.slice(0, this.length);
     this.length = 0;
     return bytes;
+  }
+
+  takeDotLabel() {
+    const textEnd = this.length;
+    const bytes = this.reserve(textEnd, 2 * textEnd);
+    let start = 0;
+    let end = textEnd;
+    while (start < end && bytes[start] <= SPACE) start++;
+    while (end > start && bytes[end - 1] <= SPACE) end--;
+    let length = textEnd;
+    for (let index = start; index < end; index++) {
+      const code = bytes[index];
+      if (code === NEW_LINE || code === QUOTE || code === BACKSLASH) bytes[length++] = BACKSLASH;
+      bytes[length++] = code === NEW_LINE ? LETTER_N : code;
+    }
+    this.length = 0;
+    return DECODER.decode(bytes.subarray(textEnd, length));
   }
 
   writeText(text: string) {

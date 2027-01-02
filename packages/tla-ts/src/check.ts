@@ -2936,7 +2936,7 @@ const searchStates = (
   ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
-    const sourceState = stateWriter && search.getGraphState(state, depths[index]);
+    const sourceState = stateWriter && getStoredGraphState(index, state, depths[index]);
     const writeUnsatisfied =
       sourceState && options.dump?.constrained
         ? (successor: Value[], conjunct: Expression, action?: SpecAction) =>

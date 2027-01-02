@@ -200,6 +200,11 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Layouts.dump")).toBe(readTlcDump("Layouts.dump"));
   });
 
+  it("lays out and escapes wide values in a label like -dump dot", async () => {
+    const dump = await dumpFixture("state-graph", "Layouts", { path: "Layouts.dot", dot: true });
+    expect(dump.written.get("Layouts.dot")).toBe(readTlcDump("Layouts.dot"));
+  });
+
   it("lays out values nested 7, 20 and 200 levels deep like -dump", async () => {
     const dump = await dumpFixture("state-graph", "Nesting", { path: "Nesting.dump" });
     expect(dump.written.get("Nesting.dump")).toBe(readTlcDump("Nesting.dump"));

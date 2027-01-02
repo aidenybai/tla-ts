@@ -1623,6 +1623,8 @@ const printing = { isExpanded: true, isViewPrinted: false };
 
 export const isLazyValueExpanded = () => printing.isExpanded;
 
+export const isViewPrinted = () => printing.isViewPrinted;
+
 interface ValueOptions {
   version?: TlcVersion;
   maxSetSize?: number;
