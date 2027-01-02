@@ -265,12 +265,16 @@ interface CompiledProgram {
   notes: readonly string[];
 }
 
+const printNotes = (program: CompiledProgram) => {
+  for (const note of program.notes) console.log(note);
+};
+
 const compilePrograms = async (files: readonly string[], isProving: boolean, workers: number) => {
   const programs = new Map<string, CompiledProgram>();
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
   if (paths.length === 0) return programs;
   const { getProgramProof, requireMetAssumptions } = await import("../typescript/program-proof");
-  for (const path of paths) {
+  const compileProgram = async (path: string): Promise<CompiledProgram> => {
     const proof = await getProgramProof({
       source: fileSystem.readFileSync(path, "utf8"),
       fileName: path,
@@ -279,7 +283,7 @@ const compilePrograms = async (files: readonly string[], isProving: boolean, wor
     const modules = new Map<string, ModuleSource>();
     for (const [name, source] of proof.modules)
       modules.set(name, { file: `${name}.tla`, path: undefined, source });
-    programs.set(path, {
+    return {
       module: { file: `${proof.name}.tla`, path, source: proof.source },
       modules,
       isCompiled: proof.isCompiled,
@@ -291,7 +295,14 @@ const compilePrograms = async (files: readonly string[], isProving: boolean, wor
           (name) => `not proved: ${name}, a property of behaviors, which tla checks`,
         ),
       ],
+    };
+  };
+  for (const path of paths) {
+    const program = await compileProgram(path).catch((error: unknown) => {
+      for (const compiled of programs.values()) printNotes(compiled);
+      throw error;
     });
+    programs.set(path, program);
   }
   return programs;
 };
@@ -799,9 +810,10 @@ export const runTlapm = async (args: string[]) => {
   const runs = planRuns(files, parsed, compiled);
   for (const run of runs) {
     for (const file of run.files) {
-      const notes = compiled.get(file)?.notes ?? [];
-      if (run.isSeparate && notes.length > 0) console.log(`(* ${JSON.stringify(file)} *)`);
-      for (const note of notes) console.log(note);
+      const program = compiled.get(file);
+      if (program === undefined) continue;
+      if (run.isSeparate && program.notes.length > 0) console.log(`(* ${JSON.stringify(file)} *)`);
+      printNotes(program);
     }
   }
   const generation = generateObligations(() => runs.flatMap(generateRun));

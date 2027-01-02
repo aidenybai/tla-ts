@@ -466,6 +466,17 @@ TLA.contract(add, ({ args, exit }) => exit.ok && exit.value === RESULT);
     }
   });
 
+  it("prints what it assumes for the other files when it can't translate one", () => {
+    const directory = createFiles({
+      "Refused.ts": CONTRACT.replace("left + right", "new WebSocket(left)"),
+      "Right.ts": RIGHT,
+    });
+    const result = runTlapmIn(directory, ["Refused.ts", "Right.ts"]);
+    expect(result.stdout).toContain("assumed: addContract: every number is an integer");
+    expect(result.stderr).toContain("TlaTypeScriptError");
+    expect(result.status).toBe(255);
+  });
+
   it("proves a file once that it is given three times", () => {
     const directory = createFiles({ "a/index.ts": RIGHT });
     const result = runTlapmIn(directory, [
