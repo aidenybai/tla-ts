@@ -243,7 +243,6 @@ interface BehaviorGraph<State> {
   solution: Solution;
   checks: BehaviorChecks<State>;
   actionIds: Int32Array;
-  // The tableau nodes that can follow each tableau node, each once.
   following: Int32Array[];
   nodeCapacity: number;
   nodeStates: Pool<Int32Array>;
@@ -1705,11 +1704,9 @@ export const createLiveGraph = <State>(
     linkNode(behavior, state, node);
     return node;
   };
-  // The edges of the nodes that are being expanded: a node that expands another one keeps its own below.
   let pendingTargets = new Int32Array(1024);
   let pendingSteps = new Int32Array(1024);
   let pendingEdges = 0;
-  // One more than the last pending edge to each node, and what that was before each edge.
   const lastEdges = createPool((length) => new Int32Array(length));
   let earlierEdges = new Int32Array(1024);
   const areTargetsTracked =
