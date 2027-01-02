@@ -454,6 +454,28 @@ describe("tlapm reads subexpression selectors", () => {
   });
 });
 
+describe("tlapm reads a set enumeration that starts with a membership", () => {
+  it("reads {a \\in S /\\ b} as {(a \\in S) /\\ b}", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nTHEOREM ASSUME NEW a, NEW b PROVE {a \\in {1} /\\ ~b} = {(a \\in {1}) /\\ ~b} OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, PROVE.concat("Test.tla"));
+    expect(result.stderr).toContain("@!!status:proved");
+    expect(result.stderr).not.toContain("@!!status:failed");
+  });
+
+  it("rejects the precedence conflict in {a \\in b = b}", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nA(a, b) == {a \\in b = b}\n====\n",
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("have conflicting precedence; use parentheses");
+  });
+});
+
 describe("tlapm checks which operators can be declared in prefix position", () => {
   it.each(["+", "^+", "\\leq", "\\land"])("rejects CONSTANT %s _", (operator) => {
     const directory = writeModule(
